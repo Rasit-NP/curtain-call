@@ -34,4 +34,6 @@
 ## 적용과 남은 점
 
 - 코드: `scripts/verify.sh`(`load-full` 모드), `.github/workflows/load.yml`, `scripts/harness.test.sh`(워크플로 테스트, 모드 테스트).
-- 수동 실행 워크플로는 기본 브랜치(main)에 있어야 Actions 화면과 `gh workflow run`에 나타난다. 0202처럼 PR 전에 이 브랜치에서 임시 트리거로 한 번 돌려 확인하고 결과를 진행 기록(#91)과 `docs/load-testing.md`에 적는다.
+- 수동 실행 워크플로는 기본 브랜치(main)에 있어야 Actions 화면과 `gh workflow run`에 나타난다. 0202처럼 이 브랜치에 임시 push 트리거를 넣은 커밋(`8eb518b`)으로 한 번 돌려 확인하고 되돌렸다:
+  [실행 46198069912](https://github.com/Rasit-NP/curtain-call/actions/runs/46198069912) 성공, 잡 4분 3초, `verify.sh load-full` 단계 3분 54초(백엔드 기동 17초, k6 받기 포함, Gradle 캐시 적중).
+  실행 화면 요약에 보고서가 올라가고 산출물 `load-results-1`(보고서, 요약 JSON, 백엔드 로그, 단계 로그)이 남는 것을 확인했다. 시간 제한(단계 20분)은 그대로 둔다.
