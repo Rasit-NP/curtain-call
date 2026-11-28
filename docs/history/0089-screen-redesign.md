@@ -1,8 +1,8 @@
 # #89 화면 개편: 공연 목록·좌석 선택·결제·내 예매, 공연 포스터 표시
 
 - 기간: 2026-11-29 ~
-- Issue: [#89](https://github.com/Rasit-NP/curtain-call/issues/89)
-- 관련 결정: 기존 [0080](../decisions/0080-frontend-seat-selection-human.md)~[0082](../decisions/0082-frontend-seat-selection-impl.md), [0130](../decisions/0130-frontend-payment-human.md)~[0134](../decisions/0134-frontend-payment-impl.md),
+- Issue: [#89](https://github.com/Rasit-NP/curtain-call/issues/89), PR: [#90](https://github.com/Rasit-NP/curtain-call/pull/90)
+- 관련 결정: [0300](../decisions/0300-screen-redesign-adopted.md)(이 Issue, 사람), [0301](../decisions/0301-screen-redesign-layout.md)·[0302](../decisions/0302-screen-redesign-impl.md)(에이전트). 기존 [0080](../decisions/0080-frontend-seat-selection-human.md)~[0082](../decisions/0082-frontend-seat-selection-impl.md), [0130](../decisions/0130-frontend-payment-human.md)~[0134](../decisions/0134-frontend-payment-impl.md),
   [0163](../decisions/0163-e2e-test-writing.md), [0280](../decisions/0280-ui-direction-adopted.md)~[0286](../decisions/0286-poster-files-impl.md)을 따른다
 
 ## 배경
@@ -33,6 +33,7 @@
 5. 스크린샷 12장(공연 목록, 좌석 선택(360은 맨 위·끝까지 스크롤·5번째 좌석 안내), 결제, 예매 완료, 내 예매 × 데스크톱·360px)을 사람에게 보이며
    포스터 크기·열 수와, 안내 문구가 휴대폰 바 안(합계와 버튼 사이)에 나타나는 것을 함께 알렸다. 사람이 **이대로 PR 만들기**를 골랐다.
 6. 결정 0300(사람이 정한 것, 채택)·0301(모양)·0302(구현)을 쓰고 명세 7.2·7.3·7.4·7.5·7.7, 대응표, `frontend/`·`e2e/` `CLAUDE.md`를 고쳤다.
+7. 바 E2E를 되돌림으로 확인하다가(아래 '되돌림 확인') `position: fixed` 변형에서 겹침을 잡지 못하는 것을 보고 테스트를 고쳤다. `./scripts/verify.sh` 전체(하네스, 백엔드, 프론트엔드, E2E)가 로컬에서 통과했고 PR #90을 만들었다.
 
 ## 판단과 근거
 
