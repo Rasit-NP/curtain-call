@@ -1,5 +1,5 @@
 import { expect, type APIRequestContext } from '@playwright/test';
-import type { Account } from './accounts';
+import type { Account, NewAccount } from './accounts';
 
 /**
  * 테스트 준비와 '다른 사용자'의 행동에 쓰는 API 도우미. `request` 픽스처로 부른다.
@@ -92,10 +92,30 @@ export async function holdSeats(
   expect(response.status(), `${account.username}의 POST /api/holds`).toBe(201);
 }
 
-/** 회원가입 API(spec 6.11)로 새 계정을 만든다. 화면으로 가입하는 시나리오가 아니라 테스트 준비(예: 긴 닉네임의 계정)에 쓴다. */
-export async function signUp(request: APIRequestContext, account: Account & { nickname: string }): Promise<void> {
+/**
+ * 회원가입 API(spec 6.11)로 새 계정을 만든다. 화면으로 가입하는 시나리오가 아니라 테스트 준비에 쓴다
+ * (예: 긴 닉네임의 계정, 중복 시나리오에서 먼저 가입한 다른 사용자).
+ */
+export async function signUp(request: APIRequestContext, account: NewAccount): Promise<void> {
   const response = await request.post('/api/auth/signup', { data: account });
   expect(response.status(), `${account.username}의 POST /api/auth/signup`).toBe(201);
+}
+
+/** 로그인 API(spec 6.1)의 결과. 실패하면 닉네임은 null이다. */
+export interface LogInResult {
+  status: number;
+  nickname: string | null;
+}
+
+/**
+ * account의 아이디·비밀번호로 로그인 API(spec 6.1)를 불러 본다. 성공을 기대하지 않는다.
+ * 화면에서 가입이 거절된 뒤 그 계정이 생기지 않았는지(401), 먼저 있던 계정이 그대로인지(200과 닉네임) 실제 서버로 확인할 때 쓴다.
+ */
+export async function tryLogIn(request: APIRequestContext, account: Account): Promise<LogInResult> {
+  const response = await request.post('/api/auth/login', { data: { username: account.username, password: account.password } });
+  if (!response.ok()) return { status: response.status(), nickname: null };
+  const body = (await response.json()) as { nickname: string | null };
+  return { status: response.status(), nickname: body.nickname };
 }
 
 /** 로그인 API(spec 6.1)로 액세스 토큰을 받는다. */

@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import type { Account } from './accounts';
+import type { Account, NewAccount } from './accounts';
 import type { Seat } from './api';
 
 /**
@@ -41,4 +41,27 @@ export async function logInOnLoginScreen(page: Page, account: Account): Promise<
 export async function logIn(page: Page, account: Account): Promise<void> {
   await page.goto('/login');
   await logInOnLoginScreen(page, account);
+}
+
+/**
+ * 지금 화면이 회원가입 화면일 때 네 칸을 채우고 '가입하기'를 누른다(spec 7.10). 비밀번호 확인은 비밀번호와 같게 넣는다.
+ * 가입이 거절되는 경우(R8)에도 쓰므로 결과를 기다리지 않는다. 결과는 부르는 쪽이 본다.
+ */
+export async function signUpOnSignupScreen(page: Page, account: NewAccount): Promise<void> {
+  const signupScreen = screenRegion(page, '회원가입');
+  await signupScreen.getByLabel('아이디', { exact: true }).fill(account.username);
+  await signupScreen.getByLabel('비밀번호', { exact: true }).fill(account.password);
+  await signupScreen.getByLabel('비밀번호 확인', { exact: true }).fill(account.password);
+  await signupScreen.getByLabel('닉네임', { exact: true }).fill(account.nickname);
+  await signupScreen.getByRole('button', { name: '가입하기', exact: true }).click();
+}
+
+/** 공통 헤더의 메뉴(spec 7.8) */
+export function mainMenu(page: Page): Locator {
+  return page.getByRole('navigation', { name: '주 메뉴' });
+}
+
+/** 헤더의 "OO님"(spec 7.8). 보이는 닉네임은 좁은 화면에서 '…'으로 줄 수 있어(결정 0291) 전체 "OO님"인 title로 찾는다. */
+export function headerUserName(page: Page, nickname: string): Locator {
+  return mainMenu(page).getByTitle(`${nickname}님`, { exact: true });
 }
