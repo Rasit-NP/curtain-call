@@ -8,6 +8,7 @@ export const ERROR_CODES = [
   'SEAT_ALREADY_HELD',
   'HOLD_LIMIT_EXCEEDED',
   'HOLD_EXPIRED',
+  'PERFORMANCE_STARTED',
   'INTERNAL_ERROR',
 ] as const;
 

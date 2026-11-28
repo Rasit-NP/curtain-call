@@ -290,6 +290,23 @@ describe('좌석 선택 화면: 불러오기', () => {
     expect(router.state.location.pathname).toBe('/');
   });
 
+  it('R7: 시작한 공연이면(409 PERFORMANCE_STARTED) 안내 문구와 "공연 목록" 링크만 보여 주고 좌석은 보여 주지 않으며, 링크를 누르면 공연 목록으로 간다', async () => {
+    saveAccessToken('token-1');
+    server.use(http.get(PERFORMANCE_DETAIL_PATH, () => problem(409, 'PERFORMANCE_STARTED')), performancesHandler([]));
+    const { router, user } = renderApp(PAGE_PATH);
+
+    expect(await page().findByRole('alert')).toHaveTextContent('이미 시작된 공연이라 예매할 수 없습니다.');
+    expect(page().queryByRole('group', { name: '좌석' })).not.toBeInTheDocument();
+    expect(page().queryByRole('button', { name: '좌석 선택 완료' })).not.toBeInTheDocument();
+    const link = page().getByRole('link', { name: '공연 목록' });
+    expect(link).toHaveAttribute('href', '/');
+
+    await user.click(link);
+
+    expect(await screen.findByRole('heading', { level: 1, name: '공연 목록' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/');
+  });
+
   it.each([
     ['500 INTERNAL_ERROR', () => problem(500, 'INTERNAL_ERROR'), '일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.'],
     ['400 INVALID_INPUT', () => problem(400, 'INVALID_INPUT'), '입력한 내용을 확인해 주세요.'],
@@ -456,6 +473,29 @@ describe('좌석 선택 화면: 좌석 선택 완료', () => {
     expectSummary('없음', '0원');
   });
 
+  it('R7: 409 SEAT_ALREADY_HELD 뒤 다시 불러오기가 409 PERFORMANCE_STARTED면 두 문구와 "공연 목록" 링크를 보여 주고 모든 좌석을 "선택 불가"로 막는다', async () => {
+    saveAccessToken('token-1');
+    detailSequence(
+      () => HttpResponse.json(detail()),
+      () => problem(409, 'PERFORMANCE_STARTED'),
+    );
+    holdHandler(() => problem(409, 'SEAT_ALREADY_HELD'));
+    const { user } = renderApp(PAGE_PATH);
+    await page().findByRole('button', { name: 'A1 선택 가능' });
+    await user.click(seat('A1 선택 가능'));
+
+    await user.click(submitButton());
+
+    await waitFor(() =>
+      expect(page().getByRole('alert')).toHaveTextContent('이미 시작된 공연이라 예매할 수 없습니다.'),
+    );
+    expect(page().getByRole('alert')).toHaveTextContent('이미 다른 고객이 선택한 좌석입니다. 다른 좌석을 선택해 주세요.');
+    expect(page().getByRole('link', { name: '공연 목록' })).toHaveAttribute('href', '/');
+    expect(seat('A1 선택 불가')).toBeDisabled();
+    expect(seat('A2 선택 불가')).toBeDisabled();
+    expect(submitButton()).toBeDisabled();
+  });
+
   it('R2: 선점 요청이 409 HOLD_LIMIT_EXCEEDED면 안내 문구를 보여 주고 고른 좌석은 그대로 두며 좌석 상태를 다시 불러오지 않는다', async () => {
     saveAccessToken('token-1');
     const calls = detailSequence(() => HttpResponse.json(detail()));
@@ -499,6 +539,31 @@ describe('좌석 선택 화면: 좌석 선택 완료', () => {
     expect(await page().findByRole('alert')).toHaveTextContent('요청한 정보를 찾을 수 없습니다.');
     expect(page().getByRole('link', { name: '공연 목록' })).toHaveAttribute('href', '/');
     expectSummary('A1', '30,000원');
+  });
+
+  it('R7: 선점 요청이 409 PERFORMANCE_STARTED면 안내 문구와 "공연 목록" 링크를 보여 주고, 고른 좌석을 비운 뒤 모든 좌석을 "선택 불가"로 바꿔 막으며 다시 불러오지 않는다', async () => {
+    saveAccessToken('token-1');
+    const calls = detailSequence(() => HttpResponse.json(detail()));
+    const requests = holdHandler(() => problem(409, 'PERFORMANCE_STARTED'));
+    const { router, user } = renderApp(PAGE_PATH);
+    await page().findByRole('button', { name: 'A1 선택 가능' });
+    await user.click(seat('A1 선택 가능'));
+    await user.click(seat('A2 선택 가능'));
+
+    await user.click(submitButton());
+
+    expect(await page().findByRole('alert')).toHaveTextContent('이미 시작된 공연이라 예매할 수 없습니다.');
+    expect(page().getByRole('link', { name: '공연 목록' })).toHaveAttribute('href', '/');
+    expectSummary('없음', '0원');
+    const seats = within(page().getByRole('group', { name: '좌석' })).getAllByRole('button');
+    expect(seats.map((button) => button.getAttribute('aria-label'))).toEqual(
+      ['A1', 'A2', 'A3', 'A4', 'A5', 'B1', 'B2', 'B3', 'B4', 'B5'].map((name) => `${name} 선택 불가`),
+    );
+    for (const button of seats) expect(button).toBeDisabled();
+    expect(submitButton()).toBeDisabled();
+    expect(calls.count).toBe(1);
+    expect(requests).toHaveLength(1);
+    expect(router.state.location.pathname).toBe(PAGE_PATH);
   });
 
   it.each([

@@ -10,7 +10,7 @@ import { LoadStatus } from '../../components/LoadStatus';
 import { useLoad } from '../../components/useLoad';
 import { formatDateTime, formatPrice, formatSeats } from '../../format';
 import { registerLeaveGuard } from '../../navigation/leaveGuard';
-import { isFromSeatSelect, performancePath, RESERVATIONS_PATH } from '../../paths';
+import { HOME_PATH, isFromSeatSelect, performancePath, RESERVATIONS_PATH } from '../../paths';
 import styles from './PaymentPage.module.css';
 
 /**
@@ -31,7 +31,8 @@ interface Notice {
 /**
  * 선점을 불러와 보여 주고 '결제하기'로 결제한다(spec 1·7.3, 결정 0130·0131).
  * - 남은 시간은 보여 주지 않고 시간을 세지 않는다. 만료는 서버만 판단한다(R3): 선점이 EXPIRED로 오거나 결제가 409 HOLD_EXPIRED면
- *   만료 안내를 보여 주고 '결제하기'를 남긴 채 막는다(R4).
+ *   만료 안내를 보여 주고 '결제하기'를 남긴 채 막는다(R4). 결제가 409 PERFORMANCE_STARTED(이미 시작한 공연)여도 같은 모양으로 막고
+ *   '공연 목록' 링크를 더한다(R7).
  * - 멱등 키는 응답을 받으면 다음에 새로 만들고, 받지 못하면(NO_RESPONSE) 다음에 다시 쓴다(R5). 요청 중에는 버튼을 막는다.
  * - 결제가 승인되기 전에 앱 안의 다른 화면으로 가면 선점을 해제한 뒤 이동한다. 떠나는지는 라우터 이동(useBlocker)과
  *   로그아웃 확인(registerLeaveGuard)으로 판단한다. useEffect 정리 함수로 판단하면 StrictMode에서 들어오자마자 해제된다.
@@ -45,9 +46,10 @@ function PaymentPage({ holdId }: { holdId: string }) {
   const state = useLoad(load);
   const [paying, setPaying] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  // 결제 응답으로 알게 된 상태: 만료(409 HOLD_EXPIRED), 선점 없음(404 NOT_FOUND)
+  // 결제 응답으로 알게 된 상태: 만료(409 HOLD_EXPIRED), 선점 없음(404 NOT_FOUND), 이미 시작한 공연(409 PERFORMANCE_STARTED)
   const [expiredByPayment, setExpiredByPayment] = useState(false);
   const [gone, setGone] = useState(false);
+  const [started, setStarted] = useState(false);
   const [paid, setPaid] = useState<PaymentResult | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const noticeCount = useRef(0);
@@ -142,6 +144,7 @@ function PaymentPage({ holdId }: { holdId: string }) {
       if (error.code !== NO_RESPONSE) pendingKey.current = null;
       if (error.code === 'HOLD_EXPIRED') setExpiredByPayment(true);
       if (error.code === 'NOT_FOUND') setGone(true);
+      if (error.code === 'PERFORMANCE_STARTED') setStarted(true);
       showNotice(error.code);
     } finally {
       payingRef.current = false;
@@ -193,6 +196,8 @@ function PaymentPage({ holdId }: { holdId: string }) {
             </p>
           )}
           {gone && <Link to={RESERVATIONS_PATH}>내 예매</Link>}
+          {/* 이 공연은 다시 골라도 예매할 수 없으므로 다른 공연을 고르러 가게 한다(R7). 떠날 때 선점 해제는 다른 이동과 같다. */}
+          {started && <Link to={HOME_PATH}>공연 목록</Link>}
           <div className={styles.actions}>
             <button type="button" disabled={paying || leaving} onClick={() => goBack(hold)}>
               뒤로 가기
@@ -201,7 +206,7 @@ function PaymentPage({ holdId }: { holdId: string }) {
               <button
                 type="button"
                 className={styles.pay}
-                disabled={expired || paying || leaving}
+                disabled={expired || started || paying || leaving}
                 onClick={() => void pay(hold)}
               >
                 결제하기

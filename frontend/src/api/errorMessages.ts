@@ -10,6 +10,7 @@ export const ERROR_MESSAGES: Record<ApiErrorCode, string> = {
   SEAT_ALREADY_HELD: '이미 다른 고객이 선택한 좌석입니다. 다른 좌석을 선택해 주세요.',
   HOLD_LIMIT_EXCEEDED: '한 공연에서 최대 4석까지 예매할 수 있습니다.',
   HOLD_EXPIRED: '좌석 선점 시간(5분)이 지났습니다. 좌석을 다시 선택해 주세요.',
+  PERFORMANCE_STARTED: '이미 시작된 공연이라 예매할 수 없습니다.',
   INTERNAL_ERROR: '일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.',
   NO_RESPONSE: '서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.',
 };
