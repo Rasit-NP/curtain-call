@@ -6,6 +6,7 @@
 - 테스트: Vitest(jsdom), React Testing Library, user-event, jest-dom, MSW, `@vitest/coverage-v8`
 - 패키지 관리자는 npm이다. Node.js는 LTS 버전을 쓰고 루트 `.nvmrc`에 고정한다.
 - 상태 관리 라이브러리와 UI 컴포넌트 라이브러리는 쓰지 않는다. React 기본 훅과 CSS Modules로 만든다.
+- 글꼴은 Pretendard다. npm `pretendard`의 가변 글꼴 동적 서브셋을 `src/main.tsx`에서 가져와 번들에 넣는다(결정 0283).
 
 ## npm 스크립트
 
@@ -25,6 +26,9 @@
 - `src/auth/`: 로그인 상태와 토큰 저장
 - `src/pages/`: 라우트 단위 화면(로그인, 공연 목록, 좌석 선택, 결제·예매 확인, 내 예매)
 - `src/components/`: 여러 화면에서 쓰는 컴포넌트. 라우터 밖 틀(`AppShell`, 시연 안내 배너)도 여기 있다.
+  공통 컴포넌트는 `Button`(primary·secondary, md·lg), `TextField`(라벨·도움말·오류), `Poster`(포스터, 없거나 못 불러오면 기본 이미지)다(결정 0284).
+- `src/styles/`: 디자인 토큰(`tokens.css`), 전역 기본 스타일(`global.css`), 대비 계산(`contrast.ts`)과 토큰 검사(`tokens.test.ts`)
+- `public/posters/`: 공연 포스터 SVG(`small-room-hamlet.svg`, `attic-seagull.svg`)와 기본 이미지(`default.svg`). 빌드 결과 `/posters/...`에 그대로 나간다(결정 0286).
 - `src/test/`: 테스트 설정, MSW 핸들러, 테스트 데이터 생성 함수
 - `Dockerfile`, `Caddyfile`, `scripts/check-image.sh`: 운영 웹 이미지와 그 확인 스크립트(아래 '운영 이미지')
 
@@ -43,6 +47,14 @@
 - 인증이 필요한 API 요청에는 `Authorization: Bearer <토큰>`을 붙인다.
 - 좌석 선택, 결제, 내 예매 화면은 로그인하지 않으면 로그인 화면으로 보낸다.
 
+## 스타일
+
+- 스타일 값(색, 글꼴, 글자 크기, 굵기, 줄 간격, 자간, 간격, 모서리, 그림자)은 `src/styles/tokens.css`의 토큰(CSS 변수)만 쓴다. 직접 쓴 값은 `src/styles/tokens.test.ts`가 잡는다(결정 0282).
+- 글자색 토큰(`--color-text…`, `--color-on-…`)을 더하거나 바꾸면 `tokens.test.ts`의 대비 조합(PAIRS)에 그 색과 바탕을 더한다. 본문 4.5:1, 테두리·초점 3:1을 넘어야 한다.
+- 밝은 바탕에 강조색(버건디) 하나, 라이트 모드만 둔다(결정 0280). 버튼·입력은 공통 컴포넌트를 쓰고, 전역 스타일에는 요소의 생김새를 두지 않는다.
+- 기본 스타일이 휴대폰 폭(360px~)이고 넓은 화면은 `@media (min-width: 48rem)`으로 덧붙인다. 360px에서 모든 화면에 가로 스크롤이 없어야 한다(E2E 시나리오 5, 결정 0285).
+  헤더는 휴대폰 폭에서도 메뉴를 접지 않고 한 줄이다(결정 0281).
+
 ## 화면과 접근성
 
 - 버튼과 입력은 역할과 이름으로 찾을 수 있게 만든다(`<button>`, `<label>` 사용). 단위 테스트와 E2E가 이 이름으로 요소를 찾는다.
@@ -54,12 +66,12 @@
 ## 운영 이미지
 
 - `Dockerfile`: Node(루트 `.nvmrc`와 같은 판)로 빌드하고 Caddy 이미지에 `dist`와 `Caddyfile`을 넣는다. 두 베이스 이미지는 판과 다이제스트로 고정한다(결정 0223).
-- `Caddyfile`: 화면 경로는 `index.html`로 대체(새로 고침 포함), `/api/*`만 백엔드로 넘긴다. 환경변수 두 개를 받는다.
+- `Caddyfile`: 화면 경로는 `index.html`로 대체(새로 고침 포함), `/api/*`만 백엔드로 넘긴다. `/assets/*`(글꼴 조각 포함, 1년 캐시)와 `/posters/*`(매번 확인)는 파일 그대로 주고 없으면 404다. 환경변수 두 개를 받는다.
   - `CURTAINCALL_SITE_ADDRESS`: 사이트 주소. 도메인을 주면 HTTPS 인증서를 자동으로 받고(포트 80·443을 열고 `/data`를 볼륨으로 남긴다) HTTP는 HTTPS로 보낸다. 없으면 `:80`(HTTP만).
   - `CURTAINCALL_API_UPSTREAM`: 백엔드 주소(호스트:포트). 없으면 `backend:8080`.
 - 만들기: `frontend/`에서 `docker build -t curtain-call-web .`
 - 확인: `frontend/`에서 `./scripts/check-image.sh`(20초 남짓, Docker 필요). 이미지를 만들고 흉내 백엔드와 함께 빈 포트에 띄워
-  화면 경로·새로 고침, 산출물·캐시, `/api` 프록시(경로·쿼리·메서드·헤더·본문, `/actuator`는 넘기지 않음), 보안 헤더, 백엔드가 꺼졌을 때 502,
+  화면 경로·새로 고침, 산출물·캐시, 글꼴(`font/woff2`), 포스터(`image/svg+xml`, 없으면 404), `/api` 프록시(경로·쿼리·메서드·헤더·본문, `/actuator`는 넘기지 않음), 보안 헤더, 백엔드가 꺼졌을 때 502,
   사이트 주소를 줬을 때 HTTPS를 확인하고 모두 지운다. `Dockerfile`이나 `Caddyfile`을 바꾸면 돌린다. `verify.sh`에는 들어 있지 않다.
 - 실제 백엔드와 확인할 때는 사람이 띄운 8080 백엔드나 개발 DB(5432)를 쓰지 않는다. 지금 코드의 백엔드를 빈 포트에 띄우고(`backend/`에서
   `./gradlew bootE2eRun --args='--server.address=127.0.0.1 --server.port=<포트>'`, 실행마다 임시 DB) 이미지를

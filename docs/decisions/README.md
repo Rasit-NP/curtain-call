@@ -151,3 +151,10 @@
 | [0260](0260-split-ci-cd-adopted.md) | CI와 CD를 다른 워크플로로: PR 검증은 CI(ci.yml), main push의 전체 검증과 배포는 CD(cd.yml). PR checks에는 verify만, workflow_run은 쓰지 않는다 | 채택 |
 | [0261](0261-deploy-job-in-cd.md) | 배포 구현(개정): 배포 잡은 CD 워크플로(cd.yml)에서 같은 워크플로의 verify를 기다리는 두 번째 잡이다. 나머지는 0244 그대로(0244 대체) | 에이전트 결정 |
 | [0262](0262-ci-cd-verify-job-sync.md) | CI·CD 구성: 두 워크플로의 verify 잡은 주석까지 똑같이 두고 하네스가 비교한다. 검증 범위는 이벤트로 가르고, 동시 실행은 CI만 PR마다 묶는다 | 에이전트 결정 |
+| [0280](0280-ui-direction-adopted.md) | UI 방향: 밝은 바탕에 버건디 강조색 하나, Pretendard, 라이트 모드만, 360px부터 반응형, 작품마다 직접 그린 SVG 포스터와 기본 이미지, 4단계 전까지 문구·화면 구조 유지 | 채택 |
+| [0281](0281-mobile-header-one-row.md) | 휴대폰 폭(360px)의 공통 헤더는 메뉴를 접지 않고 한 줄에 둔다(햄버거 메뉴·두 줄 헤더 아님) | 채택 |
+| [0282](0282-design-tokens-impl.md) | 디자인 토큰: CSS 변수 한 파일(tokens.css)과 얇은 전역 기본 스타일, 대비(WCAG AA)와 '토큰만 쓰기'를 Vitest로 검사 | 에이전트 결정 |
+| [0283](0283-pretendard-npm.md) | Pretendard는 공식 npm 패키지의 가변 글꼴 동적 서브셋을 번들에 넣어 우리 서버에서 내준다 | 에이전트 결정 |
+| [0284](0284-common-components.md) | 공통 컴포넌트는 Button·TextField·Poster 셋, 기존 화면에는 그대로 끼울 수 있는 곳(주요 버튼, 로그인 입력)만 바꾼다 | 에이전트 결정 |
+| [0285](0285-responsive-impl.md) | 반응형: 휴대폰 폭을 기본으로 넓은 화면만 덧붙이고, 좌석 칸은 배치도 폭에 맞춰 줄이며, 360px의 가로 스크롤은 E2E로 확인한다 | 에이전트 결정 |
+| [0286](0286-poster-files-impl.md) | 공연 포스터: 600×800 SVG 세 장(기본 이미지 default.svg), 글자는 라틴 제목만, 운영 웹 서버는 /posters를 파일 그대로 주고 없으면 404 | 에이전트 결정 |
