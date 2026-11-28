@@ -1,0 +1,49 @@
+/* 로그인 화면(LoginPage.module.css)과 같은 상자다. 칸마다 안내 글자가 붙어 칸 사이를 조금 더 띄운다. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-width: var(--layout-form-width);
+  margin: var(--space-10) auto 0;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.alert {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-soft);
+  color: var(--color-text-danger);
+  font-size: var(--font-size-400);
+}
+
+.submit {
+  margin-top: var(--space-2);
+}
+
+/* 로그인 화면으로 가는 안내 한 줄 */
+.switch {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-400);
+  text-align: center;
+}
+
+.switch a {
+  font-weight: var(--font-weight-semibold);
+}
+
+/* 넓은 화면에서는 가입 상자를 카드로 띄운다. 입력 폭은 휴대폰과 같다. */
+@media (min-width: 48rem) {
+  .page {
+    max-width: calc(var(--layout-form-width) + 2 * var(--space-10));
+    margin-top: var(--space-12);
+    padding: var(--space-10);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-md);
+  }
+}
