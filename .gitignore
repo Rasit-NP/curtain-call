@@ -28,3 +28,6 @@ e2e/playwright-report/
 e2e/test-results/
 e2e/blob-report/
 e2e/playwright/.cache/
+
+# k6 부하 테스트 결과(load/run.sh)
+load/results/
