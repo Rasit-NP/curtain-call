@@ -1,6 +1,6 @@
 # 커튼콜 명세
 
-커튼콜의 도메인 모델, API, 화면 동작을 정한다. 규칙(R1~R6)과 오류 코드 표의 원본은 루트 `CLAUDE.md`이고,
+커튼콜의 도메인 모델, API, 화면 동작을 정한다. 규칙(R1~R7)과 오류 코드 표의 원본은 루트 `CLAUDE.md`이고,
 이 문서는 그것을 구현할 수 있는 수준으로 구체화한다. 이 문서와 `CLAUDE.md`가 어긋나거나 이 문서에 없는 규칙이
 필요하면 구현하지 말고 사람에게 넘긴다.
 
@@ -26,7 +26,7 @@ CGV 예매 방식을 따른다.
 | 사용자(User) | `id`, `username`, `passwordHash` | `username`은 고유하다. 지금은 시드로만 만든다(2.5). 회원가입은 로드맵 2([#64](https://github.com/Rasit-NP/curtain-call/issues/64))의 3단계 Issue에서 정한다([결정 0181](decisions/0181-signup-in-scope.md)). |
 | 공연장(Venue) | `id`, `name`, 좌석 배치 | `name`은 고유하고 공연 응답의 `venue`로 나간다. 좌석 배치는 공연장마다 다르고, 통로와 빈자리까지 표현한다. |
 | 공연장 좌석 배치(VenueSeat) | `id`, `venueId`, `row`, `number`, `gridRow`, `gridColumn` | 공연장 배치의 좌석 하나다. 같은 공연장에서 (`row`, `number`)는 고유하고 (`gridRow`, `gridColumn`)은 겹치지 않는다. |
-| 공연(Performance) | `id`, `title`, `venueId`, `startsAt`, `price` | 날짜와 시간이 정해진 한 회차다. 한 공연장에서 열린다. `price`는 1석 가격(원)이고 전석이 같다. |
+| 공연(Performance) | `id`, `title`, `venueId`, `startsAt`, `price` | 날짜와 시간이 정해진 한 회차다. 한 공연장에서 열린다. `price`는 1석 가격(원)이고 전석이 같다. 같은 공연장에 같은 `startsAt`의 공연은 하나뿐이다(유니크 제약, 2.5의 공연 주기 생성). |
 | 좌석(Seat) | `id`, `performanceId`, `row`, `number`, `gridRow`, `gridColumn`, `status`, `holdId` | 공연마다 있고, 공연을 만들 때 그 공연장 배치를 복사한다. 그래서 같은 공연장의 공연은 같은 배치다. (`performanceId`, `row`, `number`)는 고유하고 (`performanceId`, `gridRow`, `gridColumn`)은 겹치지 않는다. 표시 이름은 `{row}{number}`(예: `A3`)다([결정 0080](decisions/0080-frontend-seat-selection-human.md)). 좌석 위치는 아래 '좌석 위치'를 따른다. `status`는 `AVAILABLE`, `HELD`, `SOLD`. `holdId`는 지금 이 좌석을 잡은 선점이고 `HELD`일 때만 있다. 만료된 선점의 좌석을 새 선점이 덮어쓰면 한 좌석이 두 선점의 좌석 목록에 들어 있게 되므로, 좌석을 잡은 선점은 이 값으로 판단한다. |
 | 선점(Hold) | `id`, `userId`, `performanceId`, 좌석 1~4개, `createdAt`, `expiresAt`, `status` | 한 공연의 좌석 묶음을 결제 전에 잡아 둔다. `expiresAt`은 `createdAt` + 5분(R3)이고 늘리지 않는다. `status`는 `ACTIVE`, `RELEASED`, `PAID`. |
 | 예매(Reservation) | `id`, `userId`, `performanceId`, 좌석, `amount`, `reservedAt` | 결제가 승인된 선점으로 만든다. 취소 기능은 없다. |
@@ -41,7 +41,8 @@ CGV 예매 방식을 따른다.
 
 - **유효한 선점**: `status`가 `ACTIVE`이고 현재 시각 < `expiresAt`.
 - **만료된 선점**: `status`가 `ACTIVE`이고 현재 시각 ≥ `expiresAt`(R3). 만료는 저장하지 않는다.
-  선점·조회·결제·해제 때 현재 시각과 비교해 판정하고, 스케줄러를 두지 않는다.
+  선점·조회·결제·해제 때 현재 시각과 비교해 판정하고, 선점 만료에는 스케줄러를 두지 않는다.
+  2.5의 공연 주기 생성은 공연 데이터를 채우는 일이라 만료 판정과 관계없다([결정 0230](decisions/0230-r7-and-performance-generation-adopted.md)).
 - **좌석의 API 상태**: 저장 상태가 `HELD`라도 그 좌석을 잡은 선점(좌석의 `holdId`)이 만료됐으면 `AVAILABLE`로 본다.
   새 선점은 이런 좌석을 덮어쓸 수 있다.
 
@@ -55,6 +56,12 @@ CGV 예매 방식을 따른다.
 - **보유 좌석 수(R2)**: 같은 사용자·같은 공연에서 유효한 선점의 좌석 수 + 예매의 좌석 수.
   R2의 "만료되지 않은 선점"은 유효한 선점을 뜻한다. 만료·해제된 선점은 세지 않고, 결제된 선점의 좌석은 예매로 한 번만 센다.
 - **결제 금액**: 공연 `price` × 선점 좌석 수.
+- **시작한 공연(R7)**: 현재 시각 ≥ 공연 `startsAt`. 시작 시각과 같으면 시작한 공연이다.
+  시작한 공연은 공연 목록(6.2)에 나오지 않고, 공연 상세와 좌석(6.3)·선점(6.4)·결제(6.7)는 `409 PERFORMANCE_STARTED`다.
+  내 선점 조회(6.5)·해제(6.6)와 내 예매(6.8)는 그대로이고, 응답에 공연 정보를 그대로 담는다([결정 0230](decisions/0230-r7-and-performance-generation-adopted.md)).
+  - 공연 단위 조건이라 좌석·선점 조건보다 먼저 본다: 오류 표에서 `404 NOT_FOUND` 다음, 다른 `409` 앞이다([결정 0231](decisions/0231-r7-error-order.md)).
+    예를 들어 19:00 공연을 18:56에 선점하고(만료 19:01) 19:02에 결제하면 `HOLD_EXPIRED`가 아니라 `PERFORMANCE_STARTED`다.
+  - 시작한 공연의 선점도 해제할 수 있다([결정 0232](decisions/0232-r7-release-unchanged.md)). 해제는 예매를 만들지 않는다.
 - 현재 시각은 주입한 `Clock`으로만 얻는다.
 
 ### 2.3 상태 전이
@@ -97,14 +104,29 @@ CGV 예매 방식을 따른다.
 
 ### 2.5 시드 데이터
 
-`local`, `e2e` 프로필의 시드는 E2E를 돌릴 수 있게 최소한 다음을 넣는다.
+`local`, `e2e` 프로필의 시드는 시드 파일(`db/seed`)과 아래 공연 주기 생성을 합친 것이다([결정 0235](decisions/0235-seed-with-performance-generation.md)).
+E2E를 돌릴 수 있게 날짜와 상관없이 최소한 다음을 넣는다.
 
-- 공연 2개 이상, 공연마다 빈 좌석 5석 이상(시나리오 3은 5번째 좌석이 필요하다)
+- 시작하지 않은 공연(R7) 2개 이상, 공연마다 빈 좌석 5석 이상(시나리오 3은 5번째 좌석이 필요하다).
+  시드 파일의 공연은 일시가 고정이라 날짜가 지나면 시작한 공연이 되어 목록에서 빠지고, 공연 주기 생성이 만든 공연이 이 조건을 채운다.
 - 배치가 서로 다른 공연장, 통로나 빈자리가 있는 배치
 - 시연용 계정 1개(README에 안내)와 E2E용 계정 2개(시나리오 2의 '다른 사용자')
 
 공연장, 배치, 공연, 일시, 가격 같은 시드 값은 샘플 데이터다. 코드와 테스트는 시드 값에 기대지 않는다(테스트는 데이터를 직접 만들고,
 시드 테스트는 위 조건만 확인한다). E2E도 공연·좌석 ID나 제목을 가정하지 않고 공연 목록·상세 API로 찾는다(6.9).
+
+**공연 주기 생성**: 배포 서버는 데이터를 초기화하지 않으므로([결정 0211](decisions/0211-prod-demo-data.md)) 서버가 앞으로의 공연을 만든다
+([결정 0230](decisions/0230-r7-and-performance-generation-adopted.md), 구현은 [결정 0234](decisions/0234-performance-generation-impl.md)).
+
+- test가 아닌 프로필(`local`, `e2e`, `prod`)에서 따로 설정하지 않아도 켜진다. 서버가 뜰 때(요청을 받기 전) 한 번, 그 뒤 매일 한국 시간 00:05에 돈다.
+  통합 테스트(`test`)는 데이터를 직접 만들므로 끈다.
+- DB에 있는 공연장마다 한국 시간으로 내일부터 7일 동안 하루 한 회차를 만든다. 오늘 공연은 만들지 않는다.
+  같은 공연장·시작 시각의 공연이 이미 있으면 건너뛰고 그 공연은 건드리지 않는다. 그래서 다시 돌려도 중복이 생기지 않는다.
+- 공연 좌석은 그 공연장 배치를 복사하고 모두 `AVAILABLE`이다(2.1).
+- 제목·가격·시각(평일 19:30, 주말 15:00)은 시드 값이다. 지난 공연은 지우지 않는다. R7로 목록에서 빠진다.
+- E2E 초기화(6.9)도 시드 파일을 다시 실행한 뒤 공연 주기 생성을 부른다.
+- `prod`에는 시드 파일 대신 운영 시연 데이터(공연장·배치, 시연 계정)를 넣는다. 운영의 공연은 공연 주기 생성만 만든다.
+- 공연 등록(8장)과 다르다. 정해진 시연용 일정을 서버가 채울 뿐이고, 공연을 만들거나 바꾸는 API·화면·권한은 없다.
 
 ## 3. API 공통
 
@@ -220,7 +242,8 @@ Reservation        { id, performance: PerformanceSummary, seats: SeatRef[], amou
 
 ### 6.2 `GET /api/performances` 공연 목록
 
-공개. `200 OK`: `PerformanceSummary[]`, `startsAt` 오름차순(같으면 `id` 오름차순). 공연이 없으면 `[]`.
+공개. `200 OK`: 시작하지 않은 공연(R7, 현재 시각 < `startsAt`)의 `PerformanceSummary[]`, `startsAt` 오름차순(같으면 `id` 오름차순).
+공연이 없거나 모두 시작했으면 `[]`.
 
 ```json
 [
@@ -256,6 +279,7 @@ Reservation        { id, performance: PerformanceSummary, seats: SeatRef[], amou
 |---|---|---|---|
 | 1 | 400 | `INVALID_INPUT` | `performanceId`가 정수가 아님(long 범위를 넘는 값 포함, [결정 0050](decisions/0050-performance-detail-id-errors.md). 공백·16진수·ASCII가 아닌 숫자 포함, [결정 0090](decisions/0090-path-id-ascii-decimal.md)) |
 | 2 | 404 | `NOT_FOUND` | 공연이 없음(0이나 음수 포함) |
+| 3 | 409 | `PERFORMANCE_STARTED` | 시작한 공연(현재 시각 ≥ `startsAt`, R7). 좌석을 주지 않는다. 그래서 시작한 공연의 좌석 선택 화면으로는 들어갈 수 없다(7.2) |
 
 ### 6.4 `POST /api/holds` 좌석 묶음 선점
 
@@ -288,8 +312,9 @@ Reservation        { id, performance: PerformanceSummary, seats: SeatRef[], amou
 | 1 | 401 | `AUTH_REQUIRED` | 토큰이 없거나 잘못됨(R6) |
 | 2 | 400 | `INVALID_INPUT` | `performanceId`가 없거나 양수가 아님. `seatIds`가 없거나 비었거나, 중복이나 양수가 아닌 값이 있음. 정수가 아닌 값(소수, 숫자 문자열)도 여기에 걸린다(3.1) |
 | 3 | 404 | `NOT_FOUND` | 공연이 없거나, `seatIds`에 그 공연의 좌석이 아닌 것이 있음 |
-| 4 | 409 | `HOLD_LIMIT_EXCEEDED` | 보유 좌석 수 + 요청 좌석 수 > 4(R2). 5석 이상을 한 번에 요청해도 여기에 걸린다. |
-| 5 | 409 | `SEAT_ALREADY_HELD` | 요청 좌석 중 하나라도 유효한 선점이 있거나(내 선점 포함) `SOLD`임(R1) |
+| 4 | 409 | `PERFORMANCE_STARTED` | 시작한 공연(현재 시각 ≥ `startsAt`, R7) |
+| 5 | 409 | `HOLD_LIMIT_EXCEEDED` | 보유 좌석 수 + 요청 좌석 수 > 4(R2). 5석 이상을 한 번에 요청해도 여기에 걸린다. |
+| 6 | 409 | `SEAT_ALREADY_HELD` | 요청 좌석 중 하나라도 유효한 선점이 있거나(내 선점 포함) `SOLD`임(R1) |
 
 - 전부 성공하거나 전부 실패한다. 실패하면 어떤 좌석도 선점되지 않는다.
 - 만료된 선점이 잡고 있던 좌석은 선점할 수 있다(R3).
@@ -306,6 +331,8 @@ Reservation        { id, performance: PerformanceSummary, seats: SeatRef[], amou
 | 2 | 400 | `INVALID_INPUT` | `holdId`가 정수가 아님(6.3의 `performanceId`와 같은 규칙, [결정 0090](decisions/0090-path-id-ascii-decimal.md)) |
 | 3 | 404 | `NOT_FOUND` | 선점이 없음, 다른 사용자의 선점, 해제됐거나 결제된 선점 |
 
+- 공연이 시작했어도 그대로다(R7). 응답의 `performance`에 공연 정보를 그대로 담는다.
+
 ### 6.6 `DELETE /api/holds/{holdId}` 내 선점 해제
 
 로그인 필요. 묶음 전체를 해제한다. `204 No Content`.
@@ -319,6 +346,7 @@ Reservation        { id, performance: PerformanceSummary, seats: SeatRef[], amou
 - 만료된 내 선점도 `204`로 해제한다.
 - 이 선점이 아직 잡고 있는 좌석만 `AVAILABLE`로 되돌린다. 만료 뒤 다른 사용자가 새로 선점한 좌석은 건드리지 않는다.
 - 해제한 선점은 보유 좌석 수(R2)에서 빠진다.
+- 공연이 시작했어도 그대로 해제한다(R7, [결정 0232](decisions/0232-r7-release-unchanged.md)). 결제 화면은 `409 PERFORMANCE_STARTED` 뒤 떠날 때도 해제를 보낸다(7.3).
 
 ### 6.7 `POST /api/payments` 결제
 
@@ -367,10 +395,12 @@ Idempotency-Key: 6f1c2e7a-0b5d-4c1e-9a7f-2d3b4c5e6f70
 | 2 | 400 | `INVALID_INPUT` | `Idempotency-Key`가 없거나 공백뿐이거나 100자를 넘음(ASCII 출력 문자가 아닌 문자가 있거나 헤더가 두 번 이상 와도 같다, 6.7.1). `holdId`가 없거나 양수가 아님(정수가 아닌 값 포함, 3.1) |
 | 3 | 저장된 응답 또는 400 | 저장된 응답의 code 또는 `INVALID_INPUT` | 같은 사용자·같은 키의 요청이 처리 중이면 끝날 때까지 기다린다. 그 키에 저장된 응답이 있으면 6.7.1대로 응답하고 끝낸다. |
 | 4 | 404 | `NOT_FOUND` | 선점이 없음, 다른 사용자의 선점, 해제됐거나 이미 결제된 선점 |
-| 5 | 409 | `HOLD_EXPIRED` | 선점이 만료됨(현재 시각 ≥ `expiresAt`, R4). 모의 결제를 부르지 않는다. |
-| 6 | 402 | `PAYMENT_FAILED` | 모의 결제가 거절됨. 선점은 그대로 남는다(만료 시각도 그대로). |
+| 5 | 409 | `PERFORMANCE_STARTED` | 공연이 시작함(현재 시각 ≥ 공연 `startsAt`, R7). 선점이 만료됐어도 이것이 먼저다. 모의 결제를 부르지 않는다. |
+| 6 | 409 | `HOLD_EXPIRED` | 선점이 만료됨(현재 시각 ≥ `expiresAt`, R4). 모의 결제를 부르지 않는다. |
+| 7 | 402 | `PAYMENT_FAILED` | 모의 결제가 거절됨. 선점은 그대로 남는다(만료 시각도 그대로). |
 
-4~6번과 승인(`201`)의 응답은 멱등 기록에 저장한다(6.7.1). 승인되면 좌석은 `SOLD`, 선점은 `PAID`가 되고 예매가 생긴다(2.3).
+5~7번의 현재 시각은 같은 값이고, 잠금(2.4)을 모두 건 뒤에 읽는다.
+4~7번과 승인(`201`)의 응답은 멱등 기록에 저장한다(6.7.1). 승인되면 좌석은 `SOLD`, 선점은 `PAID`가 되고 예매가 생긴다(2.3).
 
 #### 6.7.1 멱등 키(R5)
 
@@ -405,6 +435,7 @@ Idempotency-Key: 6f1c2e7a-0b5d-4c1e-9a7f-2d3b4c5e6f70
 ### 6.8 `GET /api/reservations` 내 예매
 
 로그인 필요. `200 OK`: 내 `Reservation[]`, `reservedAt` 내림차순(같으면 `id` 내림차순). 없으면 `[]`.
+공연이 시작했어도 그 공연의 예매를 공연 정보와 함께 그대로 준다(R7).
 
 | 순서 | 상태 | code | 상황 |
 |---|---|---|---|
@@ -412,7 +443,7 @@ Idempotency-Key: 6f1c2e7a-0b5d-4c1e-9a7f-2d3b4c5e6f70
 
 ### 6.9 `POST /api/test-support/reset` E2E 데이터 초기화
 
-- `e2e` 프로필에서만 등록하고, 그 프로필에서만 인증 없이 연다. 데이터를 비우고 시드를 다시 넣는다. `204 No Content`.
+- `e2e` 프로필에서만 등록하고, 그 프로필에서만 인증 없이 연다. 데이터를 비우고 시드를 다시 넣는다(시드 파일을 다시 실행하고 공연 주기 생성을 부른다, 2.5). `204 No Content`.
 - 다른 프로필에서는 등록하지 않는다. 이 경로도 다른 경로처럼 인증이 필요하므로 토큰 없이 부르면 `401 AUTH_REQUIRED`,
   유효한 토큰이 있으면 `404 NOT_FOUND`다.
 - E2E는 초기화 뒤의 ID가 매번 같다고 가정하지 않는다. 필요한 ID는 공연 목록·상세 API로 찾는다.
@@ -604,13 +635,15 @@ Idempotency-Key: 6f1c2e7a-0b5d-4c1e-9a7f-2d3b4c5e6f70
 
 ## 8. 만들지 않는 것
 
-- 규칙에 없어 두지 않는 것: 선점 시간 연장, 이미 시작한 공연의 예매 제한, 좌석 등급별 가격,
+- 규칙에 없어 두지 않는 것: 선점 시간 연장, 좌석 등급별 가격,
   화면에서 결제 거절을 일으키는 방법, 내 선점 목록 API. 필요하면 새 Issue에서 사람이 정한다.
   - 내 선점 목록 API가 없으므로, 창을 닫았다가 5분 안에 돌아오면 내 좌석도 '선택 불가'로 보이고 보유 좌석 수에 들어간다. 5분 뒤 만료로 풀린다.
 - 예매 취소: 지금은 없다. 로드맵 2([#64](https://github.com/Rasit-NP/curtain-call/issues/64))의 5단계(선택)에서 사람이 정한다.
 - 루트 `CLAUDE.md`의 범위 밖: 대기열, Redis, Kafka, 실제 PG 연동, 공연 등록, 관리자 화면([결정 0182](decisions/0182-no-queue-no-performance-registration.md)).
   - 대기열: 서버 과부하 대책이지 정확성 문제가 아니다. 같은 좌석은 한 명만 잡는다는 R1은 DB 잠금으로 이미 보장한다(2.4). 제대로 만들려면 Redis가 필요하다.
-  - 공연 등록: 관리자 역할과 권한이 필요하고, 핵심 규칙(R1~R6)과 거리가 멀다. 공연과 좌석은 시드로 만든다(2.5).
+  - 공연 등록: 관리자 역할과 권한이 필요하고, 핵심 규칙(R1~R7)과 거리가 멀다. 공연과 좌석은 시드와 공연 주기 생성으로 만든다(2.5).
+    공연 주기 생성은 정해진 시연용 일정을 서버가 채우는 것이라 공연을 만들거나 바꾸는 API·화면·관리자 권한이 없다([결정 0230](decisions/0230-r7-and-performance-generation-adopted.md)).
+- 지난 공연의 삭제·정리: 지난 공연은 지우지 않는다. R7로 목록에서 빠지고, 내 예매에는 그대로 보인다.
 - 회원가입은 로드맵 2에서 범위에 넣었다. 세부 정책(받는 항목, 아이디·비밀번호 규칙, API, 오류 코드, 새 규칙, 화면 흐름)은 3단계 Issue에서 정한다(2.1).
 
 ## 9. 결정 기록

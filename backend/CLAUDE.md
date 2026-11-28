@@ -14,7 +14,7 @@
 - 통합 테스트: `./gradlew integrationTest` (`@Tag("integration")` 테스트만)
 - 클래스 하나: `./gradlew test --tests '*HoldServiceTest'` / 메서드 하나: `--tests '*HoldServiceTest.methodName'`
 - 빌드와 커버리지: `./gradlew assemble jacocoTestReport`
-- 뮤테이션 테스트: `./gradlew pitest`(보통은 루트에서 `./scripts/verify.sh mutation`). 규칙 코드 15개 클래스에 단위·통합 테스트를 모두 돌린다. Docker가 필요하고 3분 남짓 걸린다.
+- 뮤테이션 테스트: `./gradlew pitest`(보통은 루트에서 `./scripts/verify.sh mutation`). 규칙 코드 17개 클래스에 단위·통합 테스트를 모두 돌린다. Docker가 필요하고 3분 남짓 걸린다.
 - 로컬 실행: 루트에서 `docker compose up -d db` 후 `./gradlew bootRun`
 - E2E용 실행: `./gradlew bootE2eRun --args='--server.address=127.0.0.1 --server.port=<포트>'`(e2e 프로필, 실행마다 새 PostgreSQL 컨테이너).
   보통은 E2E(`e2e/playwright.config.ts`)가 띄운다.
@@ -60,6 +60,8 @@
 - `test`: 통합 테스트. Testcontainers DB를 쓰고 시드 데이터를 넣지 않는다.
 - `prod`: 배포용. DB 접속 정보와 `JWT_SECRET`은 환경변수로만 받는다. 시드(`db/seed`) 대신 운영 시연 데이터(`db/demo`)를 넣는다.
   컨테이너 이미지(`Dockerfile`)는 이 프로필로 고정돼 있다. 배포 서버의 DB는 초기화하지 않는다(결정 0211).
+- 공연 주기 생성(`performance.infra.PerformanceGenerationScheduler`, 결정 0234)은 `test`가 아닌 프로필에서 설정 없이 켜진다. 서버가 뜰 때(요청을 받기 전)와
+  매일 한국 시간 00:05에 앞으로 7일의 공연을 채운다. `test`에서는 꺼져 있으므로 통합 테스트는 공연을 직접 만들거나 `PerformanceGenerator`를 직접 부른다.
 
 ## 인증 (JWT)
 
@@ -82,7 +84,7 @@
 
 - `e2e` 프로필에서만 `POST /api/test-support/reset` 컨트롤러를 등록한다(`@Profile("e2e")`).
   데이터를 비우고 시드를 다시 넣으며, 인증 없이 호출할 수 있다.
-  Flyway 이력을 뺀 모든 테이블을 한 트랜잭션에서 비우고 `db/seed`를 버전 순서로 다시 실행한다(결정 0160).
+  Flyway 이력을 뺀 모든 테이블을 한 트랜잭션에서 비우고 `db/seed`를 버전 순서로 다시 실행한 뒤 공연 주기 생성을 부른다(결정 0160, 0235).
 - 이 컨트롤러가 `e2e`가 아닌 프로필에서는 등록되지 않는 것을 테스트로 확인한다.
 - E2E 실행기는 테스트 소스와 따로 `src/e2eRun`에 둔다. 테스트 클래스(`@TestConfiguration`, 시험용 컨트롤러)가 클래스패스에 있으면
   컴포넌트 스캔에 걸려 E2E 서버에 들어간다. 그래서 `bootTestRun`(테스트 클래스패스로 띄우기)은 쓰지 않는다.
@@ -92,6 +94,8 @@
 - 스키마는 Flyway 마이그레이션(`src/main/resources/db/migration/V{번호}__{설명}.sql`)으로만 바꾼다.
 - 시드 데이터(공연, 좌석, 테스트 계정)는 `src/main/resources/db/seed/`에 두고, 테스트 프로필의 Flyway 위치에서는 뺀다.
 - 시드 파일은 스키마 마이그레이션과 버전 번호가 겹치지 않게 `V1000__`부터 쓴다.
+- local·e2e의 공연은 시드 파일과 공연 주기 생성을 합친 것이다(결정 0235). 시드 파일의 공연은 일시가 고정이라 날짜가 지나면 시작한 공연(R7)이 된다.
+  운영(prod)의 공연은 공연 주기 생성만 만든다. 같은 공연장에 같은 시작 시각의 공연은 하나뿐이다(유니크 제약).
 - 운영 시연 데이터(시연 계정, 공연장·배치)는 `src/main/resources/db/demo/`에 반복 마이그레이션(`R__`)으로 두고 prod의 Flyway 위치에서만 읽는다(결정 0213).
   - 버전 마이그레이션(`V1000__` 등)으로 두지 않는다. 초기화하지 않는 운영 DB에서 그 뒤에 더한 스키마 마이그레이션(`V6__` 등)이 out-of-order 검증에 걸려 앱이 뜨지 않는다.
   - 파일이 바뀌면 다음 배포에서 다시 돌므로 모든 `INSERT`에 `ON CONFLICT DO NOTHING`을 붙여 없는 행만 넣는다. 있는 행을 바꾸거나 지우려면 버전 마이그레이션으로 한다.

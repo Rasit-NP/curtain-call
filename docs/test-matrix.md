@@ -1,9 +1,9 @@
 # 규칙-테스트 대응표
 
-R1~R6(루트 `CLAUDE.md`)마다 정상·실패·경계값 테스트를 어느 계층에서 검증할지 정한다.
+R1~R7(루트 `CLAUDE.md`)마다 정상·실패·경계값 테스트를 어느 계층에서 검증할지 정한다.
 동작의 기준은 [`spec.md`](spec.md)이고, 괄호 안의 숫자는 그 문서의 절 번호다.
 
-현황(2026-11-28): 백엔드 첫 설정(#5)에서 공통 오류 응답, 상태 확인, 테스트 기반 테스트를 썼다. 프론트엔드 첫 설정(#6)에서 공통 API 클라이언트·토큰 저장·안내 문구 테스트와 R6 토큰 첨부 테스트(프론트)를 썼다. 인증 단계에서 백엔드(#27)는 로그인 API·토큰 검증·401 AUTH_REQUIRED·계정 시드 테스트를, 프론트엔드(#28)는 로그인 화면·인증 가드(테스트용 화면)·401 AUTH_REQUIRED 공통 처리 테스트를 썼다. 조회 단계에서 백엔드(#35)는 공연 목록·상세 API(공개 경로 R6 포함), 공연장별 좌석 배치, 공연·좌석 시드 테스트를, 프론트엔드(#36)는 공연 목록·내 예매 화면, 공통 헤더와 로그아웃, 내 예매 화면의 실제 경로로 R6 가드 테스트를 썼다. 선점 단계에서 프론트엔드(#42)는 공연 상세·선점 API 함수, 좌석 선택 화면(격자 배치, 4석 선택, 선점 요청의 응답별 처리), 좌석 선택 화면의 실제 경로로 R1·R2·R6 프론트 테스트를 썼다. 백엔드(#41)는 선점 생성 API(R1·R2·R3·R6), 같은 좌석·같은 사용자 동시 요청, 선점 스키마, 공연 상세의 만료 반영 테스트를 썼다. 3단계 뒤 점검 수정에서 백엔드(#45)는 경로 long 값의 엄격한 해석(공연 상세, 모든 경로)과 공연 상세·선점 응답의 좌석 row 정렬 통합 테스트를 썼다. 선점 조회·해제 단계에서 백엔드(#51)는 선점 조회·해제 API(R2·R3·R6), 같은 선점의 동시 해제, 만료된 선점의 해제와 다른 사용자의 선점이 겹치는 경우, 선점·좌석의 해제 상태 전이 테스트를 썼다. 결제 화면 단계에서 프론트엔드(#52)는 선점 조회·해제·결제 API 함수, 결제·예매 확인 화면(표시, 결제 응답별 처리, 멱등 키, 떠날 때의 해제), 결제 화면의 실제 경로로 R3·R4·R5·R6 프론트 테스트를 썼고, 로드맵에서 넘겨받은 정책(떠난 뒤 온 선점·로그인 성공, code 없는 502·503·504, AUTH_REQUIRED 문구)을 테스트로 고정했다. 결제 단계에서 백엔드(#55)는 결제 API(R4, R5의 Idempotency-Key 헤더 검증, R6), 모의 결제, 내 예매 API, 예매 좌석을 함께 세는 4석 한도(R2), 결제와 선점·해제가 겹치는 동시성, 결제된 선점의 조회·해제, 예매·결제 스키마 테스트를 썼다. 멱등 키 단계에서 백엔드(#56)는 R5의 멱등 기록(같은 키의 결과 저장·재사용, 같은 키 동시 요청, 500 미저장), 오류 표 3번의 자리, 멱등 기록 스키마, 모의 결제의 '다음 호출 실패' 테스트를 썼다. 마무리 단계의 정리(#61)에서 헤더의 AUTH_REQUIRED 테스트 2개에 `R6:`을 붙여 R6 행으로 옮겼다. 마무리 단계에서 E2E 첫 설정(#59)은 e2e 프로필의 데이터 초기화 API(등록 조건, 비우고 시드를 다시 넣음, 두 번 연달아, 빈 DB, 초기화 뒤 로그인·시드 조건), e2e 프로필의 DB 주소 없음, E2E 시나리오 1~4(기본 흐름, R1, R2, R6)를 썼다. 로드맵 2의 1단계에서 뮤테이션 테스트 기준선(#69)은 PIT로 살아남은 변이를 분류해, R6 토큰 검증(sub 값, 주입한 시계, exp 없음, 인코더·디코더) 단위 테스트, R6 `WWW-Authenticate` 통합 테스트, R1 선점 없는 HELD 좌석 판정, R5 저장 응답의 상태·code 일치와 응답 한 번만 채우기, 선점의 null 좌석 id, 공백뿐인 서명 키 테스트를 더했다. 2단계의 백엔드 배포 준비(#71)는 운영(prod) 프로필을 환경변수 이름으로 띄워 R6 초기화 경로(토큰 없이 401, 유효한 토큰이면 404), 운영 시연 데이터(시연 계정 demo1~demo5만, 공연장·배치만, 다시 실행해도 그대로), 나중에 더한 스키마 마이그레이션의 적용, 상태 확인 테스트를 더하고, 컨테이너 이미지 확인 스크립트를 두었다. 2단계(배포)의 프론트엔드 배포 준비(#72)는 R7(`409 PERFORMANCE_STARTED`)의 좌석 선택·결제 화면 처리, 시연 안내 배너, 운영 웹 이미지 확인 스크립트를 더했다. R7의 백엔드 행은 #73이 더한다.
+현황(2026-11-28): 백엔드 첫 설정(#5)에서 공통 오류 응답, 상태 확인, 테스트 기반 테스트를 썼다. 프론트엔드 첫 설정(#6)에서 공통 API 클라이언트·토큰 저장·안내 문구 테스트와 R6 토큰 첨부 테스트(프론트)를 썼다. 인증 단계에서 백엔드(#27)는 로그인 API·토큰 검증·401 AUTH_REQUIRED·계정 시드 테스트를, 프론트엔드(#28)는 로그인 화면·인증 가드(테스트용 화면)·401 AUTH_REQUIRED 공통 처리 테스트를 썼다. 조회 단계에서 백엔드(#35)는 공연 목록·상세 API(공개 경로 R6 포함), 공연장별 좌석 배치, 공연·좌석 시드 테스트를, 프론트엔드(#36)는 공연 목록·내 예매 화면, 공통 헤더와 로그아웃, 내 예매 화면의 실제 경로로 R6 가드 테스트를 썼다. 선점 단계에서 프론트엔드(#42)는 공연 상세·선점 API 함수, 좌석 선택 화면(격자 배치, 4석 선택, 선점 요청의 응답별 처리), 좌석 선택 화면의 실제 경로로 R1·R2·R6 프론트 테스트를 썼다. 백엔드(#41)는 선점 생성 API(R1·R2·R3·R6), 같은 좌석·같은 사용자 동시 요청, 선점 스키마, 공연 상세의 만료 반영 테스트를 썼다. 3단계 뒤 점검 수정에서 백엔드(#45)는 경로 long 값의 엄격한 해석(공연 상세, 모든 경로)과 공연 상세·선점 응답의 좌석 row 정렬 통합 테스트를 썼다. 선점 조회·해제 단계에서 백엔드(#51)는 선점 조회·해제 API(R2·R3·R6), 같은 선점의 동시 해제, 만료된 선점의 해제와 다른 사용자의 선점이 겹치는 경우, 선점·좌석의 해제 상태 전이 테스트를 썼다. 결제 화면 단계에서 프론트엔드(#52)는 선점 조회·해제·결제 API 함수, 결제·예매 확인 화면(표시, 결제 응답별 처리, 멱등 키, 떠날 때의 해제), 결제 화면의 실제 경로로 R3·R4·R5·R6 프론트 테스트를 썼고, 로드맵에서 넘겨받은 정책(떠난 뒤 온 선점·로그인 성공, code 없는 502·503·504, AUTH_REQUIRED 문구)을 테스트로 고정했다. 결제 단계에서 백엔드(#55)는 결제 API(R4, R5의 Idempotency-Key 헤더 검증, R6), 모의 결제, 내 예매 API, 예매 좌석을 함께 세는 4석 한도(R2), 결제와 선점·해제가 겹치는 동시성, 결제된 선점의 조회·해제, 예매·결제 스키마 테스트를 썼다. 멱등 키 단계에서 백엔드(#56)는 R5의 멱등 기록(같은 키의 결과 저장·재사용, 같은 키 동시 요청, 500 미저장), 오류 표 3번의 자리, 멱등 기록 스키마, 모의 결제의 '다음 호출 실패' 테스트를 썼다. 마무리 단계의 정리(#61)에서 헤더의 AUTH_REQUIRED 테스트 2개에 `R6:`을 붙여 R6 행으로 옮겼다. 마무리 단계에서 E2E 첫 설정(#59)은 e2e 프로필의 데이터 초기화 API(등록 조건, 비우고 시드를 다시 넣음, 두 번 연달아, 빈 DB, 초기화 뒤 로그인·시드 조건), e2e 프로필의 DB 주소 없음, E2E 시나리오 1~4(기본 흐름, R1, R2, R6)를 썼다. 로드맵 2의 1단계에서 뮤테이션 테스트 기준선(#69)은 PIT로 살아남은 변이를 분류해, R6 토큰 검증(sub 값, 주입한 시계, exp 없음, 인코더·디코더) 단위 테스트, R6 `WWW-Authenticate` 통합 테스트, R1 선점 없는 HELD 좌석 판정, R5 저장 응답의 상태·code 일치와 응답 한 번만 채우기, 선점의 null 좌석 id, 공백뿐인 서명 키 테스트를 더했다. 2단계의 백엔드 배포 준비(#71)는 운영(prod) 프로필을 환경변수 이름으로 띄워 R6 초기화 경로(토큰 없이 401, 유효한 토큰이면 404), 운영 시연 데이터(시연 계정 demo1~demo5만, 공연장·배치만, 다시 실행해도 그대로), 나중에 더한 스키마 마이그레이션의 적용, 상태 확인 테스트를 더하고, 컨테이너 이미지 확인 스크립트를 두었다. 2단계(배포)의 프론트엔드 배포 준비(#72)는 R7(`409 PERFORMANCE_STARTED`)의 좌석 선택·결제 화면 처리, 시연 안내 배너, 운영 웹 이미지 확인 스크립트를 더했다. 2단계의 지난 공연과 공연 주기 생성(#73)은 R7의 백엔드 행(공연 목록·상세·선점·결제의 시작 1초 전과 시작 시각, 오류 검사 순서, 그대로인 선점 조회·해제와 내 예매, 판정 단위 테스트), 공연 주기 생성(일정, 생성기, 스케줄러 등록, 공연장·시작 시각 유니크 제약, prod에서 시작할 때 생성), 날짜가 지나도 시드 조건을 만족하는 시드·초기화 테스트를 더했다.
 
 ## 읽는 법
 
@@ -207,11 +207,38 @@ R1~R6(루트 `CLAUDE.md`)마다 정상·실패·경계값 테스트를 어느 �
 
 ## R7. 시작한 공연은 예매할 수 없음
 
-> 규칙 문장과 백엔드 테스트는 #73이 루트 `CLAUDE.md`와 이 표에 더한다. 지금 계약(#72·#73 Issue, 결정 0220·0221):
-> 현재 시각이 공연 `startsAt`과 같거나 이후면 시작한 공연이다. 공연 목록에 나오지 않고, 좌석 조회(6.3)·선점·결제는 `409 PERFORMANCE_STARTED`다.
+> 현재 시각이 공연 `startsAt`과 같거나 이후면 시작한 공연이다. 시작한 공연은 공연 목록에 나오지 않고,
+> 공연 상세와 좌석 조회·선점·결제는 `409 PERFORMANCE_STARTED`로 거절한다. 내 예매와 내 선점 조회·해제는 그대로다.
+
+백엔드 통합 테스트는 `StartedPerformanceApiTest` 한 파일에 모았다(목록·상세·선점·결제가 같은 공연·같은 경계를 쓴다). 오류 검사 순서는 결정 0231, 해제는 결정 0232다.
 
 | 구분 | 테스트 | 계층 | 상태 |
 |---|---|---|---|
+| 정상 | R7: 시작 1초 전에는 시작하지 않은 공연이다(1나노초 전, 한참 전 포함) | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/performance/domain/PerformanceTest.java`) |
+| 경계 | R7: 현재 시각이 시작 시각과 같으면 시작한 공연이고, 그 뒤에도 시작한 공연이다 | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/performance/domain/PerformanceTest.java`) |
+| 정상 | R7: 시작 1초 전에는 공연 목록에 나온다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/StartedPerformanceApiTest.java`) |
+| 경계 | R7: 시작 시각과 같으면 공연 목록에 나오지 않고, 아직 시작하지 않은 공연만 시작 시각 순서대로 나온다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/StartedPerformanceApiTest.java`) |
+| 실패 | R7: 모든 공연이 시작했으면 공연 목록은 빈 목록이다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/StartedPerformanceApiTest.java`) |
+| 정상 | R7: 시작 1초 전에는 공연 상세와 좌석을 200으로 준다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/StartedPerformanceApiTest.java`) |
+| 경계 | R7: 시작 시각과 같거나 이후면(0초, 1초, 하루) 공연 상세와 좌석은 409 PERFORMANCE_STARTED다(좌석을 주지 않는다) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/StartedPerformanceApiTest.java`) |
+| 실패 | R7: 없는 공연은 시작 시각과 상관없이 404 NOT_FOUND다(404가 먼저) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/StartedPerformanceApiTest.java`) |
+| 정상 | R7: 시작 1초 전에는 선점할 수 있다(201) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/StartedPerformanceApiTest.java`) |
+| 경계 | R7: 시작 시각과 같거나 이후면(0초, 1초, 하루) 선점은 409 PERFORMANCE_STARTED이고 어떤 좌석도 선점되지 않는다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/StartedPerformanceApiTest.java`) |
+| 실패 | R7: 시작한 공연이어도 그 공연의 좌석이 아닌 것이 있으면 404 NOT_FOUND다(404가 R7보다 먼저) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/StartedPerformanceApiTest.java`) |
+| 실패 | R7: 시작한 공연에 4석 한도를 넘는 선점을 요청하면 HOLD_LIMIT_EXCEEDED가 아니라 409 PERFORMANCE_STARTED다(R7이 R2보다 먼저) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/StartedPerformanceApiTest.java`) |
+| 실패 | R7: 시작 전에 다른 사용자가 선점한 좌석을 시작한 뒤 선점하면 SEAT_ALREADY_HELD가 아니라 409 PERFORMANCE_STARTED다(R7이 R1보다 먼저) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/StartedPerformanceApiTest.java`) |
+| 정상 | R7: 시작 전에 만든 선점은 시작 1초 전에 결제할 수 있다(201) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/StartedPerformanceApiTest.java`) |
+| 경계 | R7: 유효한 선점이어도 공연이 시작했으면(0초, 1초) 결제는 409 PERFORMANCE_STARTED이고, 모의 결제를 부르지 않으며 선점·좌석은 그대로이고 멱등 기록에 409를 저장한다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/StartedPerformanceApiTest.java`) |
+| 실패 | R7: 공연이 시작한 뒤 같은 키로 다시 결제해도 저장한 409 PERFORMANCE_STARTED를 그대로 돌려준다(R5) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/StartedPerformanceApiTest.java`) |
+| 실패 | R7: 공연이 시작하기 전에 같은 키에 저장한 응답(402)이 있으면 시작한 뒤에도 그 응답을 돌려준다(저장된 응답이 R7보다 먼저) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/StartedPerformanceApiTest.java`) |
+| 실패 | R7: 공연이 시작한 뒤 다른 사용자의 선점을 결제하면 404 NOT_FOUND다(404가 R7보다 먼저) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/StartedPerformanceApiTest.java`) |
+| 실패 | R7: 선점이 만료되고 공연도 시작했으면 HOLD_EXPIRED가 아니라 409 PERFORMANCE_STARTED다(R7이 R4보다 먼저) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/StartedPerformanceApiTest.java`) |
+| 실패 | R7: 공연이 시작했으면 모의 결제가 거절할 차례여도 402가 아니라 409 PERFORMANCE_STARTED다(모의 결제를 부르지 않는다) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/StartedPerformanceApiTest.java`) |
+| 정상 | R7: 공연이 시작해도 내 선점 조회는 200이고 공연 정보를 그대로 담는다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/StartedPerformanceApiTest.java`) |
+| 정상 | R7: 공연이 시작해도 내 선점 해제는 204이고 좌석을 되돌린다(결정 0232) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/StartedPerformanceApiTest.java`) |
+| 정상 | R7: 공연이 시작해도 내 예매는 그 공연의 예매를 공연 정보와 함께 준다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/StartedPerformanceApiTest.java`) |
+| 경계 | R7: 시드 파일의 고정 일시가 모두 지난 뒤(2028년)에도 시드(시드 파일 + 공연 주기 생성)를 넣으면 시작 전 공연으로 spec 2.5 최소 조건을 만족한다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/PerformanceSeedTest.java`) |
+| 경계 | R7: 시드 파일의 고정 일시가 모두 지난 뒤(2028년)에 E2E 초기화를 해도 공연 목록에 시작 전 공연이 나오고 시드 조건(2.5)을 만족한다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/testsupport/TestDataResetApiTest.java`) |
 | 실패 | R7: 시작한 공연이면(409 PERFORMANCE_STARTED) 좌석 선택 화면은 안내 문구와 '공연 목록' 링크만 보여 주고 좌석은 보여 주지 않는다 | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.test.tsx`) |
 | 실패 | R7: 선점 요청이 409 PERFORMANCE_STARTED면 안내 문구와 '공연 목록' 링크를 보여 주고, 고른 좌석을 비운 뒤 모든 좌석을 '선택 불가'로 바꿔 막으며 다시 불러오지 않는다 | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.test.tsx`) |
 | 실패 | R7: 409 SEAT_ALREADY_HELD 뒤 다시 불러오기가 409 PERFORMANCE_STARTED면 두 문구와 '공연 목록' 링크를 보여 주고 모든 좌석을 '선택 불가'로 막는다 | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.test.tsx`) |
@@ -221,7 +248,7 @@ R1~R6(루트 `CLAUDE.md`)마다 정상·실패·경계값 테스트를 어느 �
 
 ## 규칙 밖 명세 동작
 
-R1~R6에 직접 속하지 않지만 명세에 정한 동작이다. 테스트 이름에 규칙 번호를 붙이지 않는다.
+R1~R7에 직접 속하지 않지만 명세에 정한 동작이다. 테스트 이름에 규칙 번호를 붙이지 않는다.
 
 | 동작 | 테스트 | 계층 | 상태 |
 |---|---|---|---|
@@ -302,12 +329,20 @@ R1~R6에 직접 속하지 않지만 명세에 정한 동작이다. 테스트 이
 | E2E 지원(6.9) | e2e가 아닌 프로필에서 POST /api/test-support/reset은 토큰 없이 401 AUTH_REQUIRED, 유효한 토큰이면 404 NOT_FOUND다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/AuthenticationTest.java`) |
 | E2E 지원(6.9) | prod 프로필의 실제 컨텍스트에는 reset 컨트롤러와 서비스가 등록되지 않는다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/ProdProfileTest.java`) |
 | 시드(2.5) | 시드 계정(시연용 demo, E2E용 e2e-user1·e2e-user2)으로 로그인할 수 있다(시드 파일을 실제 스키마에서 실행) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/E2eProfileAuthTest.java`) |
-| 시드(2.5) | 공연장·공연 시드를 실제 스키마에서 실행하면 공연이 2개 이상이고 공연 상세마다 빈 좌석이 5석 이상이며, 공연 좌석은 그 공연장 배치와 같고, 배치가 다른 공연장과 통로·빈자리가 있는 배치가 있다(값이 아닌 성질만 확인) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/PerformanceSeedTest.java`) |
+| 시드(2.5) | 공연장·공연 시드(시드 파일 + 공연 주기 생성, #73)를 실제 스키마에서 실행하면 공연이 2개 이상이고 공연 상세마다 빈 좌석이 5석 이상이며, 공연 좌석은 그 공연장 배치와 같고, 배치가 다른 공연장과 통로·빈자리가 있는 배치가 있다(값이 아닌 성질만 확인) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/PerformanceSeedTest.java`) |
+| 공연 주기 생성(2.5) | 공연장마다 한국 시간 내일부터 7일 동안 하루 한 회차를 정하고(오늘은 만들지 않음), 모두 지금보다 뒤이며 제목은 비어 있지 않고 가격은 0 이상이다(값이 아닌 성질만 확인) | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/performance/domain/PerformanceScheduleTest.java`) |
+| 공연 주기 생성(2.5) | 날짜는 한국 시간으로 센다(한국 시간 23:59:59와 자정), 같은 날이면 같은 일정, 다음 날이면 하루씩 밀린다, 앞의 두 공연장은 작품이 다르다, 공연장이 없으면 만들 공연이 없다 | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/performance/domain/PerformanceScheduleTest.java`) |
+| 공연 주기 생성(2.5) | 고정한 시계로 돌리면 공연장마다 내일부터 7일의 공연이 하루 하나씩 생기고 만든 수를 돌려준다. 공연 좌석은 공연장 배치와 같고 모두 AVAILABLE이다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/application/PerformanceGeneratorTest.java`) |
+| 공연 주기 생성(2.5) | 같은 날 다시 돌려도 공연·좌석이 늘지 않고(중복 없음), 다음 날 돌리면 새 마지막 날만 더한다. 같은 공연장·시작 시각의 공연이 이미 있으면 그 공연(제목, 좌석 상태)을 건드리지 않고 건너뛴다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/application/PerformanceGeneratorTest.java`) |
+| 공연 주기 생성(2.5) | 나중에 더한 공연장도 다음 실행에서 공연이 생기고, 만든 공연은 공연 목록·상세에 나오며, 공연장이 없으면 아무것도 만들지 않는다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/application/PerformanceGeneratorTest.java`) |
+| 공연 주기 생성(2.5) | test가 아닌 프로필(local, e2e, prod, 프로필 없음)에서는 스케줄러를 등록하고 컨텍스트가 뜰 때 한 번 만들며, test에서는 등록하지 않는다. 매일 한국 시간 00:05에 다시 돈다(DB 없이) | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/performance/infra/PerformanceGenerationSchedulerTest.java`) |
+| 공연 주기 생성(2.5) | prod로 뜨면 따로 설정하지 않아도 공연 주기 생성이 돌아, 공연장마다 시작 전 공연이 있고 공연 좌석은 공연장 배치와 같다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/ProdProfileTest.java`) |
+| 공연(2.1) | 같은 공연장에 시작 시각이 같은 공연은 저장할 수 없고(DB 유니크 제약), 다른 공연장이거나 다른 시각(1초 차이)이면 저장할 수 있다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/domain/PerformanceSchemaTest.java`) |
 | 상태 확인(6.10) | `GET /actuator/health`는 200 `{"status":"UP"}`이다(다른 속성 없음) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/HealthCheckTest.java`) |
 | 상태 확인(6.10) | prod 프로필로 환경변수(DB_URL 등)의 DB에 붙어 뜨고, `GET /actuator/health`는 200 `{"status":"UP"}`이다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/ProdProfileTest.java`) |
 | 운영 시연 데이터(#71) | 운영 시연 계정 demo1~demo5는 비밀번호 demo1234로 로그인된다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/ProdProfileTest.java`) |
 | 운영 시연 데이터(#71) | 운영에는 E2E 계정(e2e-user1, e2e-user2)과 로컬 시드의 demo가 없어 401 INVALID_CREDENTIALS이고, 계정은 시연 계정 다섯 개뿐이다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/ProdProfileTest.java`) |
-| 운영 시연 데이터(#71) | 운영 DB에는 배치가 다른 공연장 2곳 이상과 통로·빈자리가 있는 배치가 있고, 공연과 공연 좌석은 없다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/ProdProfileTest.java`) |
+| 운영 시연 데이터(#71) | 운영 DB에는 배치가 다른 공연장 2곳 이상과 통로·빈자리가 있는 배치가 있고, 시연 데이터 스크립트는 공연과 공연 좌석을 넣지 않는다(#73에서 'DB에 공연이 없다'를 바꿈. 공연은 공연 주기 생성이 만든다) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/ProdProfileTest.java`) |
 | 운영 시연 데이터(#71) | 시연 데이터 스크립트를 이미 들어간 DB에 다시 실행해도 계정·공연장·배치가 늘거나 바뀌지 않는다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/ProdProfileTest.java`) |
 | 운영 시연 데이터(#71) | 시연 데이터가 들어간 운영 DB에도 나중에 더한 스키마 마이그레이션(지금 가장 큰 버전 + 1)이 out-of-order 없이 적용된다(초기화하지 않는 배포 서버, 결정 0213) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/ProdMigrationOrderTest.java`) |
 | 결제 화면(7.3) | 화면 제목 '결제' 아래에 공연 제목, 일시(한국 시간)·장소, 좌석, 금액, 제한 시간 안내와 '결제하기'·'뒤로 가기'를 보여 주고, 남은 시간은 보여 주지 않는다 | 프론트 | 작성(`frontend/src/pages/payment/PaymentPage.test.tsx`) |
