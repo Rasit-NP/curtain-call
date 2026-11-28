@@ -110,6 +110,10 @@
 | [0163](0163-e2e-test-writing.md) | E2E 테스트 작성: 공연·좌석은 API로 찾고 화면에서는 목록 위치로 고른다. 로그인은 화면으로, 다른 사용자의 선점은 API로 만들고, 요소는 화면 영역으로 좁힌다 | 에이전트 결정 |
 | [0170](0170-readme-korean-only.md) | README는 한국어로만 쓴다 | 채택 |
 | [0171](0171-readme-after-ui-improvement.md) | README(#60)는 프론트엔드 UI 개선이 병합된 뒤에 쓴다. 지금 화면으로는 스크린샷을 넣지 않고, 범위는 다시 시작할 때 묻는다 | 채택 |
+| [0172](0172-readme-scope-run-first.md) | README 범위: 우선 실행 방법 위주로, 꼭 필요한 내용만 쓴다(규칙 요약·기술 스택·개발 방식·API·구성 그림은 지금 넣지 않음) | 채택 |
+| [0173](0173-readme-screenshots.md) | README 스크린샷: 데스크톱 화면 3장(좌석 선택·예매 완료·내 예매)을 docs/images/에 PNG로 둔다 | 채택 |
+| [0174](0174-readme-content.md) | README 내용 구성: 바로 써 보기 → 로컬 실행 → 검증. 준비물은 JDK 17 이상(앱은 Java 21 툴체인), Node.js 24.16.0, Docker | 에이전트 결정 |
+| [0175](0175-readme-screenshot-method.md) | README 따라 하기와 스크린샷: 임시 compose 프로젝트의 DB와 빈 포트의 bootRun·개발 서버, Playwright로 1280×800(2배율)을 전환 효과 없이 찍는다 | 에이전트 결정 |
 | [0180](0180-roadmap2-transition.md) | 로드맵 1(#13)을 닫고 로드맵 2(#64)로: CI·배포를 먼저 갖춘 뒤 회원가입·UI(필수)와 추가 기능(선택)을 만든다 | 채택 |
 | [0181](0181-signup-in-scope.md) | 회원가입을 만든다(필수). 범위 밖 목록에서 빼고, 세부 정책은 로드맵 2의 3단계 Issue에서 정한다 | 채택 |
 | [0182](0182-no-queue-no-performance-registration.md) | 대기열과 공연 등록은 만들지 않는다. 공연 등록을 범위 밖 목록에 더한다 | 채택 |
