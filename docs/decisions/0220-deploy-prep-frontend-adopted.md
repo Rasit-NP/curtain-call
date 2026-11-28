@@ -4,12 +4,12 @@
 - 날짜: 2026-11-28
 - 결정한 사람: 사람(2026-11-28 메인 세션. Issue #72 '이미 정한 정책')
 - 관련: Issue [#72](https://github.com/Rasit-NP/curtain-call/issues/72), [#73](https://github.com/Rasit-NP/curtain-call/issues/73), [#64](https://github.com/Rasit-NP/curtain-call/issues/64),
-  명세 7.5·7.6·7.9, 결정 [0184](0184-deploy-first.md), [0221](0221-frontend-r7-human.md), [0222](0222-frontend-deploy-prep-recommended.md), [0223](0223-frontend-image-impl.md)(구현)
+  명세 7.5·7.6·7.9, 결정 [0184](0184-deploy-first.md), [0210](0210-deploy-hosting.md), [0221](0221-frontend-r7-human.md), [0222](0222-frontend-deploy-prep-recommended.md), [0223](0223-frontend-image-impl.md)(구현)
 
 ## 결정
 
 - **같은 출처**: 운영 이미지가 정적 파일(화면)과 `/api` 프록시를 함께 맡는다. 웹 서버·프록시는 nginx가 아니라 Caddy이고, HTTPS 인증서 발급·갱신도 Caddy가 자동으로 한다.
-  배포는 AWS Lightsail 서울 리전 VM 한 대에 Docker Compose로 웹(Caddy)·백엔드·PostgreSQL 17을 올린다(서버 준비와 Compose 파일은 #74).
+  호스팅(Lightsail VM 한 대, Docker Compose)과 같은 출처 자체는 [0210](0210-deploy-hosting.md)에 있고, 이 결정은 그중 웹 이미지가 맡는 부분이다(서버 준비와 Compose 파일은 #74).
 - **시연 안내 배너**: 모든 화면 맨 위에 한 줄, 모든 환경에서 보인다. 문구는 "시연용 서비스입니다. 실제 결제는 이루어지지 않습니다."
 - **R7 계약**: 현재 시각이 공연 `startsAt`과 같거나 이후면 선점(`POST /api/holds`)과 결제(`POST /api/payments`)가 `409 PERFORMANCE_STARTED`다.
   문구는 "이미 시작된 공연이라 예매할 수 없습니다." 공연 목록은 API가 시작한 공연을 거르므로 목록 화면은 바꾸지 않는다.
