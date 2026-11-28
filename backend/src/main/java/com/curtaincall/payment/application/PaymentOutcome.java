@@ -15,7 +15,10 @@ public sealed interface PaymentOutcome {
     record Approved(long paymentId, long amount, ReservationDetail reservation) implements PaymentOutcome {
     }
 
-    /** 거부(404 NOT_FOUND, 409 HOLD_EXPIRED)나 거절(402 PAYMENT_FAILED). 거부는 아무것도 바꾸지 않았고, 거절은 결제 FAILED만 남겼다. */
+    /**
+     * 거부(404 NOT_FOUND, 409 PERFORMANCE_STARTED, 409 HOLD_EXPIRED)나 거절(402 PAYMENT_FAILED). 거부는 아무것도 바꾸지 않았고,
+     * 거절은 결제 FAILED만 남겼다.
+     */
     record Rejected(ErrorCode code, String detail) implements PaymentOutcome {
 
         static Rejected of(ErrorCode code) {

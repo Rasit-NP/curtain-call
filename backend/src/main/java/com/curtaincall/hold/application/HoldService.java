@@ -34,8 +34,8 @@ import com.curtaincall.reservation.domain.ReservationRepository;
  *   <li>좌석은 id 오름차순으로 한 번에 잠근다(R1). 다른 요청이 잡고 있던 좌석은 그 요청이 끝난 뒤의 값으로 판정한다.</li>
  * </ol>
  *
- * <p>선점 생성은 현재 시각을 한 번 읽어 보유 좌석 수, 좌석 판정, 만료 시각에 같은 값을 쓴다. 조회는 응답의 status를 정할 때 읽고,
- * 해제는 읽지 않는다.
+ * <p>선점 생성은 현재 시각을 한 번 읽어 공연 시작 판정(R7), 보유 좌석 수, 좌석 판정, 만료 시각에 같은 값을 쓴다. 조회는 응답의 status를 정할 때 읽고,
+ * 해제는 읽지 않는다. 조회와 해제는 공연이 시작했어도 그대로 한다(spec 6.5, 6.6, 결정 0232).
  */
 @Service
 public class HoldService {
@@ -59,7 +59,8 @@ public class HoldService {
 
     /**
      * 오류 순서(spec 6.4, 400은 컨트롤러의 요청 검증): 404 NOT_FOUND(공연이 없거나 그 공연의 좌석이 아닌 것이 있음)
-     * → 409 HOLD_LIMIT_EXCEEDED(보유 좌석 수 + 요청 좌석 수 &gt; 4) → 409 SEAT_ALREADY_HELD(유효한 선점이 있거나 판매된 좌석).
+     * → 409 PERFORMANCE_STARTED(시작한 공연, R7) → 409 HOLD_LIMIT_EXCEEDED(보유 좌석 수 + 요청 좌석 수 &gt; 4)
+     * → 409 SEAT_ALREADY_HELD(유효한 선점이 있거나 판매된 좌석).
      *
      * @param seatIds 중복 없는 좌석 id(요청 검증을 지난 값). 순서는 상관없다.
      */
@@ -75,9 +76,14 @@ public class HoldService {
             throw new ApiException(ErrorCode.NOT_FOUND, "공연에 없는 좌석이 있습니다.");
         }
 
+        // 시작한 공연(R7)은 공연 단위 조건이라 좌석·한도보다 먼저 본다(결정 0231).
+        Instant now = clock.instant();
+        if (performance.hasStartedAt(now)) {
+            throw new ApiException(ErrorCode.PERFORMANCE_STARTED);
+        }
+
         // 보유 좌석 수(R2) = 유효한 선점의 좌석 + 예매 좌석. 두 문장으로 읽어도 그 사이에 같은 사용자의 결제가 커밋되지 않는다(결제도 사용자 행을
         // 먼저 잠근다, 결정 0100). 해제는 끼어들 수 있지만 예매를 바꾸지 않으므로 결과는 해제 전이나 뒤 중 하나와 같다.
-        Instant now = clock.instant();
         List<Hold> activeHolds = holdRepository.findByUserIdAndPerformanceIdAndStatus(userId, performanceId, HoldStatus.ACTIVE);
         long reservedSeats = reservationRepository.countSeatsByUserIdAndPerformanceId(userId, performanceId);
         if (!HoldLimit.allows(HoldLimit.ownedSeatCount(activeHolds, reservedSeats, now), seatIds.size())) {
