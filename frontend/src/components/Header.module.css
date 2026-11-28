@@ -1,19 +1,82 @@
 .header {
-  border-bottom: 1px solid #d0d5dd;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg);
 }
 
+/* 휴대폰 폭에서도 한 줄이다(결정 0281). 브랜드는 왼쪽, 메뉴는 오른쪽으로 민다. */
 .nav {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  max-width: 40rem;
+  gap: var(--space-1);
+  max-width: var(--layout-max-width);
+  min-height: var(--size-header);
   margin: 0 auto;
-  padding: 0.75rem 1rem;
+  padding: 0 var(--layout-gutter);
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   margin-right: auto;
-  font-weight: 700;
-  color: inherit;
+  color: var(--color-text-accent);
+  font-size: var(--font-size-700);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--letter-spacing-tight);
   text-decoration: none;
+  white-space: nowrap;
+}
+
+.brand:hover {
+  color: var(--color-text-accent);
+}
+
+.mark {
+  width: var(--space-6);
+  height: var(--space-6);
+  flex: none;
+}
+
+.markBack {
+  fill: var(--color-accent);
+}
+
+.markCurtain {
+  fill: var(--color-on-accent);
+}
+
+/* 메뉴 링크와 로그아웃 버튼은 같은 모양이다. 누르는 영역은 높이 44px. */
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-control-md);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-400);
+  font-weight: var(--font-weight-medium);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.link:hover {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.link[aria-current='page'] {
+  color: var(--color-text-accent);
+  font-weight: var(--font-weight-semibold);
+}
+
+@media (min-width: 48rem) {
+  .nav {
+    gap: var(--space-2);
+  }
+
+  .link {
+    padding: 0 var(--space-3);
+  }
 }

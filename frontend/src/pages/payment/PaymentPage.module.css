@@ -1,49 +1,68 @@
 .page {
-  max-width: 40rem;
-  margin: 2rem auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  max-width: var(--layout-content-width);
+  margin: var(--space-8) auto 0;
+}
+
+.page > a {
+  align-self: flex-start;
 }
 
 .booking {
-  padding: 1rem;
-  border: 1px solid #d0d5dd;
-  border-radius: 0.5rem;
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-sm);
 }
 
 .title {
-  margin: 0 0 0.5rem;
-  font-size: 1.125rem;
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-600);
+  font-weight: var(--font-weight-bold);
 }
 
 .detail {
-  margin: 0.25rem 0 0;
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-400);
+}
+
+/* 마지막 줄은 금액이다. */
+.detail:last-child {
+  margin-top: var(--space-3);
+  color: var(--color-text);
+  font-size: var(--font-size-600);
+  font-weight: var(--font-weight-bold);
 }
 
 .limit {
-  margin: 1rem 0 0;
-  color: #475467;
-  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-300);
 }
 
 .done {
-  margin: 0 0 1rem;
-  font-weight: 600;
+  color: var(--color-text-accent);
+  font-size: var(--font-size-600);
+  font-weight: var(--font-weight-bold);
 }
 
 .alert {
-  margin: 0.75rem 0 0;
-  color: #b42318;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-soft);
+  color: var(--color-text-danger);
+  font-size: var(--font-size-400);
 }
 
+/* '뒤로 가기'와 '결제하기'를 같은 폭으로 나란히 둔다. */
 .actions {
   display: flex;
-  gap: 0.5rem;
-  margin-top: 1rem;
+  gap: var(--space-3);
 }
 
-.actions button {
-  padding: 0.625rem 1.25rem;
-}
-
-.pay {
-  font-weight: 600;
+.actions > button {
+  flex: 1;
 }

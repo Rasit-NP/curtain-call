@@ -1,12 +1,15 @@
 .page {
-  max-width: 40rem;
-  margin: 2rem auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  max-width: var(--layout-content-width);
+  margin: var(--space-8) auto 0;
 }
 
 .list {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -14,23 +17,40 @@
 
 .item {
   display: block;
-  padding: 1rem;
-  border: 1px solid #d0d5dd;
-  border-radius: 0.5rem;
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-sm);
   color: inherit;
   text-decoration: none;
+  transition:
+    border-color var(--duration-fast) var(--easing-standard),
+    box-shadow var(--duration-fast) var(--easing-standard);
 }
 
 .item:hover,
 .item:focus-visible {
-  border-color: #344054;
+  border-color: var(--color-accent);
+  box-shadow: var(--shadow-md);
+  color: inherit;
 }
 
 .title {
-  margin: 0 0 0.5rem;
-  font-size: 1.125rem;
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-600);
+  font-weight: var(--font-weight-bold);
 }
 
 .detail {
-  margin: 0.25rem 0 0;
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-400);
+}
+
+/* 마지막 줄은 가격이다. */
+.detail:last-child {
+  margin-top: var(--space-3);
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
 }

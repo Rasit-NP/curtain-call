@@ -1,12 +1,14 @@
+/* 시연 안내 배너: 헤더 위의 어두운 띠. 휴대폰 폭(360px)에서도 한 줄에 들어가는 글자 크기다. */
 .banner {
-  border-bottom: 1px solid #fedf89;
-  background: #fffaeb;
-  color: #93370d;
+  background: var(--color-ink);
+  color: var(--color-on-ink);
 }
 
 .text {
-  margin: 0;
-  padding: 0.375rem 1rem;
-  font-size: 0.875rem;
+  max-width: var(--layout-max-width);
+  margin: 0 auto;
+  padding: var(--space-2) var(--layout-gutter);
+  font-size: var(--font-size-200);
+  line-height: var(--line-height-tight);
   text-align: center;
 }
