@@ -1,0 +1,84 @@
+# 운영 Compose(Issue #74, 결정 0244). 배포 서버(Lightsail 2GB VM 한 대, 결정 0210)에서 웹(Caddy)·백엔드·PostgreSQL 17을 띄운다.
+#
+# - 배포 스크립트(deploy/deploy.sh)가 배포마다 이 파일을 서버의 /opt/curtain-call/compose.yaml로 올린다. 서버에서 고치지 않는다.
+# - 값은 서버의 /opt/curtain-call/.env에서 읽는다(이름은 루트 .env.example, 만드는 법은 docs/deploy.md). 저장소에는 값을 두지 않는다.
+# - 백엔드·웹 이미지는 Actions에서 만들어 SSH로 보낸 것이고(결정 0242), 배포 스크립트가 지금 배포할 이미지에 :live 태그를 붙인다.
+#   서버에서 내려받지 않는다(pull_policy: never). DB 이미지만 서버가 Docker Hub에서 받는다.
+# - 바깥에는 웹만 연다. 백엔드(8080)와 DB(5432)는 Compose 네트워크 안에서만 쓴다(결정 0210, 0214).
+# - 서버에서 직접 볼 때(관리 사용자 ubuntu로): sudo docker compose -f /opt/curtain-call/compose.yaml ps | logs backend | ...
+#   되돌리기는 sudo -u deploy /opt/curtain-call/server-deploy.sh rollback (docs/deploy.md '운영')
+#
+# 로컬 개발용 compose.yaml(루트, 프로젝트 curtain-call)과 섞이지 않게 프로젝트 이름을 따로 둔다.
+name: curtain-call-prod
+
+# 로그가 디스크를 채우지 않게 컨테이너마다 10MB × 3개까지만 남긴다.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    # 판과 다이제스트로 고정한다(결정 0214와 같은 이유). 올릴 때: docker buildx imagetools inspect postgres:17
+    # (2026-11-28: PostgreSQL 17.12). 데이터는 볼륨에 남고, 같은 17판 안에서는 이미지만 바꿔도 된다.
+    image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: curtaincall
+      POSTGRES_USER: curtaincall
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?서버의 .env에 DB_PASSWORD가 없다(docs/deploy.md)}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # TCP로 확인한다. 처음 초기화하는 동안의 임시 서버는 소켓으로만 받아, 소켓 확인은 재시작 전에 통과할 수 있다(루트 compose.yaml과 같다).
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "5432", "-U", "curtaincall", "-d", "curtaincall"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 2s
+    logging: *logging
+
+  backend:
+    image: curtain-call-backend:live
+    pull_policy: never
+    restart: unless-stopped
+    # 백엔드는 시작할 때 DB에 붙지 못하면 재시도하지 않고 끝난다(결정 0214). DB 상태 확인이 통과한 뒤 시작한다.
+    # 상태 확인은 이미지의 HEALTHCHECK(/actuator/health)를 쓴다.
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/curtaincall
+      DB_USERNAME: curtaincall
+      DB_PASSWORD: ${DB_PASSWORD:?서버의 .env에 DB_PASSWORD가 없다(docs/deploy.md)}
+      JWT_SECRET: ${JWT_SECRET:?서버의 .env에 JWT_SECRET이 없다(docs/deploy.md)}
+    logging: *logging
+
+  web:
+    image: curtain-call-web:live
+    pull_policy: never
+    restart: unless-stopped
+    # 백엔드가 healthy가 된 뒤 연다. 배포 중 백엔드만 바뀌면 웹은 다시 띄우지 않는다(depends_on의 restart 기본값 false).
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      # 도메인을 주면 Caddy가 HTTPS 인증서를 받고 갱신하며 HTTP는 HTTPS로 보낸다(결정 0223). /api는 backend:8080으로 넘긴다(이미지 기본값).
+      CURTAINCALL_SITE_ADDRESS: ${CURTAINCALL_DOMAIN:?서버의 .env에 CURTAINCALL_DOMAIN이 없다(docs/deploy.md)}
+    ports:
+      - "80:80"
+      - "443:443"
+      # HTTP/3(QUIC). 서버 방화벽에서 UDP 443을 열지 않아도 브라우저가 HTTP/2로 받는다.
+      - "443:443/udp"
+    volumes:
+      # 인증서와 ACME 계정. 지우면 다시 발급받는다(발급 횟수 제한이 있다).
+      - caddy-data:/data
+      - caddy-config:/config
+    logging: *logging
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:
