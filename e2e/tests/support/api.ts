@@ -45,6 +45,26 @@ export async function findPerformance(request: APIRequestContext, minAvailable: 
   throw new Error(`빈 좌석이 ${minAvailable}석 이상인 공연이 없다(공연 ${performances.length}개)`);
 }
 
+/** 공연 목록의 공연과 그 빈 좌석. 공연장마다 좌석 배치가 다르다(spec 2.5). */
+export interface ListedPerformance {
+  id: number;
+  title: string;
+  venue: string;
+  /** 빈 좌석(AVAILABLE). 좌석 순서(row, number)다. */
+  availableSeats: Seat[];
+}
+
+/** 공연 목록 API의 모든 공연을 API 순서대로, 상세 API의 빈 좌석과 함께 준다. */
+export async function listPerformances(request: APIRequestContext): Promise<ListedPerformance[]> {
+  const performances = await getJson<{ id: number; title: string; venue: string }[]>(request, '/api/performances');
+  const listed: ListedPerformance[] = [];
+  for (const performance of performances) {
+    const detail = await getJson<{ seats: Seat[] }>(request, `/api/performances/${performance.id}`);
+    listed.push({ ...performance, availableSeats: detail.seats.filter((seat) => seat.status === 'AVAILABLE') });
+  }
+  return listed;
+}
+
 /** 공연 상세 API로 본 좌석 하나의 상태 */
 export async function seatStatus(request: APIRequestContext, performanceId: number, seatId: number): Promise<Seat['status']> {
   const detail = await getJson<{ seats: Seat[] }>(request, `/api/performances/${performanceId}`);
