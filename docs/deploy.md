@@ -1,0 +1,173 @@
+# 배포 (Lightsail, Docker Compose)
+
+배포 서버를 준비하고 운영하는 사람용 절차다. 구성의 근거는 결정 [0240](decisions/0240-deploy-pipeline-adopted.md)~[0244](decisions/0244-deploy-pipeline-impl.md)에 있다.
+
+## 한눈에
+
+```text
+main에 병합 ──▶ CI 잡 verify(verify.sh 전체) ──통과──▶ CI 잡 deploy(deploy/deploy.sh)
+                                                      │ 1. 서버의 배포 기록을 읽어, 더 새 커밋이 배포돼 있으면 건너뜀
+                                                      │ 2. 서버에 없는 이미지만 러너에서 만들고(백엔드는 확인 스크립트로 확인) SSH로 보냄
+                                                      │ 3. 서버에서 compose를 올리고 상태 확인을 기다림. 실패하면 직전 배포로 되돌림
+                                                      ▼ 4. https://<도메인>/ 과 /api/performances 가 응답하는지 확인
+                              Lightsail VM(서울, 2GB, Ubuntu 24.04)
+                              /opt/curtain-call: compose.yaml, .env, release
+                              web(Caddy, 80·443) ─▶ backend(8080, 안에서만) ─▶ db(PostgreSQL 17, 안에서만)
+```
+
+| 파일 | 하는 일 |
+|---|---|
+| `.github/workflows/ci.yml`의 잡 `deploy` | main push에서 `verify`가 통과하면 `deploy/deploy.sh`를 부른다. production 환경의 비밀값을 이 잡만 쓴다 |
+| `deploy/deploy.sh` | 러너에서: 이미지 태그(폴더 트리 해시), 순서 꼬임 확인, 빌드·확인·전송, 서버 배포 호출, 공개 주소 확인 |
+| `deploy/server-deploy.sh` | 서버에서: `:live` 태그, `docker compose up --wait`, 실패하면 되돌리기, 배포 기록, 오래된 이미지 정리. 사람이 `rollback`으로 되돌릴 때도 쓴다 |
+| `deploy/compose.prod.yaml` | 운영 Compose. 서버의 `/opt/curtain-call/compose.yaml`로 올라간다 |
+| `deploy/setup-server.sh` | 새 서버를 한 번 준비한다(스왑, Docker, 배포 사용자·키, 배포 폴더와 `.env`, SSH 설정) |
+
+- 배포 중 끊김: 이미지가 바뀐 서비스만 다시 띄운다. 백엔드가 바뀌면 다시 뜨는 동안(수십 초 안쪽) `/api`가 502를 주고, 웹이 바뀌면 1~2초 화면이 열리지 않는다. 문서만 바뀐 병합은 아무것도 다시 띄우지 않는다(결정 0241).
+- 데이터: DB는 Docker 볼륨 `curtain-call-prod_db-data`에 남는다. 배포는 초기화하지 않는다(결정 0211). 백업은 범위 밖이다.
+
+## 처음 준비 (사람이 한다)
+
+순서대로 한다. 비밀값(개인 키, DB 비밀번호, JWT 서명 키)은 대화·저장소·PR에 붙여 넣지 않는다.
+DB 비밀번호와 JWT 서명 키는 6번의 스크립트가 서버 안에서 만들어 서버에만 두므로 직접 다룰 일이 없다.
+
+### 1. 서버 만들기 (Lightsail 콘솔)
+
+1. <https://lightsail.aws.amazon.com/> → **Create instance**
+2. **Instance location**: Seoul (`ap-northeast-2`), 가용 영역은 아무거나
+3. **Select a platform**: Linux/Unix → **Select a blueprint**: **OS Only** → **Ubuntu 24.04 LTS**
+4. **SSH key pair**: 기본 키를 그대로 둔다(사람이 관리용으로 접속할 때 쓴다. 배포 키와 다르다)
+5. **Choose your instance plan**: 메모리 **2 GB** 플랜(IPv4 포함)
+6. 이름(예: `curtain-call`)을 정하고 **Create instance**
+
+### 2. 고정 IP
+
+인스턴스 → **Networking** 탭 → **Attach static IP** → 새 고정 IP를 만들어 붙인다. 이 IP를 아래에서 `<서버 IP>`로 쓴다.
+
+### 3. 방화벽
+
+인스턴스 → **Networking** 탭 → **IPv4 Firewall** → **Add rule**로 다음이 되게 한다.
+
+| Application | Protocol | Port | 용도 |
+|---|---|---|---|
+| SSH | TCP | 22 | 배포(Actions)와 관리 접속. 기본으로 있다. Actions의 IP는 정해져 있지 않아 '모든 IP'로 둔다(결정 0243) |
+| HTTP | TCP | 80 | 인증서 발급, HTTPS로 보내기 |
+| HTTPS | TCP | 443 | 화면과 API |
+| Custom | UDP | 443 | HTTP/3(선택. 없어도 브라우저가 HTTP/2로 받는다) |
+
+IPv6 방화벽은 DNS에 AAAA 레코드를 두지 않으면 쓰이지 않는다.
+
+### 4. 도메인 연결 (도메인을 산 곳의 DNS 설정)
+
+- A 레코드: 이름 `@`(또는 쓸 하위 도메인), 값 `<서버 IP>`
+- AAAA 레코드는 두지 않는다.
+- 확인(이 Mac에서): `dig +short <도메인>`이 `<서버 IP>`를 돌려주면 된다. 퍼지는 데 몇 분~몇 시간이 걸릴 수 있다.
+
+### 5. 배포 전용 SSH 키 (이 Mac에서)
+
+```bash
+ssh-keygen -t ed25519 -N '' -C curtain-call-deploy -f ~/.ssh/curtain-call-deploy
+```
+
+- `~/.ssh/curtain-call-deploy`(개인 키)는 8번에서 GitHub에만 넣는다. `~/.ssh/curtain-call-deploy.pub`(공개 키)는 6번에서 서버에 넣는다.
+
+### 6. 서버 준비 스크립트
+
+Lightsail 콘솔에서 인스턴스의 **Connect using SSH**(브라우저 터미널)를 열고 실행한다. `<커밋>`은 스크립트가 있는 커밋(병합 뒤에는 `main`), `<도메인>`은 4번의 도메인이다.
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/Rasit-NP/curtain-call/<커밋>/deploy/setup-server.sh
+less setup-server.sh
+sudo bash setup-server.sh <도메인> '<~/.ssh/curtain-call-deploy.pub 파일 내용 한 줄>'
+```
+
+- 공개 키 내용은 이 Mac에서 `cat ~/.ssh/curtain-call-deploy.pub`로 본다(`ssh-ed25519 AAAA... curtain-call-deploy` 한 줄).
+- 끝에 나오는 **서버 호스트 키 지문**(`256 SHA256:... (ED25519)`)을 적어 둔다. 8번에서 대조한다.
+- 다시 실행해도 된다. `.env`가 있으면 비밀값은 그대로 두고 도메인만 바꾼다. 배포 키는 넘긴 키로 바꾼다.
+
+### 7. GitHub 환경(Environment) 만들기 (이 Mac에서)
+
+배포 비밀값은 main 브랜치에서만 쓸 수 있는 `production` 환경에 둔다. PR이나 다른 브랜치의 워크플로는 읽을 수 없다.
+
+```bash
+gh api -X PUT repos/Rasit-NP/curtain-call/environments/production -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'
+```
+
+```bash
+gh api -X POST repos/Rasit-NP/curtain-call/environments/production/deployment-branch-policies -f name=main -f type=branch
+```
+
+화면으로 할 때: 저장소 **Settings → Environments → New environment** → 이름 `production` →
+**Deployment branches and tags**에서 **Selected branches and tags** → **Add deployment branch or tag rule** → `main`.
+
+### 8. 비밀값과 변수 등록 (이 Mac에서)
+
+| 이름 | 종류 | 값 |
+|---|---|---|
+| `DEPLOY_SSH_KEY` | 환경 비밀값 | 5번의 개인 키 파일 내용 |
+| `DEPLOY_HOST` | 환경 비밀값 | `<서버 IP>` |
+| `DEPLOY_SSH_KNOWN_HOSTS` | 환경 비밀값 | 서버 호스트 키 한 줄(`<서버 IP> ssh-ed25519 AAAA...`) |
+| `DEPLOY_DOMAIN` | 환경 변수(비밀 아님) | `<도메인>`(`https://` 없이) |
+
+먼저 호스트 키를 받아 6번에서 적은 지문과 같은지 본다. 다르면 멈추고 확인한다(가짜 서버일 수 있다).
+
+```bash
+ssh-keyscan -t ed25519 <서버 IP> > /tmp/curtain-call-known-hosts && ssh-keygen -lf /tmp/curtain-call-known-hosts
+```
+
+같으면 등록한다(값이 터미널 기록에 남지 않게 파일에서 읽는다).
+
+```bash
+gh secret set DEPLOY_SSH_KNOWN_HOSTS --env production --repo Rasit-NP/curtain-call < /tmp/curtain-call-known-hosts
+```
+
+```bash
+gh secret set DEPLOY_SSH_KEY --env production --repo Rasit-NP/curtain-call < ~/.ssh/curtain-call-deploy
+```
+
+```bash
+gh secret set DEPLOY_HOST --env production --repo Rasit-NP/curtain-call --body '<서버 IP>'
+```
+
+```bash
+gh variable set DEPLOY_DOMAIN --env production --repo Rasit-NP/curtain-call --body '<도메인>'
+```
+
+확인: `gh secret list --env production --repo Rasit-NP/curtain-call`(이름 3개), `gh variable list --env production --repo Rasit-NP/curtain-call`(1개).
+
+### 9. 접속 확인 (선택, 이 Mac에서)
+
+```bash
+ssh -i ~/.ssh/curtain-call-deploy -o UserKnownHostsFile=/tmp/curtain-call-known-hosts deploy@<서버 IP> docker compose version
+```
+
+`Docker Compose version ...`이 나오면 Actions도 같은 방법으로 들어간다. 배포 키는 터미널을 열 수 없게 막혀 있어(`restrict`) 명령만 실행된다.
+
+### 10. 첫 배포
+
+준비가 끝나면 main에 병합한다(또는 이미 병합된 뒤라면 Actions의 마지막 main 실행에서 **Re-run all jobs**).
+CI 실행 화면의 `deploy` 잡 요약에 `결과: 배포함`이 나오고, 브라우저로 `https://<도메인>/`이 열리면 끝이다.
+첫 배포는 Caddy가 인증서를 받는 동안(보통 수십 초) 공개 주소 확인을 다시 시도한다.
+
+## 운영
+
+관리 접속은 Lightsail 기본 사용자(`ubuntu`, 브라우저 터미널 또는 기본 키)로 한다. 배포 키로는 터미널을 열 수 없다.
+배포 폴더는 `deploy` 사용자만 읽을 수 있어(`.env`에 비밀값이 있다) 아래처럼 `sudo`로 본다.
+
+| 할 일 | 명령(서버에서) |
+|---|---|
+| 상태 | `sudo -u deploy /opt/curtain-call/server-deploy.sh status` |
+| 로그 | `sudo docker compose -f /opt/curtain-call/compose.yaml logs --tail 100 backend` (`web`, `db`) |
+| 직전 배포로 되돌리기(급할 때) | `sudo -u deploy /opt/curtain-call/server-deploy.sh rollback` (다시 부르면 되돌리기 전으로) |
+| 다시 띄우기 | `sudo docker compose -f /opt/curtain-call/compose.yaml up -d --wait` |
+
+- **취소된 배포**: 배포는 한 번에 하나씩 돈다. 배포가 도는 동안 병합이 둘 더 오면 먼저 기다리던 배포는 GitHub가 취소한다(새 커밋이 그 내용을 담고 있다).
+  그런데 새 커밋이 `verify`에 실패하면 취소된 커밋도 배포되지 않는다. 그때는 취소된 실행에서 **Re-run all jobs**로 다시 올린다.
+- **되돌리기의 기본은 되돌리기(revert) PR이다.** main에 병합하면 보통 배포처럼 올라간다. 서버의 `rollback`은 급할 때만 쓰고, 다음 main 배포가 다시 덮는다.
+- **배포가 실패했을 때**: CI 실행 화면의 `deploy` 잡 요약(배포 요약), `gh run view <실행 id> --log-failed`의 `[deploy]`·`[server]` 줄을 본다.
+  - `서버에 접속하지 못했다`: `DEPLOY_HOST`·키·known_hosts 비밀값, 방화벽 22번
+  - `상태 확인을 통과하지 못해 직전 배포로 되돌렸다`: 로그의 `[server]` 아래 컨테이너 상태와 백엔드 로그. 서버는 직전 판으로 돌고 있다
+  - `공개 주소 확인 실패`: DNS(`dig +short <도메인>`), 방화벽 80·443, `sudo docker compose -f /opt/curtain-call/compose.yaml logs web`(인증서 발급 오류)
+- **도메인 바꾸기**: 서버에서 `sudo bash setup-server.sh <새 도메인> '<공개 키>'`, GitHub 변수 `DEPLOY_DOMAIN`을 바꾸고 다시 배포한다.
+- **배포 키 바꾸기**: 5번으로 새 키를 만들고, 서버에서 6번을 새 공개 키로 다시 실행한 뒤 `DEPLOY_SSH_KEY`를 바꾼다.
+- **하지 말 것**: `docker compose down -v`(DB 볼륨이 지워진다), `.env`의 `DB_PASSWORD` 바꾸기(이미 만든 DB에 접속하지 못한다), 서버에서 `compose.yaml` 고치기(다음 배포가 덮는다).

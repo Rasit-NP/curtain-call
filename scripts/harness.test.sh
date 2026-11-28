@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # 하네스 테스트: scripts/verify.sh, Stop 훅(.claude/hooks/stop-verify.sh),
-# 메인 체크아웃 수정 차단 훅(.claude/hooks/guard-main-checkout.sh), .gitignore, 문서 목차(scripts/check-docs-index.sh)가
+# 메인 체크아웃 수정 차단 훅(.claude/hooks/guard-main-checkout.sh), .gitignore, 문서 목차(scripts/check-docs-index.sh),
+# CI·배포 워크플로, 운영 Compose(deploy/compose.prod.yaml), 배포 스크립트(deploy/deploy.sh, deploy/server-deploy.sh)가
 # 문서대로 동작하는지 확인한다.
 #
 # 사용법: bash scripts/harness.test.sh   (./scripts/verify.sh harness 와 전체 검증에서도 실행된다)
 #
-# - 실제 빌드 도구 대신 가짜 gradlew, npm, npx, docker를 둔 임시 저장소에서 실행한다.
+# - 실제 빌드 도구 대신 가짜 gradlew, npm, npx, docker(배포는 ssh, curl도)를 둔 임시 저장소에서 실행한다.
 # - 임시 저장소는 테스트마다 새로 만들고, 끝나면 모두 지운다.
 # - macOS 기본 bash(3.2)에서도 돌아가도록 쓴다.
 
@@ -364,11 +365,11 @@ test_guard_registered() {
     fail "settings.json에서 이 훅을 부르는 PreToolUse 항목과 matcher를 찾지 못함(JSON 오류 포함)" || return 1
   # matcher는 도구 이름 전체와 맞춰 보는 정규식이다.
   for tool in Edit Write NotebookEdit; do
-    printf '%s' "$tool" | grep -Eq "^(${matcher})\$" || fail "matcher '$matcher'가 $tool을 잡지 않음" || return 1
+    printf '%s' "$tool" | grep -Eq "^(${matcher})\$" || fail "matcher '$matcher'가 ${tool}을 잡지 않음" || return 1
   done
   for tool in Read Bash Glob; do
     if printf '%s' "$tool" | grep -Eq "^(${matcher})\$"; then
-      fail "matcher '$matcher'가 파일을 고치지 않는 도구 $tool까지 잡음"
+      fail "matcher '$matcher'가 파일을 고치지 않는 도구 ${tool}까지 잡음"
       return 1
     fi
   done
@@ -654,6 +655,396 @@ test_ci_scope_runs_all_otherwise() {
   expect_scope all "$dir" 0123456789abcdef0123456789abcdef01234567 HEAD "없는 커밋"
 }
 
+# ---------- 배포 ----------
+
+COMPOSE_PROD="$REPO/deploy/compose.prod.yaml"
+
+# yaml_block <파일> <들여쓰기 칸 수> <키>: '<들여쓰기><키>:' 줄부터, 들여쓰기가 같거나 얕은 다음 줄(주석·빈 줄 제외) 전까지를 출력한다.
+# 워크플로의 잡(jobs 아래 2칸)과 Compose의 서비스(services 아래 2칸)를 꺼낼 때 쓴다.
+yaml_block() {
+  awk -v ind="$2" -v key="$3" '
+    function indent(s) { match(s, /^ */); return RLENGTH }
+    BEGIN { pre = sprintf("%" ind "s", "") }
+    {
+      if (started) {
+        if ($0 ~ /^[[:space:]]*[^[:space:]#]/ && indent($0) <= ind) exit
+        print
+        next
+      }
+      if (index($0, pre key ":") == 1 && indent($0) == ind) { started = 1; print }
+    }
+  ' "$1"
+}
+
+test_deploy_job_runs_after_verify_on_main_only() {
+  local block cond
+  [ -f "$WORKFLOW" ] || fail ".github/workflows/ci.yml이 없음" || return 1
+  block="$(yaml_block "$WORKFLOW" 2 deploy | grep -vE '^[[:space:]]*(#|$)')"
+  [ -n "$block" ] || fail "ci.yml에 deploy 잡이 없음" || return 1
+  # verify가 통과한 커밋만 배포한다(Issue #74 '이미 정한 정책', 결정 0240).
+  printf '%s\n' "$block" | grep -qE '^    needs:[[:space:]]*(verify|\[[[:space:]]*verify[[:space:]]*\])[[:space:]]*$' ||
+    fail "deploy 잡에 needs: verify가 없음" || return 1
+  # main push에서만 돈다. PR(같은 저장소의 브랜치 PR 포함)에서는 돌지 않는다.
+  cond="$(printf '%s\n' "$block" | grep -E '^    if:')"
+  assert_contains "$cond" "github.event_name == 'push'" || return 1
+  assert_contains "$cond" "github.ref == 'refs/heads/main'" || return 1
+  # 비밀값은 main에서만 쓸 수 있는 production 환경에 둔다(결정 0243).
+  printf '%s\n' "$block" | grep -qE '^    environment:[[:space:]]*production[[:space:]]*$|^      name:[[:space:]]*production[[:space:]]*$' ||
+    fail "deploy 잡이 production 환경을 쓰지 않음" || return 1
+  # 배포는 한 번에 하나씩. 진행 중인 배포를 취소하지 않는다.
+  printf '%s\n' "$block" | grep -qE '^      group:[[:space:]]*deploy' || fail "deploy 잡에 배포용 concurrency 그룹이 없음" || return 1
+  printf '%s\n' "$block" | grep -qE '^      cancel-in-progress:[[:space:]]*false[[:space:]]*$' ||
+    fail "deploy 잡의 concurrency가 cancel-in-progress: false가 아님" || return 1
+  # 순서 꼬임 판단(서버의 커밋이 이 커밋의 조상인지)에 이력 전체가 필요하다.
+  printf '%s\n' "$block" | grep -qE '^          fetch-depth:[[:space:]]*0[[:space:]]*$' || fail "deploy 잡의 checkout이 fetch-depth: 0이 아님" || return 1
+  printf '%s\n' "$block" | grep -q '\./deploy/deploy\.sh' || fail "deploy 잡이 ./deploy/deploy.sh를 부르지 않음"
+}
+
+test_secrets_only_in_deploy_job() {
+  local files f total inside pattern
+  files="$(workflow_files)" || fail ".github/workflows에 워크플로가 없음" || return 1
+  # secrets.X, toJSON(secrets), secrets: inherit 모두 잡는다.
+  pattern='(^|[^[:alnum:]_])secrets([^[:alnum:]_-]|$)'
+  while IFS= read -r f; do
+    total="$(code_lines "$f" | grep -cE "$pattern")"
+    inside=0
+    if [ "$f" = "$WORKFLOW" ]; then
+      inside="$(yaml_block "$f" 2 deploy | grep -vE '^[[:space:]]*#' | grep -cE "$pattern")"
+    fi
+    # 검증 잡(PR의 코드가 도는 곳)과 다른 워크플로는 비밀값을 쓰지 않는다.
+    [ "$total" -eq "$inside" ] ||
+      fail "${f#"$REPO"/}: deploy 잡 밖에서 비밀값을 씀(전체 ${total}곳, deploy 잡 ${inside}곳)" || return 1
+  done <<EOF
+$files
+EOF
+}
+
+test_prod_compose_waits_for_db_and_opens_only_web() {
+  local svc block deps
+  [ -f "$COMPOSE_PROD" ] || fail "deploy/compose.prod.yaml이 없음" || return 1
+  for svc in db backend web; do
+    block="$(yaml_block "$COMPOSE_PROD" 2 "$svc")"
+    [ -n "$block" ] || fail "서비스 ${svc}가 없음" || return 1
+    # 시작에 실패하거나 메모리가 모자라 끝나도 다시 띄운다(결정 0214).
+    printf '%s\n' "$block" | grep -qE '^    restart:[[:space:]]*(unless-stopped|always)[[:space:]]*$' ||
+      fail "${svc}에 재시작 정책(unless-stopped 또는 always)이 없음" || return 1
+    if [ "$svc" != web ] && printf '%s\n' "$block" | grep -qE '^    (ports|network_mode):'; then
+      fail "${svc}가 바깥에 포트를 연다(백엔드·DB는 열지 않는다, 결정 0210)"
+      return 1
+    fi
+  done
+  # 백엔드는 시작할 때 DB에 붙지 못하면 끝나므로, DB 상태 확인(pg_isready)이 통과한 뒤 시작한다(결정 0214).
+  yaml_block "$COMPOSE_PROD" 2 db | grep -q 'pg_isready' || fail "db의 상태 확인이 pg_isready가 아님" || return 1
+  deps="$(yaml_block "$COMPOSE_PROD" 2 backend | awk '/^    depends_on:/ { d = 1; next } d && /^    [^ ]/ { exit } d')"
+  printf '%s\n' "$deps" | grep -A2 -E '^      db:' | grep -qE 'condition:[[:space:]]*service_healthy' ||
+    fail "backend가 db의 service_healthy를 기다리지 않음" || return 1
+  deps="$(yaml_block "$COMPOSE_PROD" 2 web | awk '/^    depends_on:/ { d = 1; next } d && /^    [^ ]/ { exit } d')"
+  printf '%s\n' "$deps" | grep -A2 -E '^      backend:' | grep -qE 'condition:[[:space:]]*service_healthy' ||
+    fail "web이 backend의 service_healthy를 기다리지 않음" || return 1
+  # 바깥에는 웹만 연다: HTTP(인증서 발급·HTTPS로 보내기)와 HTTPS.
+  block="$(yaml_block "$COMPOSE_PROD" 2 web)"
+  printf '%s\n' "$block" | grep -qE '"80:80"' || fail "web이 80을 열지 않음" || return 1
+  printf '%s\n' "$block" | grep -qE '"443:443"' || fail "web이 443을 열지 않음"
+}
+
+# new_deploy_repo <이름>: 배포 스크립트를 시험할 임시 저장소, 가짜 도구, '서버' 폴더를 만든다.
+# - repo/: backend/, frontend/, docs/, deploy/(실제 배포 스크립트와 운영 Compose)를 커밋한 git 저장소.
+#   backend/scripts/check-image.sh는 부른 것을 남기는 가짜다(FAKE_CHECK_EXIT로 실패시킨다).
+# - bin/: 가짜 docker·ssh·curl.
+#   docker는 이미지를 <상태 폴더>/images/<이름:태그> 파일(내용은 'id-<이름:태그>')로 두고, 부른 명령을 <상태 폴더>/calls에 남긴다.
+#   러너와 서버의 Docker는 다르므로, 러너는 runner-state, ssh로 부른 명령은 server-state를 쓴다.
+#   compose up은 서버 폴더에서 compose.yaml·.env가 있어야 하고, 백엔드 :live 이미지 id가 <상태 폴더>/bad에 있으면 실패한다(상태 확인 실패 흉내).
+#   ssh는 옵션과 대상을 ssh.log에 남기고 원격 명령을 이 기계에서 실행한다. curl은 FAKE_CURL_FAIL=1이면 실패한다.
+# - server/: 서버의 배포 폴더(DEPLOY_DIR). 서버 준비가 끝난 상태처럼 .env를 둔다.
+new_deploy_repo() {
+  local dir="$WORK/$1"
+  mkdir -p "$dir/repo/backend/scripts" "$dir/repo/frontend" "$dir/repo/docs" "$dir/repo/deploy" \
+    "$dir/bin" "$dir/server" "$dir/runner-state/images" "$dir/server-state/images"
+  cp "$REPO/deploy/deploy.sh" "$REPO/deploy/server-deploy.sh" "$REPO/deploy/compose.prod.yaml" "$dir/repo/deploy/" || return 1
+  echo A > "$dir/repo/backend/A.java"
+  echo a > "$dir/repo/frontend/a.ts"
+  echo d > "$dir/repo/docs/d.md"
+  cat > "$dir/repo/backend/scripts/check-image.sh" <<'EOF'
+#!/usr/bin/env bash
+echo "check-image SKIP_BUILD=${SKIP_BUILD:-} CHECK_IMAGE=${CHECK_IMAGE:-}" >> "$FAKE_CHECK_LOG"
+exit "${FAKE_CHECK_EXIT:-0}"
+EOF
+  chmod +x "$dir/repo/backend/scripts/check-image.sh" "$dir/repo/deploy/"*.sh
+  { git -C "$dir/repo" init -q && scope_commit "$dir/repo" init; } >/dev/null 2>&1 ||
+    { echo "임시 git 저장소를 만들지 못함: $dir/repo" >&2; return 1; }
+  printf 'CURTAINCALL_DOMAIN=example.test\nDB_PASSWORD=harness\nJWT_SECRET=harness\n' > "$dir/server/.env"
+
+  cat > "$dir/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+state="${FAKE_DOCKER_STATE:?}"
+echo "$*" >> "$state/calls"
+img() { printf '%s/images/%s' "$state" "$1"; }
+case "$1" in
+  image)
+    case "$2" in
+      inspect) [ -f "$(img "$3")" ] ;;
+      ls)
+        for a in "$@"; do repo="$a"; done
+        for f in "$state/images/$repo:"*; do [ -f "$f" ] && basename "$f"; done
+        ;;
+      rm) shift 2; for i in "$@"; do rm -f "$(img "$i")"; done ;;
+      prune) ;;
+    esac
+    ;;
+  build)
+    tag=""; prev=""
+    for a in "$@"; do [ "$prev" = "--tag" ] && tag="$a"; prev="$a"; done
+    echo "id-$tag" > "$(img "$tag")"
+    ;;
+  save) shift; for i in "$@"; do printf 'IMAGE %s %s\n' "$i" "$(cat "$(img "$i")")"; done ;;
+  load) while read -r kind name id; do [ "$kind" = IMAGE ] && echo "$id" > "$(img "$name")" && echo "Loaded image: $name"; done ;;
+  tag) cp "$(img "$2")" "$(img "$3")" ;;
+  compose)
+    case "$2" in
+      up)
+        [ -f compose.yaml ] && [ -f .env ] || { echo "compose.yaml 또는 .env 없음: $PWD" >&2; exit 1; }
+        b="$(cat "$(img curtain-call-backend:live)" 2>/dev/null)"
+        w="$(cat "$(img curtain-call-web:live)" 2>/dev/null)"
+        echo "backend=$b web=$w" >> "$state/compose-up"
+        if [ -f "$state/bad" ] && grep -qxF "$b" "$state/bad"; then
+          echo "container curtain-call-prod-backend-1 is unhealthy" >&2
+          exit 1
+        fi
+        ;;
+      *) echo "fake compose $2" ;;
+    esac
+    ;;
+esac
+EOF
+  cat > "$dir/bin/ssh" <<'EOF'
+#!/usr/bin/env bash
+opts=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -i|-o|-p|-l) opts="$opts $1 $2"; shift 2 ;;
+    -*) opts="$opts $1"; shift ;;
+    *) break ;;
+  esac
+done
+dest="$1"; shift
+echo "ssh$opts $dest" >> "$FAKE_SSH_LOG"
+FAKE_DOCKER_STATE="$FAKE_SERVER_STATE" exec bash -c "$*"
+EOF
+  cat > "$dir/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+url=""; fmt=""; prev=""
+for a in "$@"; do
+  [ "$prev" = "-w" ] && fmt="$a"
+  case "$a" in http://*|https://*) url="$a" ;; esac
+  prev="$a"
+done
+echo "$url" >> "$FAKE_CURL_LOG"
+if [ "${FAKE_CURL_FAIL:-0}" = 1 ]; then echo "curl: (22) The requested URL returned error: 502" >&2; exit 22; fi
+case "$url" in
+  */api/*) if [ -n "$fmt" ]; then printf 'application/json'; else printf '[]'; fi ;;
+  *) if [ -n "$fmt" ]; then printf 'text/html; charset=utf-8'; else printf '<!doctype html><div id="root"></div>'; fi ;;
+esac
+EOF
+  chmod +x "$dir/bin/"*
+  : > "$dir/ssh.log"; : > "$dir/curl.log"; : > "$dir/check.log"
+  echo "$dir"
+}
+
+# run_deploy <폴더> [환경변수=값 ...]: 가짜 도구로 deploy/deploy.sh를 실행한다(러너에서 워크플로가 하듯).
+# 로캘은 C.UTF-8(macOS·Linux 모두 있음)로 둔다. macOS 기본 bash(3.2)는 UTF-8 로캘에서 '$deployed가'의 한글 바이트를
+# 변수 이름의 일부로 읽어 set -u에서 멈춘다(#74에서 겪음, 사람의 터미널은 보통 UTF-8). 한글 앞의 변수는 ${deployed}처럼 감싼다.
+run_deploy() {
+  local dir="$1"
+  shift
+  (cd "$dir/repo" && env LC_ALL=C.UTF-8 PATH="$dir/bin:$PATH" DEPLOY_HOST=203.0.113.10 DEPLOY_DOMAIN=example.test \
+    DEPLOY_SSH_KEY_FILE="$dir/key" DEPLOY_KNOWN_HOSTS_FILE="$dir/known_hosts" DEPLOY_DIR="$dir/server" \
+    PUBLIC_CHECK_TIMEOUT=1 PUBLIC_CHECK_INTERVAL=1 \
+    FAKE_DOCKER_STATE="$dir/runner-state" FAKE_SERVER_STATE="$dir/server-state" \
+    FAKE_SSH_LOG="$dir/ssh.log" FAKE_CURL_LOG="$dir/curl.log" FAKE_CHECK_LOG="$dir/check.log" \
+    "$@" bash deploy/deploy.sh 2>&1)
+}
+
+# tree_tag <폴더> <영역>: 배포 스크립트가 붙이는 이미지 태그(지금 커밋의 그 폴더 트리 해시 12자리)
+tree_tag() {
+  git -C "$1/repo" rev-parse --short=12 "HEAD:$2"
+}
+
+# release_value <폴더> <키>: 서버에 기록된 지금 배포의 값
+release_value() {
+  sed -n "s/^$2=//p" "$1/server/release" 2>/dev/null
+}
+
+live_id() {
+  cat "$1/server-state/images/$2:live" 2>/dev/null
+}
+
+test_deploy_first_release() {
+  local dir out code bt wt
+  dir="$(new_deploy_repo deploy-first)" || return 1
+  bt="$(tree_tag "$dir" backend)"; wt="$(tree_tag "$dir" frontend)"
+  out="$(run_deploy "$dir")"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  # 서버에 없는 두 이미지를 러너에서 만들고(백엔드는 확인 스크립트로 본 뒤) 서버로 보낸다.
+  grep -q "^build .*--tag curtain-call-backend:$bt backend" "$dir/runner-state/calls" || fail "백엔드 이미지를 만들지 않음" || return 1
+  grep -q "^build .*--tag curtain-call-web:$wt frontend" "$dir/runner-state/calls" || fail "웹 이미지를 만들지 않음" || return 1
+  grep -q "SKIP_BUILD=1 CHECK_IMAGE=curtain-call-backend:$bt" "$dir/check.log" || fail "백엔드 이미지 확인 스크립트를 부르지 않음" || return 1
+  [ -f "$dir/server-state/images/curtain-call-backend:$bt" ] && [ -f "$dir/server-state/images/curtain-call-web:$wt" ] ||
+    fail "서버에 이미지가 없음" || return 1
+  # 서버는 그 이미지로 compose를 올리고 배포 기록을 남긴다.
+  [ "$(live_id "$dir" curtain-call-backend)" = "id-curtain-call-backend:$bt" ] || fail "서버의 백엔드 :live가 새 이미지가 아님" || return 1
+  cmp -s "$dir/repo/deploy/compose.prod.yaml" "$dir/server/compose.yaml" || fail "서버의 compose.yaml이 deploy/compose.prod.yaml과 다름" || return 1
+  [ "$(release_value "$dir" COMMIT)" = "$(git -C "$dir/repo" rev-parse HEAD)" ] || fail "서버에 배포한 커밋이 기록되지 않음" || return 1
+  [ "$(release_value "$dir" BACKEND)" = "$bt" ] && [ "$(release_value "$dir" WEB)" = "$wt" ] || fail "서버에 이미지 태그가 기록되지 않음" || return 1
+  # 공개 주소로 화면과 API를 확인한다.
+  grep -qx 'https://example.test/' "$dir/curl.log" || fail "공개 주소의 화면을 확인하지 않음" || return 1
+  grep -qx 'https://example.test/api/performances' "$dir/curl.log" || fail "공개 주소의 API를 확인하지 않음" || return 1
+  # ssh는 배포 사용자로, 등록한 호스트 키만 믿고(처음 보는 키를 받아들이지 않음) 비밀번호를 묻지 않는다(결정 0243).
+  grep -q " deploy@203.0.113.10$" "$dir/ssh.log" || fail "ssh 대상이 deploy@<호스트>가 아님: $(head -1 "$dir/ssh.log")" || return 1
+  if grep -v 'StrictHostKeyChecking=yes' "$dir/ssh.log" | grep -q .; then fail "StrictHostKeyChecking=yes 없이 ssh를 부름"; return 1; fi
+  if grep -v "UserKnownHostsFile=$dir/known_hosts" "$dir/ssh.log" | grep -q .; then fail "등록한 known_hosts 파일 없이 ssh를 부름"; return 1; fi
+  if grep -v 'BatchMode=yes' "$dir/ssh.log" | grep -q .; then fail "BatchMode=yes 없이 ssh를 부름"; return 1; fi
+  assert_contains "$out" "===== 배포 요약" || return 1
+  assert_contains "$out" "결과: 배포함"
+}
+
+test_deploy_sends_only_changed_images() {
+  local dir out code bt wt old_wt
+  dir="$(new_deploy_repo deploy-changed)" || return 1
+  out="$(run_deploy "$dir")"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  old_wt="$(tree_tag "$dir" frontend)"
+  : > "$dir/runner-state/calls"; : > "$dir/check.log"
+
+  # 프론트엔드만 바뀌면 웹 이미지만 만들어 보낸다. 백엔드는 서버에 있는 이미지를 그대로 쓴다.
+  echo a2 > "$dir/repo/frontend/a.ts"
+  scope_commit "$dir/repo" frontend >/dev/null 2>&1 || return 1
+  bt="$(tree_tag "$dir" backend)"; wt="$(tree_tag "$dir" frontend)"
+  out="$(run_deploy "$dir")"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  grep -q "^build .*curtain-call-web:$wt" "$dir/runner-state/calls" || fail "바뀐 웹 이미지를 만들지 않음" || return 1
+  if grep -q "^build .*curtain-call-backend" "$dir/runner-state/calls"; then fail "바뀌지 않은 백엔드 이미지를 다시 만듦"; return 1; fi
+  if grep -q "^save .*curtain-call-backend" "$dir/runner-state/calls"; then fail "바뀌지 않은 백엔드 이미지를 다시 보냄"; return 1; fi
+  [ -s "$dir/check.log" ] && { fail "백엔드가 바뀌지 않았는데 이미지 확인 스크립트를 부름"; return 1; }
+  [ "$(release_value "$dir" WEB)" = "$wt" ] && [ "$(release_value "$dir" BACKEND)" = "$bt" ] || fail "배포 기록의 태그가 맞지 않음" || return 1
+  # 직전 배포는 되돌리기에 쓰도록 남긴다.
+  grep -qx "WEB=$old_wt" "$dir/server/release.previous" || fail "직전 배포 기록(release.previous)이 없음" || return 1
+  [ -f "$dir/server-state/images/curtain-call-web:$old_wt" ] || fail "직전 웹 이미지를 지움(되돌리기에 필요)" || return 1
+  : > "$dir/runner-state/calls"
+
+  # 문서만 바뀌면 만들거나 보낼 이미지가 없다. 배포 기록은 새 커밋으로 바뀐다.
+  echo d2 > "$dir/repo/docs/d.md"
+  scope_commit "$dir/repo" docs >/dev/null 2>&1 || return 1
+  out="$(run_deploy "$dir")"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  if grep -qE '^(build|save) ' "$dir/runner-state/calls"; then fail "바뀐 이미지가 없는데 만들거나 보냄"; return 1; fi
+  [ "$(release_value "$dir" COMMIT)" = "$(git -C "$dir/repo" rev-parse HEAD)" ] || fail "배포 기록이 새 커밋이 아님" || return 1
+  # 이미지와 Compose가 그대로인 배포(문서만 바뀐 병합, 같은 커밋 다시 실행)는 직전 배포를 덮지 않는다.
+  # 덮으면 되돌리기가 지금과 같은 이미지로 '되돌려' 아무것도 바꾸지 못한다.
+  grep -qx "WEB=$old_wt" "$dir/server/release.previous" || fail "이미지가 같은 배포가 직전 배포 기록을 덮음" || return 1
+  out="$(run_deploy "$dir")"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  grep -qx "WEB=$old_wt" "$dir/server/release.previous" || fail "같은 커밋을 다시 배포하자 직전 배포 기록이 덮임"
+}
+
+test_deploy_skips_older_commit() {
+  local dir out code first
+  dir="$(new_deploy_repo deploy-older)" || return 1
+  first="$(git -C "$dir/repo" rev-parse HEAD)"
+  echo A2 > "$dir/repo/backend/A.java"
+  scope_commit "$dir/repo" newer >/dev/null 2>&1 || return 1
+  out="$(run_deploy "$dir")"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  : > "$dir/runner-state/calls"; : > "$dir/server-state/compose-up"
+
+  # 더 새 커밋이 이미 배포됐으면(늦게 끝난 이전 커밋의 배포) 건너뛴다. 서버를 옛 판으로 되돌리지 않는다.
+  git -C "$dir/repo" checkout -q "$first" 2>/dev/null || return 1
+  out="$(run_deploy "$dir")"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  assert_contains "$out" "결과: 건너뜀" || return 1
+  if grep -qE '^(build|save) ' "$dir/runner-state/calls"; then fail "건너뛸 배포에서 이미지를 만들거나 보냄"; return 1; fi
+  [ -s "$dir/server-state/compose-up" ] && { fail "건너뛸 배포에서 compose를 올림"; return 1; }
+  [ "$(release_value "$dir" COMMIT)" != "$first" ] || fail "서버의 배포 기록이 옛 커밋으로 바뀜"
+}
+
+test_deploy_rolls_back_when_server_unhealthy() {
+  local dir out code old_bt new_bt
+  dir="$(new_deploy_repo deploy-rollback)" || return 1
+  out="$(run_deploy "$dir")"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  old_bt="$(tree_tag "$dir" backend)"
+  cp "$dir/server/compose.yaml" "$dir/compose.before"
+
+  # 새 백엔드가 상태 확인을 통과하지 못하면 직전 이미지로 되돌리고 실패로 끝난다.
+  echo A2 > "$dir/repo/backend/A.java"
+  echo "# 바뀐 운영 Compose" >> "$dir/repo/deploy/compose.prod.yaml"
+  scope_commit "$dir/repo" broken >/dev/null 2>&1 || return 1
+  new_bt="$(tree_tag "$dir" backend)"
+  echo "id-curtain-call-backend:$new_bt" > "$dir/server-state/bad"
+  out="$(run_deploy "$dir")"; code=$?
+  assert_exit "$code" 1 "$out" || return 1
+  assert_contains "$out" "되돌렸다" || return 1
+  [ "$(live_id "$dir" curtain-call-backend)" = "id-curtain-call-backend:$old_bt" ] || fail "백엔드 :live가 직전 이미지로 돌아가지 않음" || return 1
+  cmp -s "$dir/compose.before" "$dir/server/compose.yaml" || fail "서버의 compose.yaml이 직전 판으로 돌아가지 않음" || return 1
+  [ "$(release_value "$dir" BACKEND)" = "$old_bt" ] || fail "실패한 배포를 배포 기록에 남김" || return 1
+  # 공개 확인까지 가지 않는다.
+  [ "$(grep -c . "$dir/curl.log")" -eq 2 ] || fail "실패한 배포 뒤에 공개 확인을 함"
+}
+
+test_deploy_fails_on_public_check() {
+  local dir out code
+  dir="$(new_deploy_repo deploy-public)" || return 1
+  # 서버는 정상인데 공개 주소가 응답하지 않으면(DNS, 인증서, 방화벽) 되돌리지 않고 실패로 끝난다.
+  out="$(run_deploy "$dir" FAKE_CURL_FAIL=1)"; code=$?
+  assert_exit "$code" 1 "$out" || return 1
+  assert_contains "$out" "공개 주소 확인 실패" || return 1
+  [ "$(release_value "$dir" COMMIT)" = "$(git -C "$dir/repo" rev-parse HEAD)" ] || fail "서버 배포 기록이 없음"
+}
+
+test_deploy_stops_before_server_on_bad_input() {
+  local dir out code
+  dir="$(new_deploy_repo deploy-input)" || return 1
+  # 필요한 값이 없으면 서버에 접속하지 않고 이름을 알려 준다.
+  out="$(run_deploy "$dir" DEPLOY_HOST= DEPLOY_DOMAIN=)"; code=$?
+  assert_exit "$code" 1 "$out" || return 1
+  assert_contains "$out" "DEPLOY_HOST" || return 1
+  assert_contains "$out" "DEPLOY_DOMAIN" || return 1
+  [ -s "$dir/ssh.log" ] && { fail "값이 없는데 ssh를 부름"; return 1; }
+
+  # 백엔드 이미지 확인이 실패하면 서버로 보내지 않는다.
+  out="$(run_deploy "$dir" FAKE_CHECK_EXIT=1)"; code=$?
+  assert_exit "$code" 1 "$out" || return 1
+  if grep -qE '^(load|compose)' "$dir/server-state/calls" 2>/dev/null; then fail "이미지 확인이 실패했는데 서버에 올림"; return 1; fi
+
+  # 서버 준비(.env)가 안 됐으면 compose를 올리지 않고 알려 준다.
+  rm "$dir/server/.env"
+  out="$(run_deploy "$dir")"; code=$?
+  assert_exit "$code" 1 "$out" || return 1
+  assert_contains "$out" ".env" || return 1
+  [ -s "$dir/server-state/compose-up" ] && fail "서버 준비 전에 compose를 올림"
+  return 0
+}
+
+test_server_manual_rollback() {
+  local dir out code first_bt second_commit
+  dir="$(new_deploy_repo deploy-manual-rollback)" || return 1
+  out="$(run_deploy "$dir")"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  first_bt="$(tree_tag "$dir" backend)"
+  echo A2 > "$dir/repo/backend/A.java"
+  scope_commit "$dir/repo" second >/dev/null 2>&1 || return 1
+  second_commit="$(git -C "$dir/repo" rev-parse HEAD)"
+  out="$(run_deploy "$dir")"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+
+  # 사람이 서버에서 직전 배포로 되돌린다. 되돌린 뒤에는 둘이 바뀌어 다시 부르면 되돌리기 전으로 간다.
+  out="$(cd "$dir/server" && env LC_ALL=C.UTF-8 PATH="$dir/bin:$PATH" DEPLOY_DIR="$dir/server" FAKE_DOCKER_STATE="$dir/server-state" \
+    bash server-deploy.sh rollback 2>&1)"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  [ "$(live_id "$dir" curtain-call-backend)" = "id-curtain-call-backend:$first_bt" ] || fail "백엔드 :live가 직전 이미지가 아님" || return 1
+  [ "$(release_value "$dir" BACKEND)" = "$first_bt" ] || fail "배포 기록이 직전 배포로 바뀌지 않음" || return 1
+  grep -qx "COMMIT=$second_commit" "$dir/server/release.previous" || fail "되돌리기 전 배포가 release.previous에 없음"
+}
+
 # ---------- 실행 ----------
 
 echo "하네스 테스트"
@@ -685,6 +1076,16 @@ run_test "CI 워크플로: verify.sh의 '검증 요약' 줄로 실행 화면 요
 run_test "뮤테이션 워크플로: 수동 실행만 받고 ./scripts/verify.sh mutation을 부르며, PIT 리포트를 산출물로 남긴다" test_mutation_workflow_manual_only
 run_test "CI 범위: PR이 바꾼 파일이 모두 docs/ 아래면 하네스만 실행한다" test_ci_scope_docs_only_runs_harness
 run_test "CI 범위: docs/ 밖 파일(루트 CLAUDE.md, docs/로 옮긴 코드 포함)이 바뀌었거나 알 수 없으면 전체를 실행한다" test_ci_scope_runs_all_otherwise
+run_test "배포 잡: verify가 통과한 main push에서만, production 환경으로 한 번에 하나씩 ./deploy/deploy.sh를 부른다" test_deploy_job_runs_after_verify_on_main_only
+run_test "배포 잡: 비밀값은 CI 워크플로의 deploy 잡에서만 쓴다(검증 잡과 다른 워크플로는 쓰지 않는다)" test_secrets_only_in_deploy_job
+run_test "운영 Compose: 백엔드는 DB 상태 확인(pg_isready)을 기다리고, 모두 재시작 정책이 있으며, 바깥에는 웹(80·443)만 연다" test_prod_compose_waits_for_db_and_opens_only_web
+run_test "배포 스크립트: 첫 배포는 두 이미지를 만들어(백엔드는 확인 뒤) 서버로 보내고, compose를 올리고 기록한 뒤 공개 주소로 화면과 API를 확인한다" test_deploy_first_release
+run_test "배포 스크립트: 바뀐 폴더의 이미지만 만들어 보내고, 문서만 바뀌면 보내지 않으며, 직전 배포를 되돌리기용으로 남긴다" test_deploy_sends_only_changed_images
+run_test "배포 스크립트: 서버에 더 새 커밋이 배포돼 있으면 옛 커밋은 건너뛴다" test_deploy_skips_older_commit
+run_test "배포 스크립트: 새 컨테이너가 상태 확인에 실패하면 직전 이미지·Compose로 되돌리고 실패로 끝난다" test_deploy_rolls_back_when_server_unhealthy
+run_test "배포 스크립트: 서버는 정상인데 공개 주소 확인이 실패하면 되돌리지 않고 실패로 끝난다" test_deploy_fails_on_public_check
+run_test "배포 스크립트: 필요한 값이 없거나 백엔드 이미지 확인이 실패하거나 서버 준비(.env)가 안 됐으면 서버에 올리지 않는다" test_deploy_stops_before_server_on_bad_input
+run_test "서버 배포 스크립트: 사람이 서버에서 직전 배포로 되돌릴 수 있다" test_server_manual_rollback
 
 echo
 echo "결과: 통과 $PASSED, 실패 $FAILED"

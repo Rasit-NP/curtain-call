@@ -14,6 +14,8 @@
   E2E는 이 DB를 쓰지 않고 실행마다 임시 DB를 띄운다(결정 0161). 통합 테스트와 E2E에는 Docker가 필요하다.
 - `backend/`, `frontend/`, `e2e/`에서 작업하기 전에는 그 폴더의 `CLAUDE.md`를 먼저 읽는다. 새 파일만 만드는 작업도 마찬가지다.
 - `scripts/verify.sh`: 모든 검증의 단일 진입점. CI(`.github/workflows/ci.yml`)도 이것을 부른다. 아래 '명령'의 'CI' 참고
+- `deploy/`: 배포(Lightsail VM 한 대, Docker Compose). 운영 Compose(`compose.prod.yaml`), 배포 스크립트(`deploy.sh`는 Actions 러너, `server-deploy.sh`는 서버), 서버 준비 스크립트(`setup-server.sh`).
+  사람이 할 일(서버, DNS, GitHub 비밀값)과 운영·되돌리기 절차는 `docs/deploy.md`. 아래 '명령'의 '배포' 참고
 - `.claude/settings.json`, `.claude/hooks/stop-verify.sh`: 작업을 끝낼 때 `verify.sh quick`을 실행하는 Stop 훅
 - `.claude/settings.json`, `.claude/hooks/guard-main-checkout.sh`: `Edit`·`Write`·`NotebookEdit`로 메인 체크아웃의 파일을 고치려 하면 막는 PreToolUse 훅.
   링크된 워크트리와 저장소 밖 파일은 막지 않는다. Bash로 쓰는 것은 막지 못한다. 아래 '작업 흐름'의 'Issue별 세션' 참고
@@ -86,6 +88,14 @@
 - 워크플로에는 도구 설치와 캐시만 두고, 검증 명령은 `verify.sh`에만 둔다. 액션은 GitHub 공식 `actions/*`를 커밋 SHA로 고정해 쓴다(결정 0191, 하네스가 검사).
 - 결과는 `gh pr checks <PR 번호>`로 본다. 실패하면 실행 화면의 요약(Job Summary)에 검증 요약과 실패 상세가 있고, 터미널에서는 `gh run view <실행 id> --log-failed`로 본다.
   로그와 리포트(`.verify-logs/`, 테스트 리포트, Playwright 리포트·트레이스, `backend.log`)는 산출물로 7일 남는다: `gh run download <실행 id> -D <폴더>`
+
+### 배포
+
+- 같은 워크플로의 잡 `deploy`가 main push에서 `verify`가 통과한 커밋만 `deploy/deploy.sh`로 배포 서버에 올리고, 공개 주소의 화면과 API를 확인한다(결정 0240·0244). PR에서는 돌지 않는다.
+  서버에서 상태 확인이 실패하면 직전 배포로 되돌리고 잡이 실패한다. 배포 중 잠깐 끊기는 것은 허용한다(결정 0241).
+- 배포 명령은 `deploy/`에만 둔다. 비밀값은 main에서만 쓸 수 있는 GitHub `production` 환경에 두고 `deploy` 잡만 쓴다(결정 0243, 하네스가 검사). 이미지는 보관소 없이 SSH로 보낸다(결정 0242).
+- 결과는 그 main 실행의 `deploy` 잡 요약(배포 요약)과 `gh run view <실행 id> --log-failed`의 `[deploy]`·`[server]` 줄로 본다. 실패 원인별 확인할 곳과 되돌리는 법은 `docs/deploy.md` '운영'.
+- `deploy/`나 배포 잡을 고치면 `./scripts/verify.sh harness`를 먼저 돌린다(가짜 docker·ssh·curl로 배포 스크립트를 시험한다). 실제 서버에는 main 병합으로만 배포한다.
 
 ## 작업 흐름
 
