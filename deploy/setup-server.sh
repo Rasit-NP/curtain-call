@@ -141,4 +141,4 @@ log "Docker: $(docker --version 2>/dev/null || echo '설치됨(데몬 확인 필
 log "배포 폴더: $DEPLOY_DIR ($(stat -c '%U %a' "$DEPLOY_DIR")), .env: $(stat -c '%U %a' "$env_file"), 들어 있는 이름: $(sed -n 's/=.*//p' "$env_file" | grep -v '^#' | tr '\n' ' ')"
 log "서버 호스트 키 지문(GitHub Secret DEPLOY_SSH_KNOWN_HOSTS를 만들 때 ssh-keyscan 결과와 대조한다):"
 key=/etc/ssh/ssh_host_ed25519_key.pub
-if [ -f "$key" ]; then ssh-keygen -lf "$key"; else log "주의: $key가 없다. 서버의 SSH 호스트 키를 확인한다."; fi
+if [ -f "$key" ]; then ssh-keygen -lf "$key"; else log "주의: ${key}가 없다. 서버의 SSH 호스트 키를 확인한다."; fi
