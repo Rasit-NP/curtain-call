@@ -7,7 +7,7 @@
 # - 사이트 주소(CURTAINCALL_SITE_ADDRESS)를 주면 HTTPS로 응답하고 HTTP는 HTTPS로 보낸다(로컬은 localhost와 Caddy 내부 인증서로 확인)
 # 사람의 개발 환경(8080 백엔드, 5432 DB)은 쓰지 않는다. Docker가 필요하다.
 # 사용: frontend/에서 ./scripts/check-image.sh
-set -euo pipefail
+set -Eeuo pipefail
 
 cd "$(dirname "$0")/.."
 
@@ -26,6 +26,12 @@ cleanup() {
   rm -rf "$tmp_dir"
 }
 trap cleanup EXIT
+# 확인 중간에 명령이 실패해 멈추면(컨테이너가 응답하지 않음 등) 멈춘 줄과 웹 서버 로그를 남긴다.
+on_error() {
+  echo "중단: ${BASH_SOURCE[0]}:$1 에서 명령이 실패했습니다. 웹 서버 로그 끝부분:" >&2
+  docker logs --tail 30 "$web" >&2 2>&1 || true
+}
+trap 'on_error $LINENO' ERR
 
 failures=0
 pass() { echo "PASS $1"; }
