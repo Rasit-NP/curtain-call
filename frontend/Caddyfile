@@ -28,6 +28,14 @@
 		file_server
 	}
 
+	# 공연 포스터(공연 응답의 posterUrl, 결정 0286). 이름이 고정이라 매번 서버에 확인하게 한다(바뀌지 않았으면 304).
+	# 없는 파일은 화면으로 대체하지 않고 404다. 화면은 불러오지 못한 포스터를 기본 이미지로 바꾼다.
+	handle /posters/* {
+		root * /srv
+		header Cache-Control "no-cache"
+		file_server
+	}
+
 	# 화면 경로(/performances/7 등)는 파일이 없으므로 index.html을 준다. 새로 고침해도 화면이 뜬다.
 	# index.html은 배포마다 바뀌므로 매번 서버에 확인하게 한다.
 	handle {
