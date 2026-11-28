@@ -24,6 +24,7 @@
 
 - 배포 잡은 새 워크플로가 아니라 CI 워크플로(`ci.yml`)의 두 번째 잡이다. 다른 워크플로의 결과를 기다리는 `workflow_run`은 하네스가 막는다(결정 0193).
 - 동시 실행: 잡의 `concurrency` 그룹 `deploy-production`, `cancel-in-progress: false`. 진행 중인 배포는 끊지 않는다. 기다리는 배포가 있는데 새 배포가 오면 기다리던 것은 GitHub가 취소한다.
+  새 커밋이 `verify`에 실패하면 취소된 커밋은 배포되지 않고 남는다. 드물어 자동으로 다시 올리지 않고, 사람이 취소된 실행을 다시 돌린다(`docs/deploy.md` '운영').
 - 비밀값 이름(환경 `production`): `DEPLOY_SSH_KEY`, `DEPLOY_HOST`, `DEPLOY_SSH_KNOWN_HOSTS`. 변수: `DEPLOY_DOMAIN`. 서버 사용자는 `deploy`로 고정한다(비밀값 아님).
 - 시간 제한: `deploy.sh` 단계 25분, 잡 30분.
 

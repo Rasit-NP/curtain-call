@@ -142,8 +142,11 @@ cmd_rollback() {
   fi
   show_failure
   mv compose.before.yaml compose.yaml
-  use_images "$(value release BACKEND)" "$(value release WEB)" && compose_up
-  die "직전 배포가 상태 확인을 통과하지 못해 지금 배포로 다시 올렸다."
+  if use_images "$(value release BACKEND)" "$(value release WEB)" && compose_up; then
+    die "직전 배포가 상태 확인을 통과하지 못해 지금 배포로 다시 올렸다."
+  fi
+  show_failure
+  die "직전 배포가 상태 확인을 통과하지 못했고, 지금 배포로 다시 올리지도 못했다. 서버에서 확인해야 한다."
 }
 
 cmd_status() {

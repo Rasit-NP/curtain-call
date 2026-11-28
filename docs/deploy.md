@@ -161,6 +161,8 @@ CI 실행 화면의 `deploy` 잡 요약에 `결과: 배포함`이 나오고, 브
 | 직전 배포로 되돌리기(급할 때) | `sudo -u deploy /opt/curtain-call/server-deploy.sh rollback` (다시 부르면 되돌리기 전으로) |
 | 다시 띄우기 | `sudo docker compose -f /opt/curtain-call/compose.yaml up -d --wait` |
 
+- **취소된 배포**: 배포는 한 번에 하나씩 돈다. 배포가 도는 동안 병합이 둘 더 오면 먼저 기다리던 배포는 GitHub가 취소한다(새 커밋이 그 내용을 담고 있다).
+  그런데 새 커밋이 `verify`에 실패하면 취소된 커밋도 배포되지 않는다. 그때는 취소된 실행에서 **Re-run all jobs**로 다시 올린다.
 - **되돌리기의 기본은 되돌리기(revert) PR이다.** main에 병합하면 보통 배포처럼 올라간다. 서버의 `rollback`은 급할 때만 쓰고, 다음 main 배포가 다시 덮는다.
 - **배포가 실패했을 때**: CI 실행 화면의 `deploy` 잡 요약(배포 요약), `gh run view <실행 id> --log-failed`의 `[deploy]`·`[server]` 줄을 본다.
   - `서버에 접속하지 못했다`: `DEPLOY_HOST`·키·known_hosts 비밀값, 방화벽 22번
