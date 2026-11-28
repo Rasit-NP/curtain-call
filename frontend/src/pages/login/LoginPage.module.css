@@ -24,6 +24,17 @@
   margin-top: var(--space-2);
 }
 
+/* 다른 화면(회원가입·로그인)으로 가는 안내 한 줄 */
+.switch {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-400);
+  text-align: center;
+}
+
+.switch a {
+  font-weight: var(--font-weight-semibold);
+}
+
 /* 넓은 화면에서는 로그인 상자를 카드로 띄운다. 입력 폭은 휴대폰과 같다. */
 @media (min-width: 48rem) {
   .page {

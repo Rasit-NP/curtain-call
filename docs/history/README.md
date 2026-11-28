@@ -51,3 +51,4 @@
 | [0081](0081-split-ci-cd.md) | CI와 CD 분리: PR 검증(ci.yml)과 main 배포(cd.yml)를 다른 워크플로로 | 진행 중 |
 | [0083](0083-signup-nickname-poster.md) | 회원가입 API와 닉네임(R8), 공연 포스터 주소(posterUrl) | 진행 중 |
 | [0084](0084-ui-foundation.md) | UI 기반: 디자인 토큰, 공통 컴포넌트, 헤더·레이아웃 반응형, 공연 포스터 이미지 | 진행 중 |
+| [0087](0087-signup-screen.md) | 회원가입 화면: /signup, 로그인 화면·헤더의 링크, 헤더의 닉네임 표시 | 진행 중 |

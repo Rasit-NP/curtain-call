@@ -3,6 +3,9 @@ import type { Location } from 'react-router';
 /** 로그인 화면 경로(spec 7.1) */
 export const LOGIN_PATH = '/login';
 
+/** 회원가입 화면 경로(spec 7.1·7.10). 가입하면 곧바로 로그인되므로 로그인 화면과 같은 돌아갈 화면(state)을 쓴다. */
+export const SIGNUP_PATH = '/signup';
+
 /** 로그인 뒤 돌아갈 화면이 없을 때 가는 곳. 공연 목록이다(spec 7.1). */
 export const DEFAULT_RETURN_PATH = '/';
 
@@ -35,6 +38,14 @@ export function returnPathOf(state: unknown): string {
     return DEFAULT_RETURN_PATH;
   }
   return from;
+}
+
+/**
+ * 로그인 화면과 회원가입 화면 사이를 링크로 오갈 때 넘기는 state. 지금 화면이 받은 돌아갈 화면만 넘긴다.
+ * 'AUTH_REQUIRED' 안내는 공통 처리가 로그인 화면으로 보냈을 때만 보이므로 넘기지 않는다(spec 7.10).
+ */
+export function authScreenState(state: unknown): LoginRedirectState {
+  return { from: returnPathOf(state) };
 }
 
 /** 로그인 화면이 처음에 보여 줄 안내. 없으면 undefined */

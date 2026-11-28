@@ -23,8 +23,8 @@
 ## 구조
 
 - `src/api/`: API 클라이언트. `fetch` 호출은 여기서만 한다.
-- `src/auth/`: 로그인 상태와 토큰 저장
-- `src/pages/`: 라우트 단위 화면(로그인, 공연 목록, 좌석 선택, 결제·예매 확인, 내 예매)
+- `src/auth/`: 로그인 상태와 토큰·닉네임 저장, 로그인·회원가입 화면의 돌아갈 화면(`loginRedirect.ts`)
+- `src/pages/`: 라우트 단위 화면(로그인, 회원가입, 공연 목록, 좌석 선택, 결제·예매 확인, 내 예매). 회원가입 칸 검사 규칙은 `src/pages/signup/signupRules.ts`
 - `src/components/`: 여러 화면에서 쓰는 컴포넌트. 라우터 밖 틀(`AppShell`, 시연 안내 배너)도 여기 있다.
   공통 컴포넌트는 `Button`(primary·secondary, md·lg), `TextField`(라벨·도움말·오류), `Poster`(포스터, 없거나 못 불러오면 기본 이미지)다(결정 0284).
 - `src/styles/`: 디자인 토큰(`tokens.css`), 전역 기본 스타일(`global.css`), 대비 계산(`contrast.ts`)과 토큰 검사(`tokens.test.ts`)
@@ -43,7 +43,8 @@
 
 ## 인증 토큰
 
-- 로그인 응답의 액세스 토큰은 `localStorage`에 저장하고, `src/auth/` 밖에서는 직접 읽거나 쓰지 않는다.
+- 로그인·가입 응답의 액세스 토큰과 닉네임은 `localStorage`에 함께 저장하고(`saveAccessToken`), `src/auth/` 밖에서는 직접 읽거나 쓰지 않는다.
+  토큰을 지우면(로그아웃, `AUTH_REQUIRED`) 닉네임도 지운다. 헤더는 `useAccessToken`·`useNickname`으로 읽는다.
 - 인증이 필요한 API 요청에는 `Authorization: Bearer <토큰>`을 붙인다.
 - 좌석 선택, 결제, 내 예매 화면은 로그인하지 않으면 로그인 화면으로 보낸다.
 

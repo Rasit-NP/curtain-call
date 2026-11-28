@@ -71,6 +71,41 @@
   font-weight: var(--font-weight-semibold);
 }
 
+/*
+ * 로그인한 사람의 "OO님". 헤더 한 줄에 남는 폭만큼만 차지하고(flex 축소), 모자라면 닉네임만 '…'으로 줄인다(결정 0291).
+ * 다른 항목은 글자 폭 아래로 줄지 않는다(flex 항목의 기본 최소 폭).
+ */
+.user {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 var(--space-1);
+  color: var(--color-text);
+  font-size: var(--font-size-400);
+  white-space: nowrap;
+}
+
+.nickname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: var(--font-weight-semibold);
+}
+
+.honorific {
+  flex: none;
+}
+
+/* 화면에는 보이지 않고 화면 읽기 프로그램만 읽는다. 헤더의 배치(flex)에서 빠진다. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 @media (min-width: 48rem) {
   .nav {
     gap: var(--space-2);

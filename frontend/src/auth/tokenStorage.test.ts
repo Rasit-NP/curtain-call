@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { ACCESS_TOKEN_KEY, clearAccessToken, getAccessToken, saveAccessToken, subscribeAccessToken } from './tokenStorage';
+import {
+  ACCESS_TOKEN_KEY,
+  clearAccessToken,
+  getAccessToken,
+  getNickname,
+  NICKNAME_KEY,
+  saveAccessToken,
+  subscribeAccessToken,
+} from './tokenStorage';
 
 describe('액세스 토큰 저장', () => {
   it('저장한 적이 없으면 null을 돌려준다', () => {
@@ -46,5 +54,56 @@ describe('액세스 토큰 변경 알림', () => {
     saveAccessToken('token-2');
 
     expect(seen).toEqual(['token-1', null]);
+  });
+});
+
+describe('닉네임 저장(로그인·가입 응답의 nickname, 결정 0270)', () => {
+  it('토큰과 함께 저장한 닉네임을 읽고, localStorage에 남아 새로고침 뒤에도 남는다', () => {
+    saveAccessToken('token-1', '시연관객');
+
+    expect(getAccessToken()).toBe('token-1');
+    expect(getNickname()).toBe('시연관객');
+    expect(localStorage.getItem(NICKNAME_KEY)).toBe('시연관객');
+  });
+
+  it('저장한 적이 없으면 null이다(이 기능 전에 로그인한 사람)', () => {
+    localStorage.setItem(ACCESS_TOKEN_KEY, 'old-token');
+
+    expect(getNickname()).toBeNull();
+  });
+
+  it('닉네임 없이 토큰만 저장하면 전에 저장한 닉네임을 지운다(다른 계정의 닉네임이 남지 않게)', () => {
+    saveAccessToken('token-1', '시연관객');
+
+    saveAccessToken('token-2');
+
+    expect(getAccessToken()).toBe('token-2');
+    expect(getNickname()).toBeNull();
+    expect(localStorage.getItem(NICKNAME_KEY)).toBeNull();
+  });
+
+  it('빈 닉네임은 저장하지 않는다', () => {
+    saveAccessToken('token-1', '');
+
+    expect(getNickname()).toBeNull();
+  });
+
+  it('토큰을 지우면(로그아웃, AUTH_REQUIRED) 닉네임도 지운다', () => {
+    saveAccessToken('token-1', '시연관객');
+
+    clearAccessToken();
+
+    expect(getNickname()).toBeNull();
+    expect(localStorage.getItem(NICKNAME_KEY)).toBeNull();
+  });
+
+  it('토큰과 닉네임을 함께 저장하면 구독한 함수에 한 번만 알리고, 알릴 때는 둘 다 바뀌어 있다', () => {
+    const seen: [string | null, string | null][] = [];
+    const unsubscribe = subscribeAccessToken(() => seen.push([getAccessToken(), getNickname()]));
+
+    saveAccessToken('token-1', '시연관객');
+    unsubscribe();
+
+    expect(seen).toEqual([['token-1', '시연관객']]);
   });
 });

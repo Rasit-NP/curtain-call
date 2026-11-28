@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes } from 'react';
+import { useId, type InputHTMLAttributes, type Ref } from 'react';
 import styles from './TextField.module.css';
 
 export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> {
@@ -8,6 +8,8 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   hint?: string;
   /** 입력 아래의 오류 문구. 있으면 aria-invalid="true"이고 설명으로 연결한다. */
   error?: string;
+  /** 입력 요소. 화면이 틀린 칸으로 커서를 옮길 때 쓴다. */
+  ref?: Ref<HTMLInputElement>;
 }
 
 /**
