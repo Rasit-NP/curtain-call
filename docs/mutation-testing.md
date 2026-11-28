@@ -1,6 +1,6 @@
 # 뮤테이션 테스트(PIT) 보고서
 
-규칙 코드(R1~R6)의 테스트가 결과를 제대로 검증하는지 PIT로 잰 기록이다. Issue [#69](https://github.com/Rasit-NP/curtain-call/issues/69)에서 기준선을 재고,
+규칙 코드(R1~R6, 뒤에 R7·R8을 더함)의 테스트가 결과를 제대로 검증하는지 PIT로 잰 기록이다. Issue [#69](https://github.com/Rasit-NP/curtain-call/issues/69)에서 기준선을 재고,
 살아남은 변이를 분류해 테스트를 보강한 뒤 다시 쟀다. 로드맵 7단계에서 같은 명령·설정으로 다시 재고 이 문서에 이어 적는다.
 
 뮤테이션 테스트는 운영 코드를 조금씩 바꾼 변이(예: `<=`를 `<`로, 조건을 늘 참으로, 반환값을 null로)를 만들고 테스트를 돌린다.
@@ -190,6 +190,10 @@ PIT는 컴파일된 바이트코드만 바꾼다. 다음은 바이트코드 밖(
 | R2 한도 4석, R3 유효 5분 | `HoldLimit.MAX_SEATS_PER_PERFORMANCE = 4`, `Hold.VALIDITY = Duration.ofMinutes(5)` | 4는 컴파일할 때 쓰는 곳에 박히는 상수이고, 5분은 정적 초기화다. `STRONGER`에는 상수 바꾸기 연산자가 없고 PIT는 정적 초기화 변이를 만들지 않는다 | `HoldLimitTest` R2 경계, `HoldTest` R3 '만료 시각은 만든 시각 + 5분', `HoldApiTest` R2·R3 경계 | #41: 한도를 5석으로 바꾸자 R2 4개 실패. #67: CI에서 4→5로 바꾸자 백엔드·프론트엔드 R2 테스트 실패 |
 | R6 인증이 필요한 경로 | `SecurityConfig`의 경로 문자열(`requestMatchers`), `@CurrentUserId`의 SpEL | 문자열, 애노테이션 | `AuthenticationTest` R6(토큰 없이 선점·결제 401, 공개 경로, 메서드), `CurrentUserIdTest` | 위 S1~S4, #27 |
 | R7 시작한 공연은 목록에서 뺌: 시작 시각과 같으면 뺀다 | `PerformanceRepository.findUpcomingWithVenue`의 `where p.startsAt > :now` | JPQL 문자열 | `StartedPerformanceApiTest` R7 목록 3개(시작 1초 전에는 나옴, 시작 시각과 같으면 빠짐, 모두 시작하면 빈 목록) | #73: `>=`로 바꾸자 1개, 조건을 빼자 2개 실패 |
+| R8 같은 아이디·닉네임은 한 명만: 유니크 제약과 `ON CONFLICT DO NOTHING` | `V1` `uk_users_username`, `V7` `uk_users_nickname_lower`(`lower(nickname)`), `UserRepository.insertIfAbsent`의 SQL | 마이그레이션, SQL 문자열 | `SignupConcurrencyTest` R8 8개(10건 동시 5회 반복 4개, 모두 다른 계정, 커밋하지 않은 같은 행 기다리기 3개), `UserSchemaTest`, `SignupApiTest` R8 | 미리 조회한 뒤 그냥 넣기: 동시성 6개 실패(500). 인덱스와 조회를 대소문자 구분으로: 8개 실패(#83) |
+| R8 같은 닉네임은 대소문자 무시: 조회 | `UserRepository.existsByNicknameIgnoringCase`의 `lower(u.nickname) = lower(:nickname)` | JPQL 문자열 | `SignupApiTest` R8 대소문자 3개, `SignupConcurrencyTest` 대소문자 2개 | 위와 함께 확인 |
+| 회원가입 입력 규칙의 경계(4·20자, 8·64자, 2·10자, 허용 문자) | `NewAccount`의 정규식 | 문자열 | `NewAccountTest`(79개), `SignupApiTest`의 경계값·400 테스트 | 규칙 밖 명세 동작(뼈대로 25개 실패를 먼저 봄) |
+| R8 같은 닉네임은 NFC로 판정 | `NewAccount.parse`의 `Normalizer.normalize` 호출 | 반환값이 있는 호출이라 `STRONGER`의 void 호출 지우기 대상이 아니다 | `NewAccountTest` NFC 2개, `SignupApiTest`·`SignupConcurrencyTest`의 NFC 테스트 | NFC 바꾸기 빼기: 4개 실패(#83) |
 | 요청 검증(400) | `CreateHoldRequest`·`PayRequest`의 `@Positive`, `@NotEmpty`, `@UniqueElements` | 애노테이션 | `HoldApiTest`·`PaymentApiTest`의 400 테스트 | 규칙 밖 명세 동작 |
 
 ## R7 대상 추가(#73, 2026-11-28)
@@ -215,10 +219,40 @@ PIT는 컴파일된 바이트코드만 바꾼다. 다음은 바이트코드 밖(
 - R7 판정의 경계(`!now.isBefore(startsAt)`)를 바꾸는 변이는 단위 테스트(`PerformanceTest`)와 통합 테스트(`StartedPerformanceApiTest`)가 함께 죽였다.
 - 공연 목록의 경계는 JPQL 문자열(`where p.startsAt > :now`)이라 PIT가 바꾸지 못한다. 손으로 `>=`로 바꾸거나 조건을 빼 보았고 `StartedPerformanceApiTest`의 목록 경계 테스트가 실패했다(아래 표에 더함).
 
+## R8 대상 추가(#83, 2026-11-29)
+
+회원가입 동시성 규칙 R8을 만들며 측정 대상에 `auth.application.SignupService`(409 `USERNAME_TAKEN`·`NICKNAME_TAKEN`과 그 순서)와
+`auth.domain.NewAccount`(같은 닉네임 판정의 NFC, 가입 입력 규칙)를 더했다([결정 0274](decisions/0274-pit-targets-r8.md)). 연산자·스레드·기준(93%)은 그대로다.
+
+| | R7 대상 추가(#73) | R8 대상 추가(#83) |
+|---|---|---|
+| 대상 클래스 | 17 | 19 |
+| 변이 | 228 | 258 |
+| 죽음 | 214 | 242 |
+| 살아남음 | 12 | 13 |
+| 덮이지 않음 | 2 | 3 |
+| 점수 | 93%(93.9) | 94%(93.8) |
+| 테스트 강도 | 95% | 95%(242/255) |
+| 줄 커버리지(대상 클래스) | 96%(315/327) | 96%(353/366) |
+| PIT가 돌린 테스트 수 | 990(변이당 4.3) | 1,490(변이당 5.8) |
+| 실행 시간(`verify.sh mutation`의 `./gradlew pitest`) | 4분 3초 | 4분 39초 |
+
+- 새 변이 30개(`NewAccount` 18, `SignupService` 11, `Performance` +1(`getPosterUrl`))중 28개가 죽었다. 기존에 살아남거나 덮이지 않은 14개는 위 #16~#29와 같다.
+- 새로 남은 2개(결정 0274에서 분류):
+
+| # | 클래스·메서드 | 변이 | 분류 | 까닭 |
+|---|---|---|---|---|
+| 30 | `SignupService.conflictOf` | 닉네임이 있는지 보는 조건을 늘 참으로(살아남음) | 동등 변이 | 넣지 못했는데 아이디가 없으면 닉네임이 겹친 것이다(유니크 제약이 둘뿐이고 id는 DB가 만든다). 조건이 거짓인 상태는 겹친 행이 그 사이에 지워질 때뿐인데 계정을 지우는 기능이 없다 |
+| 31 | `SignupService.signup`의 람다 | 넣은 계정을 다시 찾지 못할 때의 예외를 null로(덮이지 않음) | 죽은 코드 | 같은 요청이 방금 커밋한 행이라 늘 찾는다 |
+
+- `NewAccount`의 변이 18개(null 검사, 정규식 `matches()`와 비밀번호·아이디 비교의 조건, 반환값)는 모두 죽었다. 정규식 자체(4·20자 등의 경계, 허용 문자)는 문자열이라
+  PIT가 바꾸지 못하고, NFC 호출은 반환값이 있어 `STRONGER`가 지우지 않는다. 둘 다 `NewAccountTest`가 지킨다. NFC 호출은 손으로 빼 보았고 4개가 실패했다(아래 표에 더함).
+- R8의 동시성 보장(유니크 제약, `ON CONFLICT DO NOTHING`, 대소문자를 무시하는 인덱스와 조회)은 SQL·마이그레이션이라 PIT가 바꾸지 못한다. 손으로 되돌려 확인했다(아래 표, `docs/history/0083-signup-nickname-poster.md` '되돌림 확인').
+
 ## 다시 잴 때(7단계)
 
 1. `main`에서 수동 실행 워크플로 `Mutation`을 돌린다(Actions 화면, 또는 `gh workflow run mutation.yml --ref main`). 로컬에서는 `./scripts/verify.sh mutation`.
 2. 산출물 `mutation-report-<시도>`의 `mutations.xml`로 위 '결과 요약'·'클래스별' 표를 다시 만들고, 이 문서에 날짜와 함께 이어 적는다.
-3. 남은 14개(#16~#29)와 같은지 비교한다. 새로 살아남은 변이는 위 다섯 갈래로 다시 나눈다.
+3. 남은 16개(#16~#31)와 같은지 비교한다. 새로 살아남은 변이는 위 다섯 갈래로 다시 나눈다.
 4. 스프링 시작 코드는 손으로 넣은 변이 S1~S4, J1~J6을 다시 넣어 확인한다.
 5. 측정 대상·연산자·스레드를 바꿨다면 점수를 그대로 비교하지 않는다(결정 0200, 0201).
