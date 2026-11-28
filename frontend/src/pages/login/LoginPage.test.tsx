@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 import { REQUEST_TIMEOUT_MS } from '../../api/client';
-import { getAccessToken, saveAccessToken } from '../../auth/tokenStorage';
+import { getAccessToken, getNickname, saveAccessToken } from '../../auth/tokenStorage';
 import { performancesHandler } from '../../test/handlers';
 import { renderApp } from '../../test/renderApp';
 import { server } from '../../test/server';
@@ -152,6 +152,64 @@ describe('로그인 화면: 요청 중에 떠나기', () => {
 
     await waitFor(() => expect(getAccessToken()).toBe('late-token'));
     expect(await header.findByRole('button', { name: '로그아웃' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/');
+  });
+});
+
+describe('로그인 화면: 회원가입 링크와 닉네임(Issue #87)', () => {
+  it('로그인 버튼 아래에 "아직 회원이 아니신가요? 회원가입" 링크(/signup)가 있다', () => {
+    renderApp('/login');
+
+    const loginScreen = within(screen.getByRole('region', { name: '로그인' }));
+    expect(loginScreen.getByText(/아직 회원이 아니신가요\?/)).toBeInTheDocument();
+    expect(loginScreen.getByRole('link', { name: '회원가입' })).toHaveAttribute('href', '/signup');
+  });
+
+  it('로그인에 성공하면 응답의 닉네임도 토큰과 함께 저장한다', async () => {
+    respondWith(() => HttpResponse.json({ accessToken: 'token-1', expiresIn: 3600, nickname: '시연관객' }));
+    server.use(performancesHandler([]));
+    const { router, user } = renderApp('/login');
+
+    await submitLogin(user);
+
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    expect(getAccessToken()).toBe('token-1');
+    expect(getNickname()).toBe('시연관객');
+  });
+
+  it('응답에 닉네임이 없으면 토큰만 저장하고 전에 저장된 닉네임은 지운다', async () => {
+    saveAccessToken('old-token', '다른계정');
+    respondWith(() => HttpResponse.json({ accessToken: 'token-1', expiresIn: 3600 }));
+    server.use(performancesHandler([]));
+    const { router, user } = renderApp('/login');
+
+    await submitLogin(user);
+
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    expect(getAccessToken()).toBe('token-1');
+    expect(getNickname()).toBeNull();
+  });
+
+  it('로그인 요청 중에 화면을 떠났는데 나중에 성공 응답이 오면 닉네임도 저장해 헤더에 "OO님"이 보인다', async () => {
+    server.use(performancesHandler([]));
+    let open!: () => void;
+    const opened = new Promise<void>((resolve) => (open = resolve));
+    respondWith(async () => {
+      await opened;
+      return HttpResponse.json({ accessToken: 'late-token', expiresIn: 3600, nickname: '시연관객' });
+    });
+    const { router, user } = renderApp('/login');
+    await user.type(screen.getByLabelText('아이디'), 'user1');
+    await user.type(screen.getByLabelText('비밀번호'), 'password1');
+    await user.click(screen.getByRole('button', { name: '로그인' }));
+
+    const header = within(screen.getByRole('banner'));
+    await user.click(header.getByRole('link', { name: '커튼콜' }));
+    await screen.findByRole('heading', { level: 1, name: '공연 목록' });
+    open();
+
+    expect(await header.findByTitle('시연관객님')).toBeInTheDocument();
+    expect(getNickname()).toBe('시연관객');
     expect(router.state.location.pathname).toBe('/');
   });
 });
