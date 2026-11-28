@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 하네스 테스트: scripts/verify.sh, Stop 훅(.claude/hooks/stop-verify.sh),
 # 메인 체크아웃 수정 차단 훅(.claude/hooks/guard-main-checkout.sh), .gitignore, 문서 목차(scripts/check-docs-index.sh),
-# CI·배포 워크플로, 운영 Compose(deploy/compose.prod.yaml), 배포 스크립트(deploy/deploy.sh, deploy/server-deploy.sh)가
+# CI·CD 워크플로(ci.yml, cd.yml), 운영 Compose(deploy/compose.prod.yaml), 배포 스크립트(deploy/deploy.sh, deploy/server-deploy.sh)가
 # 문서대로 동작하는지 확인한다. 저장소의 모든 셸 스크립트(*.sh)가 macOS bash 3.2에서 깨지는 변수 표기를 쓰지 않는지도 본다.
 #
 # 사용법: bash scripts/harness.test.sh   (./scripts/verify.sh harness 와 전체 검증에서도 실행된다)
@@ -573,13 +573,48 @@ test_shell_files_lists_tracked_and_new_scripts() {
   [ "$got" = "scripts/sub/new.sh|scripts/tracked.sh|scripts/한글 이름.sh|" ] || fail "셸 스크립트 목록이 다름: '$got'"
 }
 
-# ---------- CI 워크플로 ----------
+# ---------- CI·CD 워크플로 ----------
 
-WORKFLOW="$REPO/.github/workflows/ci.yml"
+# CI(ci.yml)는 PR 검증, CD(cd.yml)는 main push의 전체 검증과 배포다(Issue #81, 결정 0260).
+CI_WORKFLOW="$REPO/.github/workflows/ci.yml"
+CD_WORKFLOW="$REPO/.github/workflows/cd.yml"
 
 # code_lines <파일>: 주석 줄과 빈 줄을 뺀 줄
 code_lines() {
   grep -vE '^[[:space:]]*(#|$)' "$1"
+}
+
+# top_keys <파일> <맨 위 키>: 그 맨 위 키(예: on, jobs) 바로 아래 키(2칸 들여쓰기)의 이름을 한 줄에 하나씩 출력한다.
+# 한 줄 형식(on: push, on: [push, pull_request])이면 그 줄을 그대로 출력해, 기대한 이름 목록과 다르게 만든다.
+top_keys() {
+  awk -v key="$2" '
+    started && /^[^[:space:]#]/ { exit }
+    started && /^  [^[:space:]#]/ { s = $0; sub(/^  /, "", s); sub(/:.*/, "", s); print s; next }
+    !started && index($0, key ":") == 1 {
+      rest = substr($0, length(key) + 2)
+      if (rest ~ /^[[:space:]]*(#.*)?$/) started = 1
+      else { print; exit }
+    }
+  ' "$1"
+}
+
+# without_trailing_comments: 끝에 붙은 주석·빈 줄을 뺀다. yaml_block은 다음 블록 앞에 단 주석까지 앞 블록에 붙여 내기 때문이다.
+without_trailing_comments() {
+  awk '{ line[NR] = $0; if ($0 !~ /^[[:space:]]*(#|$)/) last = NR } END { for (i = 1; i <= last; i++) print line[i] }'
+}
+
+# step_script <파일> <잡> <단계 이름>: 그 잡에서 '- name: <단계 이름>'인 단계의 'run: |' 블록을 들여쓰기를 뺀 셸 스크립트로 출력한다.
+step_script() {
+  yaml_block "$1" 2 "$2" | awk -v name="$3" '
+    function indent(s) { match(s, /^ */); return RLENGTH }
+    !found { if ($0 ~ /^[[:space:]]*-[[:space:]]+name:/ && index($0, "name: " name) && $0 ~ (name "[[:space:]]*$")) found = 1; next }
+    !inrun {
+      if ($0 ~ /^[[:space:]]*-[[:space:]]+name:/) exit
+      if ($0 ~ /^[[:space:]]*run:[[:space:]]*\|[[:space:]]*$/) { inrun = 1; ind = indent($0) }
+      next
+    }
+    { if ($0 ~ /[^[:space:]]/ && indent($0) <= ind) exit; print substr($0, ind + 3) }
+  '
 }
 
 # workflow_files: .github/workflows의 워크플로 파일. 하나도 없으면 1을 돌려준다.
@@ -594,13 +629,97 @@ workflow_files() {
 }
 
 test_ci_workflow_calls_verify_only() {
-  local direct
-  [ -f "$WORKFLOW" ] || fail ".github/workflows/ci.yml이 없음" || return 1
-  code_lines "$WORKFLOW" | grep -q '\./scripts/verify\.sh' || fail "워크플로가 ./scripts/verify.sh를 부르지 않음" || return 1
-  # 검증 명령을 워크플로에 따로 늘어놓지 않는다(결정 0001). 도구 설치·캐시는 액션으로 한다.
-  # 'cache: gradle', 'cache: npm'처럼 도구 이름만 쓴 설정은 명령이 아니다.
-  direct="$(code_lines "$WORKFLOW" | grep -E '\./gradlew|(^|[^[:alnum:]_./-])gradle[[:space:]]+[[:alnum:]-]|(^|[^[:alnum:]_-])(npx|vitest)([[:space:]]|$)|npm[[:space:]]+(ci|i|install|run|test|exec)([[:space:]]|$)|playwright[[:space:]]+(test|install)')"
-  [ -z "$direct" ] || fail "워크플로가 verify.sh를 거치지 않고 검증 명령을 부름: $direct"
+  local f direct
+  for f in "$CI_WORKFLOW" "$CD_WORKFLOW"; do
+    [ -f "$f" ] || fail "${f#"$REPO"/}이 없음" || return 1
+    code_lines "$f" | grep -q '\./scripts/verify\.sh' || fail "${f#"$REPO"/}: ./scripts/verify.sh를 부르지 않음" || return 1
+    # 검증 명령을 워크플로에 따로 늘어놓지 않는다(결정 0001). 도구 설치·캐시는 액션으로 한다.
+    # 'cache: gradle', 'cache: npm'처럼 도구 이름만 쓴 설정은 명령이 아니다.
+    direct="$(code_lines "$f" | grep -E '\./gradlew|(^|[^[:alnum:]_./-])gradle[[:space:]]+[[:alnum:]-]|(^|[^[:alnum:]_-])(npx|vitest)([[:space:]]|$)|npm[[:space:]]+(ci|i|install|run|test|exec)([[:space:]]|$)|playwright[[:space:]]+(test|install)')"
+    [ -z "$direct" ] || fail "${f#"$REPO"/}: verify.sh를 거치지 않고 검증 명령을 부름: $direct" || return 1
+  done
+}
+
+test_ci_runs_on_pull_request_only() {
+  local triggers jobs
+  [ -f "$CI_WORKFLOW" ] || fail ".github/workflows/ci.yml이 없음" || return 1
+  grep -qE '^name:[[:space:]]*CI[[:space:]]*$' "$CI_WORKFLOW" || fail "ci.yml의 워크플로 이름이 CI가 아님" || return 1
+  # PR에서만 돈다. main push의 검증과 배포는 CD(cd.yml)가 맡는다(결정 0260).
+  triggers="$(top_keys "$CI_WORKFLOW" on | tr '\n' ' ')"
+  [ "$triggers" = "pull_request " ] || fail "ci.yml의 트리거가 pull_request 하나가 아님: '$triggers'" || return 1
+  # 대상 브랜치·바꾼 파일로 거르지 않는다. 걸러져 돌지 않은 PR은 검사가 '대기'로 남는다(결정 0190: 문서만 바꾼 PR도 잡은 돌고 하네스만 실행).
+  if yaml_block "$CI_WORKFLOW" 2 pull_request | grep -vE '^[[:space:]]*#' | grep -qE '^[[:space:]]+(branches|branches-ignore|paths|paths-ignore):'; then
+    fail "ci.yml의 pull_request 트리거에 브랜치·경로 필터가 있음"
+    return 1
+  fi
+  # 잡은 verify 하나다. 배포 잡이 없으므로 PR의 checks에 건너뛴 deploy가 보이지 않는다.
+  jobs="$(top_keys "$CI_WORKFLOW" jobs | tr '\n' ' ')"
+  [ "$jobs" = "verify " ] || fail "ci.yml의 잡이 verify 하나가 아님: '$jobs'"
+}
+
+test_cd_runs_on_main_push_only() {
+  local triggers push jobs
+  [ -f "$CD_WORKFLOW" ] || fail ".github/workflows/cd.yml이 없음" || return 1
+  grep -qE '^name:[[:space:]]*CD[[:space:]]*$' "$CD_WORKFLOW" || fail "cd.yml의 워크플로 이름이 CD가 아님" || return 1
+  # main push에서만 돈다. PR(같은 저장소의 브랜치 PR 포함)과 다른 브랜치 push에서는 돌지 않는다(결정 0260).
+  triggers="$(top_keys "$CD_WORKFLOW" on | tr '\n' ' ')"
+  [ "$triggers" = "push " ] || fail "cd.yml의 트리거가 push 하나가 아님: '$triggers'" || return 1
+  # 브랜치는 main 하나이고 경로로 거르지 않는다: main의 모든 커밋을 전체 검증하고 배포한다(결정 0190의 'main push는 늘 전체', 0240).
+  push="$(yaml_block "$CD_WORKFLOW" 2 push | grep -vE '^[[:space:]]*(#|$)' | sed 's/[[:space:]]#.*//' | tr -d ' \t\n')"
+  case "$push" in
+    'push:branches:[main]' | 'push:branches:-main') ;;
+    *) fail "cd.yml의 push 트리거가 main 브랜치 하나(필터 없음)가 아님: '$push'"; return 1 ;;
+  esac
+  # 잡은 전체 검증(verify)과 배포(deploy) 둘이다. 배포가 verify를 기다리는지는 배포 잡 테스트가 본다.
+  jobs="$(top_keys "$CD_WORKFLOW" jobs | LC_ALL=C sort | tr '\n' ' ')"
+  [ "$jobs" = "deploy verify " ] || fail "cd.yml의 잡이 verify와 deploy가 아님: '$jobs'"
+}
+
+test_ci_cd_verify_jobs_identical() {
+  local ci cd f
+  [ -f "$CI_WORKFLOW" ] || fail ".github/workflows/ci.yml이 없음" || return 1
+  [ -f "$CD_WORKFLOW" ] || fail ".github/workflows/cd.yml이 없음" || return 1
+  ci="$(yaml_block "$CI_WORKFLOW" 2 verify | without_trailing_comments)"
+  cd="$(yaml_block "$CD_WORKFLOW" 2 verify | without_trailing_comments)"
+  [ -n "$ci" ] || fail "ci.yml에 verify 잡이 없음" || return 1
+  # 두 verify 잡은 주석까지 글자 하나 다르지 않다(결정 0262). PR에서 통과한 검증과 main에서 배포 전에 도는 검증이 같아야 한다.
+  # 이벤트에 따라 다른 것(검증 범위)은 잡 안에서 github.event_name으로 가른다.
+  if [ "$ci" != "$cd" ]; then
+    echo "ci.yml과 cd.yml의 verify 잡이 다름(< ci.yml, > cd.yml):"
+    diff <(printf '%s\n' "$ci") <(printf '%s\n' "$cd") | head -n 20
+    return 1
+  fi
+  # 잡 밖에서 verify에 영향을 주는 설정도 같아야 한다: 셸을 bash로 적어야 -eo pipefail로 돌아 tee 앞 verify.sh의 실패가 단계 실패가 된다.
+  for f in "$CI_WORKFLOW" "$CD_WORKFLOW"; do
+    [ "$(yaml_block "$f" 0 defaults | grep -vE '^[[:space:]]*(#|$)' | tr -d ' \t\n')" = 'defaults:run:shell:bash' ] ||
+      fail "${f#"$REPO"/}: 맨 위 defaults가 run.shell: bash 하나가 아님" || return 1
+  done
+}
+
+# expect_event_scope <저장소> <워크플로> <이벤트> <기대 범위>: 워크플로 verify 잡의 '검증 범위' 단계를 그 이벤트로 저장소에서 돌려,
+# 단계 출력(GITHUB_OUTPUT)의 mode가 기대 범위인지 확인한다.
+expect_event_scope() {
+  local script mode name="${2#"$REPO"/}"
+  [ -f "$2" ] || fail "${name}이 없음" || return 1
+  script="$(step_script "$2" verify '검증 범위')"
+  [ -n "$script" ] || fail "${name}: verify 잡에 '검증 범위' 단계의 run 블록이 없음" || return 1
+  : > "$1.output"
+  (cd "$1" && EVENT_NAME="$3" GITHUB_OUTPUT="$1.output" bash -eo pipefail -c "$script") >/dev/null 2>&1 ||
+    fail "${name}: '검증 범위' 단계가 실패함" || return 1
+  mode="$(sed -n 's/^mode=//p' "$1.output")"
+  [ "$mode" = "$4" ] || fail "${name}: ${3} 이벤트의 검증 범위가 '${4}'가 아니라 '${mode}'"
+}
+
+test_verify_scope_by_event() {
+  local dir
+  dir="$(new_scope_repo scope-event)" || return 1
+  mkdir -p "$dir/scripts" && cp "$REPO/scripts/ci-scope.sh" "$dir/scripts/" && scope_commit "$dir" scripts >/dev/null 2>&1 || return 1
+  echo b > "$dir/docs/b.md"
+  scope_commit "$dir" docs >/dev/null 2>&1 || return 1
+  # 같은 커밋(문서만 바뀜)에서 '검증 범위' 단계를 각 워크플로의 이벤트로 돌린다.
+  # PR(CI)은 ci-scope.sh로 정해 하네스만, push(CD)는 바뀐 파일과 관계없이 전체다(결정 0190).
+  expect_event_scope "$dir" "$CI_WORKFLOW" pull_request harness || return 1
+  expect_event_scope "$dir" "$CD_WORKFLOW" push all
 }
 
 test_ci_workflows_pin_official_actions() {
@@ -643,9 +762,12 @@ EOF
 }
 
 test_ci_workflow_summary_marker() {
-  [ -f "$WORKFLOW" ] || fail ".github/workflows/ci.yml이 없음" || return 1
+  local f
   # 워크플로는 verify.sh 출력의 이 줄부터 끝까지를 실행 화면(Job Summary)에 옮긴다.
-  grep -q '===== 검증 요약' "$WORKFLOW" || fail "워크플로가 '===== 검증 요약' 줄로 요약을 찾지 않음" || return 1
+  for f in "$CI_WORKFLOW" "$CD_WORKFLOW"; do
+    [ -f "$f" ] || fail "${f#"$REPO"/}이 없음" || return 1
+    grep -q '===== 검증 요약' "$f" || fail "${f#"$REPO"/}: '===== 검증 요약' 줄로 요약을 찾지 않음" || return 1
+  done
   grep -q 'echo "===== 검증 요약' "$REPO/scripts/verify.sh" || fail "verify.sh가 '===== 검증 요약' 줄을 출력하지 않음"
 }
 
@@ -749,10 +871,21 @@ yaml_block() {
 }
 
 test_deploy_job_runs_after_verify_on_main_only() {
-  local block cond
-  [ -f "$WORKFLOW" ] || fail ".github/workflows/ci.yml이 없음" || return 1
-  block="$(yaml_block "$WORKFLOW" 2 deploy | grep -vE '^[[:space:]]*(#|$)')"
-  [ -n "$block" ] || fail "ci.yml에 deploy 잡이 없음" || return 1
+  local block cond files f
+  [ -f "$CD_WORKFLOW" ] || fail ".github/workflows/cd.yml이 없음" || return 1
+  block="$(yaml_block "$CD_WORKFLOW" 2 deploy | grep -vE '^[[:space:]]*(#|$)')"
+  [ -n "$block" ] || fail "cd.yml에 deploy 잡이 없음" || return 1
+  # 배포 명령을 부르는 워크플로는 CD 하나다(결정 0260). CI(PR)나 다른 워크플로에서 배포하지 않는다.
+  files="$(workflow_files)" || fail ".github/workflows에 워크플로가 없음" || return 1
+  while IFS= read -r f; do
+    [ "$f" = "$CD_WORKFLOW" ] && continue
+    if code_lines "$f" | grep -q 'deploy/deploy\.sh'; then
+      fail "${f#"$REPO"/}: CD 밖에서 deploy/deploy.sh를 부름"
+      return 1
+    fi
+  done <<EOF
+$files
+EOF
   # verify가 통과한 커밋만 배포한다(Issue #74 '이미 정한 정책', 결정 0240).
   printf '%s\n' "$block" | grep -qE '^    needs:[[:space:]]*(verify|\[[[:space:]]*verify[[:space:]]*\])[[:space:]]*$' ||
     fail "deploy 잡에 needs: verify가 없음" || return 1
@@ -780,7 +913,7 @@ test_secrets_only_in_deploy_job() {
   while IFS= read -r f; do
     total="$(code_lines "$f" | grep -cE "$pattern")"
     inside=0
-    if [ "$f" = "$WORKFLOW" ]; then
+    if [ "$f" = "$CD_WORKFLOW" ]; then
       inside="$(yaml_block "$f" 2 deploy | grep -vE '^[[:space:]]*#' | grep -cE "$pattern")"
     fi
     # 검증 잡(PR의 코드가 도는 곳)과 다른 워크플로는 비밀값을 쓰지 않는다.
@@ -1145,15 +1278,19 @@ run_test "문서 목차: 목차에 없는 파일과 파일이 없는 목차 항�
 run_test "셸 스크립트: 한글 등 ASCII 밖 문자 바로 앞의 변수는 \${...}로 감싼다(macOS bash 3.2)" test_shell_vars_before_nonascii_wrapped
 run_test "셸 스크립트: 변수 검사는 '\$이름' 바로 뒤의 ASCII 밖 문자를 잡고, \${...}·위치 매개변수·주석 줄은 잡지 않는다" test_shell_vars_check_detects_bare_vars
 run_test "셸 스크립트: 검사할 목록에 추적 중인 *.sh와 아직 git에 더하지 않은 새 *.sh가 있고, 무시 목록·지운 파일은 없다" test_shell_files_lists_tracked_and_new_scripts
-run_test "CI 워크플로: ./scripts/verify.sh를 부르고 검증 명령을 직접 늘어놓지 않는다" test_ci_workflow_calls_verify_only
-run_test "CI 워크플로: GitHub 공식 actions/*만 커밋 SHA와 버전 주석으로 고정해 쓴다" test_ci_workflows_pin_official_actions
-run_test "CI 워크플로: 토큰은 contents: read만, 위험한 트리거 없음, checkout은 토큰을 남기지 않는다" test_ci_workflows_least_privilege
-run_test "CI 워크플로: verify.sh의 '검증 요약' 줄로 실행 화면 요약을 만든다" test_ci_workflow_summary_marker
+run_test "CI 워크플로(ci.yml): PR에서만(브랜치·경로 필터 없이) 돌고, 잡은 verify 하나다(배포 잡 없음)" test_ci_runs_on_pull_request_only
+run_test "CD 워크플로(cd.yml): main push에서만(경로 필터 없이) 돌고, 잡은 verify와 deploy다" test_cd_runs_on_main_push_only
+run_test "CI·CD 워크플로: 두 verify 잡은 주석까지 같고, 두 파일 모두 셸을 bash(pipefail)로 둔다" test_ci_cd_verify_jobs_identical
+run_test "CI·CD 워크플로: 검증 범위는 PR(CI)이면 ci-scope.sh로 정하고, push(CD)면 바뀐 파일과 관계없이 전체다" test_verify_scope_by_event
+run_test "CI·CD 워크플로: ./scripts/verify.sh를 부르고 검증 명령을 직접 늘어놓지 않는다" test_ci_workflow_calls_verify_only
+run_test "모든 워크플로: GitHub 공식 actions/*만 커밋 SHA와 버전 주석으로 고정해 쓴다" test_ci_workflows_pin_official_actions
+run_test "모든 워크플로: 토큰은 contents: read만, 위험한 트리거(pull_request_target·workflow_run) 없음, checkout은 토큰을 남기지 않는다" test_ci_workflows_least_privilege
+run_test "CI·CD 워크플로: verify.sh의 '검증 요약' 줄로 실행 화면 요약을 만든다" test_ci_workflow_summary_marker
 run_test "뮤테이션 워크플로: 수동 실행만 받고 ./scripts/verify.sh mutation을 부르며, PIT 리포트를 산출물로 남긴다" test_mutation_workflow_manual_only
 run_test "CI 범위: PR이 바꾼 파일이 모두 docs/ 아래면 하네스만 실행한다" test_ci_scope_docs_only_runs_harness
 run_test "CI 범위: docs/ 밖 파일(루트 CLAUDE.md, docs/로 옮긴 코드 포함)이 바뀌었거나 알 수 없으면 전체를 실행한다" test_ci_scope_runs_all_otherwise
-run_test "배포 잡: verify가 통과한 main push에서만, production 환경으로 한 번에 하나씩 ./deploy/deploy.sh를 부른다" test_deploy_job_runs_after_verify_on_main_only
-run_test "배포 잡: 비밀값은 CI 워크플로의 deploy 잡에서만 쓴다(검증 잡과 다른 워크플로는 쓰지 않는다)" test_secrets_only_in_deploy_job
+run_test "배포 잡: CD에서 verify가 통과한 main push에서만, production 환경으로 한 번에 하나씩 ./deploy/deploy.sh를 부른다(다른 워크플로는 부르지 않는다)" test_deploy_job_runs_after_verify_on_main_only
+run_test "배포 잡: 비밀값은 CD 워크플로의 deploy 잡에서만 쓴다(검증 잡과 다른 워크플로는 쓰지 않는다)" test_secrets_only_in_deploy_job
 run_test "운영 Compose: 백엔드는 DB 상태 확인(pg_isready)을 기다리고, 모두 재시작 정책이 있으며, 바깥에는 웹(80·443)만 연다" test_prod_compose_waits_for_db_and_opens_only_web
 run_test "배포 스크립트: 첫 배포는 두 이미지를 만들어(백엔드는 확인 뒤) 서버로 보내고, compose를 올리고 기록한 뒤 공개 주소로 화면과 API를 확인한다" test_deploy_first_release
 run_test "배포 스크립트: 바뀐 폴더의 이미지만 만들어 보내고, 문서만 바뀌면 보내지 않으며, 직전 배포를 되돌리기용으로 남긴다" test_deploy_sends_only_changed_images
