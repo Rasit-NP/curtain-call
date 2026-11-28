@@ -1,7 +1,7 @@
 # #92 E2E 회원가입 시나리오: 화면으로 가입해 예매까지, 아이디·닉네임 중복(R8)
 
 - 기간: 2026-11-29 ~
-- Issue: [#92](https://github.com/Rasit-NP/curtain-call/issues/92), PR: (작성 중)
+- Issue: [#92](https://github.com/Rasit-NP/curtain-call/issues/92), PR: [#93](https://github.com/Rasit-NP/curtain-call/pull/93)
 - 관련 결정: 기존 [0161](../decisions/0161-e2e-environment.md)·[0162](../decisions/0162-e2e-setup-impl.md)·[0163](../decisions/0163-e2e-test-writing.md)(E2E 환경과 작성 규칙),
   [0270](../decisions/0270-signup-nickname-poster-adopted.md)·[0290](../decisions/0290-signup-screen-adopted.md)~[0292](../decisions/0292-signup-screen-impl.md)(회원가입 API·화면)을 따른다
 
@@ -62,3 +62,17 @@
 | J. 중복 오류에 커서를 그 칸으로 옮기지 않음(`SignupPage`) | 3·4(`toBeFocused`) |
 
 A와 D, B와 J, G와 H는 서로 다른 테스트에 걸려 한 번에 돌렸다. H는 따로도 돌렸다.
+
+## 리뷰
+
+- PR #93을 만든 뒤 `/code-review low`(테스트만 더함)로 리뷰했다. 지적 없음(이 강도는 테스트 파일을 보지 않고, 나머지는 문서다).
+
+## 결과
+
+- `./scripts/verify.sh` 전체가 로컬에서 통과했다(E2E 12개: 기존 8개 + 새 4개). 제품 코드는 바꾸지 않았고 결함은 찾지 못했다.
+- 병합돼도 배포된 사이트의 화면은 바뀌지 않는다(E2E 테스트와 문서만 더한다).
+
+## 배운 점
+
+- 이미 만든 기능에 E2E를 더할 때는 '먼저 실패'를 볼 수 없으므로, 되돌림을 넓게(프론트·백엔드 양쪽, 흐름·문구 위치·커서·고치면 사라짐) 해야 테스트가 무엇을 지키는지 드러난다.
+- 문구가 화면에 '있는지'보다 '어느 칸의 것인지'를 보려면 접근성 설명이 위치 계산보다 직접적이다. 되돌림 F·G에서 글자만 보는 검사였다면 놓쳤을 변형을 잡았다.
