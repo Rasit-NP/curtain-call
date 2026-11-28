@@ -130,3 +130,7 @@
 | [0213](0213-prod-demo-data-impl.md) | 운영 시연 데이터 구현: prod 전용 Flyway 위치 db/demo에 반복 마이그레이션(R__)으로 두고 없는 행만 넣는다. 공연장은 local 시드와 같은 두 곳 | 에이전트 결정 |
 | [0214](0214-backend-image.md) | 백엔드 이미지: 다단계 Dockerfile(JDK에서 bootJar, JRE에 층으로), 기반 이미지 다이제스트 고정, 비루트 uid 10001, prod 고정, 힙 512MiB·Serial GC, HEALTHCHECK | 에이전트 결정 |
 | [0215](0215-deploy-check-methods.md) | 배포 준비 확인 방법: prod 프로필 통합 테스트는 공유 컨테이너의 새 DB에 환경변수 이름으로 붙이고, 이미지는 verify.sh 밖의 확인 스크립트로 본다 | 에이전트 결정 |
+| [0220](0220-deploy-prep-frontend-adopted.md) | 배포 준비(프론트엔드): 같은 출처(Caddy, HTTPS 자동), 모든 화면 맨 위의 시연 안내 배너, R7 PERFORMANCE_STARTED 계약과 문구 | 채택 |
+| [0221](0221-frontend-r7-human.md) | 프론트(R7): 시작한 공연의 좌석 선택 화면은 서버가 거절하고, 선점이 거절되면 모든 좌석을 '선택 불가'로 보인다 | 채택 |
+| [0222](0222-frontend-deploy-prep-recommended.md) | 프론트(R7·배포): PERFORMANCE_STARTED 뒤 공연 목록 링크와 막기, 좌석 조회 거절 code, 오류 코드를 #72가 세 곳에 함께 추가, 보안 헤더 두 가지 | 에이전트 결정 |
+| [0223](0223-frontend-image-impl.md) | 프론트: 운영 웹 이미지는 Node 빌드 + Caddy 두 단계, 환경변수 두 개, /api만 프록시. 배너는 라우터 밖 틀에 두고, 이미지는 흉내 백엔드와 함께 띄워 확인한다 | 에이전트 결정 |

@@ -24,13 +24,15 @@
 - `src/api/`: API 클라이언트. `fetch` 호출은 여기서만 한다.
 - `src/auth/`: 로그인 상태와 토큰 저장
 - `src/pages/`: 라우트 단위 화면(로그인, 공연 목록, 좌석 선택, 결제·예매 확인, 내 예매)
-- `src/components/`: 여러 화면에서 쓰는 컴포넌트
+- `src/components/`: 여러 화면에서 쓰는 컴포넌트. 라우터 밖 틀(`AppShell`, 시연 안내 배너)도 여기 있다.
 - `src/test/`: 테스트 설정, MSW 핸들러, 테스트 데이터 생성 함수
+- `Dockerfile`, `Caddyfile`, `scripts/check-image.sh`: 운영 웹 이미지와 그 확인 스크립트(아래 '운영 이미지')
 
 ## API 연동
 
 - 개발 서버는 `/api` 요청을 백엔드(`http://localhost:8080`)로 프록시한다. 코드에서는 `/api`로 시작하는 상대 경로만 쓴다.
   환경변수 `CURTAINCALL_API_TARGET`이 있으면 그곳으로 넘긴다. E2E가 자기가 띄운 백엔드로 바꿀 때 쓴다(결정 0161·0162).
+  운영에서는 웹 이미지의 Caddy가 같은 출처에서 `/api`를 백엔드로 넘긴다(`docs/spec.md` 7.9).
 - 오류는 응답 본문(`ProblemDetail`)의 `code`로 구분한다. 사용자에게 보여 줄 문구는 code별로 한 파일에 모은다.
 - `401 AUTH_REQUIRED`를 받으면 저장된 토큰을 지우고 로그인 화면으로 보낸다.
   로그인 실패(`401 INVALID_CREDENTIALS`)에는 적용하지 않고, 로그인 화면에 안내 문구만 보여 준다(`docs/spec.md`).
@@ -46,6 +48,22 @@
 - 버튼과 입력은 역할과 이름으로 찾을 수 있게 만든다(`<button>`, `<label>` 사용). 단위 테스트와 E2E가 이 이름으로 요소를 찾는다.
 - 좌석 버튼의 접근성 이름에는 좌석 표시 이름과 상태를 넣는다. 예: `A3 선택 가능`, `A3 선택됨`, `A4 선택 불가`(`docs/spec.md` 7.2)
 - 데이터를 불러오는 화면은 로딩, 빈 목록, 오류 상태를 모두 보여 준다.
+- 모든 화면 맨 위에는 시연 안내 배너(이름 '시연 안내'인 영역)가 있다(`docs/spec.md` 7.5). 배너 문구에 '결제'가 들어 있으므로,
+  화면 테스트는 글자로 찾을 때 화면 본문(`main`)이나 이름 붙은 영역 안으로 좁힌다.
+
+## 운영 이미지
+
+- `Dockerfile`: Node(루트 `.nvmrc`와 같은 판)로 빌드하고 Caddy 이미지에 `dist`와 `Caddyfile`을 넣는다. 두 베이스 이미지는 판과 다이제스트로 고정한다(결정 0223).
+- `Caddyfile`: 화면 경로는 `index.html`로 대체(새로 고침 포함), `/api/*`만 백엔드로 넘긴다. 환경변수 두 개를 받는다.
+  - `CURTAINCALL_SITE_ADDRESS`: 사이트 주소. 도메인을 주면 HTTPS 인증서를 자동으로 받고(포트 80·443을 열고 `/data`를 볼륨으로 남긴다) HTTP는 HTTPS로 보낸다. 없으면 `:80`(HTTP만).
+  - `CURTAINCALL_API_UPSTREAM`: 백엔드 주소(호스트:포트). 없으면 `backend:8080`.
+- 만들기: `frontend/`에서 `docker build -t curtain-call-web .`
+- 확인: `frontend/`에서 `./scripts/check-image.sh`(20초 남짓, Docker 필요). 이미지를 만들고 흉내 백엔드와 함께 빈 포트에 띄워
+  화면 경로·새로 고침, 산출물·캐시, `/api` 프록시(경로·쿼리·메서드·헤더·본문, `/actuator`는 넘기지 않음), 보안 헤더, 백엔드가 꺼졌을 때 502,
+  사이트 주소를 줬을 때 HTTPS를 확인하고 모두 지운다. `Dockerfile`이나 `Caddyfile`을 바꾸면 돌린다. `verify.sh`에는 들어 있지 않다.
+- 실제 백엔드와 확인할 때는 사람이 띄운 8080 백엔드나 개발 DB(5432)를 쓰지 않는다. 지금 코드의 백엔드를 빈 포트에 띄우고(`backend/`에서
+  `./gradlew bootE2eRun --args='--server.address=127.0.0.1 --server.port=<포트>'`, 실행마다 임시 DB) 이미지를
+  `docker run -e CURTAINCALL_API_UPSTREAM=host.docker.internal:<포트> -p 127.0.0.1::80 <이미지>`로 띄운 뒤, E2E 계정으로 로그인·선점·결제를 해 본다. 끝나면 둘 다 내린다.
 
 ## 테스트 작성
 
