@@ -2,6 +2,7 @@ import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { createMemoryRouter, RouterProvider, type InitialEntry } from 'react-router';
+import { AppShell } from '../components/AppShell';
 import { createRoutes } from '../routes';
 import { ProtectedTestPage } from './ProtectedTestPage';
 
@@ -26,7 +27,12 @@ export function renderApp(initialEntry: InitialEntry | InitialEntry[], options: 
     { initialEntries, initialIndex: initialEntries.length - 1 },
   );
   const user = userEvent.setup(options.advanceTimers ? { advanceTimers: options.advanceTimers } : {});
-  const app = <RouterProvider router={router} />;
+  // 실제 앱(App)처럼 시연 안내 배너를 둔 틀 안에 그린다.
+  const app = (
+    <AppShell>
+      <RouterProvider router={router} />
+    </AppShell>
+  );
   render(options.strict ? <StrictMode>{app}</StrictMode> : app);
   return { router, user };
 }
