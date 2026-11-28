@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.curtaincall.performance.application.PerformanceGenerator;
 import com.curtaincall.testsupport.infra.SeedScripts;
 
 /**
@@ -20,6 +21,8 @@ import com.curtaincall.testsupport.infra.SeedScripts;
  *   <li>Flyway 이력 테이블을 뺀 모든 테이블을 {@code TRUNCATE ... RESTART IDENTITY CASCADE}로 비운다. 선점·예매·결제·멱등 기록뿐 아니라
  *       시드가 넣는 계정·공연장·공연·좌석도 비워, 바뀐 시드 값과 더해진 행이 남지 않게 한다. 테이블 목록은 DB에서 읽어 새 테이블도 빠지지 않는다.</li>
  *   <li>시드 파일을 버전 순서대로 다시 실행한다({@link SeedScripts}). Flyway 이력은 그대로 둔다(시드는 이미 적용된 것으로 남는다).</li>
+ *   <li>그 뒤 앞으로의 공연을 만든다({@link PerformanceGenerator}, 결정 0235). 시드 파일의 공연은 일시가 고정돼 날짜가 지나면 시작한 공연(R7)이 되므로,
+ *       local·e2e의 시드는 시드 파일과 공연 주기 생성을 합친 것이다. 서버가 뜰 때 만든 것과 같은 공연이 생긴다.</li>
  *   <li>한 트랜잭션에서 한다. TRUNCATE가 테이블을 배타적으로 잠그므로 다른 요청은 비운 상태를 보지 못하고 초기화가 끝나기를 기다린다.
  *       시드가 실패하면 비운 것도 되돌려진다.</li>
  * </ul>
@@ -33,10 +36,12 @@ public class TestDataResetService {
     private final JdbcTemplate jdbcTemplate;
     private final DataSource dataSource;
     private final String flywayHistoryTable;
+    private final PerformanceGenerator performanceGenerator;
 
-    public TestDataResetService(JdbcTemplate jdbcTemplate, DataSource dataSource, Flyway flyway) {
+    public TestDataResetService(JdbcTemplate jdbcTemplate, DataSource dataSource, Flyway flyway, PerformanceGenerator performanceGenerator) {
         this.jdbcTemplate = jdbcTemplate;
         this.dataSource = dataSource;
+        this.performanceGenerator = performanceGenerator;
         this.flywayHistoryTable = flyway.getConfiguration().getTable();
     }
 
@@ -44,6 +49,7 @@ public class TestDataResetService {
     public void reset() {
         truncateAllTablesExceptFlywayHistory();
         SeedScripts.apply(dataSource);
+        performanceGenerator.generateUpcoming();
     }
 
     private void truncateAllTablesExceptFlywayHistory() {

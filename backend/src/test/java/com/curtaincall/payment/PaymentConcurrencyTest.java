@@ -379,8 +379,9 @@ class PaymentConcurrencyTest extends IntegrationTest {
         return holdId(result);
     }
 
+    /** 같은 공연장에 같은 시작 시각의 공연은 하나뿐이므로(V6, Issue #73) 반복마다 시작 시각을 1초씩 다르게 둔다. 모두 시계보다 뒤다(R7). */
     private long newPerformance(int round) {
-        return performances.createPerformance("결제 동시 공연 " + round, venue, STARTS_AT, PRICE);
+        return performances.createPerformance("결제 동시 공연 " + round, venue, STARTS_AT.plusSeconds(round), PRICE);
     }
 
     private long[] addSeats(long performance, int count) {

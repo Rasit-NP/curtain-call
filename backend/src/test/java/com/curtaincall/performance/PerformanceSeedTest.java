@@ -5,6 +5,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.IOException;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 
 import javax.sql.DataSource;
@@ -15,13 +17,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import com.curtaincall.performance.application.PerformanceGenerator;
 import com.curtaincall.support.IntegrationTest;
 import com.curtaincall.support.SeedFiles;
 import com.jayway.jsonpath.JsonPath;
 
 /**
  * 공연장·배치·공연·좌석 시드(spec 2.5). test 프로필은 시드를 넣지 않으므로 테스트마다 테이블을 비운 뒤 {@code db/seed}의 시드
- * 파일을 직접 실행한다(결정 0036과 같은 방식).
+ * 파일을 직접 실행한다(결정 0036과 같은 방식). local·e2e의 시드는 시드 파일과 공연 주기 생성을 합친 것이므로(Issue #73, 결정 0235)
+ * 그 뒤 생성기도 부른다. 서버가 뜰 때와 E2E 초기화가 같은 순서로 넣는다.
  *
  * <p>시드 값은 샘플 데이터다. 제목·개수 같은 값이 아니라 spec 2.5의 최소 조건과 Issue #35가 정한 성질(공연 좌석은 공연장
  * 배치와 같고, 공연장마다 배치가 다르며, 통로나 빈자리가 있는 배치가 있음)만 확인한다.
@@ -37,14 +41,37 @@ class PerformanceSeedTest extends IntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private PerformanceGenerator generator;
+
     @BeforeEach
     void applySeed() throws IOException {
         SeedFiles.apply(dataSource);
+        generator.generateUpcoming();
     }
 
     @Test
     @DisplayName("시드를 실제 스키마에서 실행하면 공연이 2개 이상이고, 공연 상세마다 빈 좌석(AVAILABLE)이 5석 이상이다")
     void seedMeetsSpecMinimum() throws Exception {
+        assertSpecMinimum();
+    }
+
+    @Test
+    @DisplayName("R7: 시드 파일의 고정 일시가 모두 지난 뒤에도(2028년) 시드를 넣으면 시작 전 공연으로 최소 조건을 만족한다(날짜와 상관없이 E2E가 돈다)")
+    void seedMeetsSpecMinimumAfterFixedDatesPass() throws Exception {
+        databaseCleaner.truncateAllTables();
+        clock.setInstant(Instant.parse("2028-03-01T00:00:00Z"));
+        SeedFiles.apply(dataSource);
+        generator.generateUpcoming();
+        Integer fixedSeedStarted = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM performances WHERE starts_at <= ?", Integer.class, Timestamp.from(clock.instant()));
+        assertThat(fixedSeedStarted).as("시드 파일의 공연(이미 시작함)").isPositive();
+
+        assertSpecMinimum();
+    }
+
+    /** spec 2.5 최소 조건을 공연 목록·상세 API로 본다: 공연 2개 이상, 공연 상세마다 빈 좌석 5석 이상. 목록에는 시작 전 공연만 나온다(R7). */
+    private void assertSpecMinimum() throws Exception {
         String list = mockMvc.perform(get("/api/performances"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();

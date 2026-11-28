@@ -189,7 +189,31 @@ PIT는 컴파일된 바이트코드만 바꾼다. 다음은 바이트코드 밖(
 | 선점은 한 트랜잭션: 전부 잡거나 하나도 잡지 않음 | `HoldService`·`PaymentService`의 `@Transactional` | 애노테이션 | `HoldApiTest` R1 '묶음 중 한 좌석이라도 이미 선점됐으면 409이고 나머지 좌석도 선점되지 않는다', `PaymentIdempotencyApiTest` R5 '500은 저장하지 않음(되돌려짐)' | |
 | R2 한도 4석, R3 유효 5분 | `HoldLimit.MAX_SEATS_PER_PERFORMANCE = 4`, `Hold.VALIDITY = Duration.ofMinutes(5)` | 4는 컴파일할 때 쓰는 곳에 박히는 상수이고, 5분은 정적 초기화다. `STRONGER`에는 상수 바꾸기 연산자가 없고 PIT는 정적 초기화 변이를 만들지 않는다 | `HoldLimitTest` R2 경계, `HoldTest` R3 '만료 시각은 만든 시각 + 5분', `HoldApiTest` R2·R3 경계 | #41: 한도를 5석으로 바꾸자 R2 4개 실패. #67: CI에서 4→5로 바꾸자 백엔드·프론트엔드 R2 테스트 실패 |
 | R6 인증이 필요한 경로 | `SecurityConfig`의 경로 문자열(`requestMatchers`), `@CurrentUserId`의 SpEL | 문자열, 애노테이션 | `AuthenticationTest` R6(토큰 없이 선점·결제 401, 공개 경로, 메서드), `CurrentUserIdTest` | 위 S1~S4, #27 |
+| R7 시작한 공연은 목록에서 뺌: 시작 시각과 같으면 뺀다 | `PerformanceRepository.findUpcomingWithVenue`의 `where p.startsAt > :now` | JPQL 문자열 | `StartedPerformanceApiTest` R7 목록 3개(시작 1초 전에는 나옴, 시작 시각과 같으면 빠짐, 모두 시작하면 빈 목록) | #73: `>=`로 바꾸자 1개, 조건을 빼자 2개 실패 |
 | 요청 검증(400) | `CreateHoldRequest`·`PayRequest`의 `@Positive`, `@NotEmpty`, `@UniqueElements` | 애노테이션 | `HoldApiTest`·`PaymentApiTest`의 400 테스트 | 규칙 밖 명세 동작 |
+
+## R7 대상 추가(#73, 2026-11-28)
+
+지난 공연 규칙 R7을 만들며 측정 대상에 `performance.domain.Performance`(시작 판정 `hasStartedAt`)와
+`performance.application.PerformanceQueryService`(목록에서 빼기, 공연 상세 거절)를 더했다([결정 0236](decisions/0236-pit-targets-r7.md)). 연산자·스레드·기준(93%)은 그대로다.
+선점·결제의 R7 판정은 이미 대상인 `HoldService`·`PaymentService`에 들어갔다.
+
+| | 재측정(#69) | R7 대상 추가(#73) |
+|---|---|---|
+| 대상 클래스 | 15 | 17 |
+| 변이 | 209 | 228 |
+| 죽음 | 195 | 214 |
+| 살아남음 | 12 | 12 |
+| 덮이지 않음 | 2 | 2 |
+| 점수 | 93%(93.3) | 93%(93.9) |
+| 테스트 강도 | 94%(94.2) | 95% |
+| 줄 커버리지(대상 클래스) | 96%(280/292) | 96%(315/327) |
+| PIT가 돌린 테스트 수 | 1,041 | 990(변이당 4.3) |
+| 실행 시간(`verify.sh mutation`의 `./gradlew pitest`) | 3분 22초 | 4분 3초(같은 때 이미지 확인 스크립트를 함께 돌림) |
+
+- 새 변이 19개(`Performance` 8, `PerformanceQueryService` 6, `HoldService` +2, `PaymentService` +3)는 모두 죽었다. 살아남거나 덮이지 않은 14개는 위 #16~#29와 같다.
+- R7 판정의 경계(`!now.isBefore(startsAt)`)를 바꾸는 변이는 단위 테스트(`PerformanceTest`)와 통합 테스트(`StartedPerformanceApiTest`)가 함께 죽였다.
+- 공연 목록의 경계는 JPQL 문자열(`where p.startsAt > :now`)이라 PIT가 바꾸지 못한다. 손으로 `>=`로 바꾸거나 조건을 빼 보았고 `StartedPerformanceApiTest`의 목록 경계 테스트가 실패했다(아래 표에 더함).
 
 ## 다시 잴 때(7단계)
 

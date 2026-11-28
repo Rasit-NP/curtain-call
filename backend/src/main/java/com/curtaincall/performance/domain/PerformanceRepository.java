@@ -1,5 +1,6 @@
 package com.curtaincall.performance.domain;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -9,9 +10,14 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface PerformanceRepository extends JpaRepository<Performance, Long> {
 
-    /** 공연 목록(spec 6.2): 시작 시각 오름차순, 같으면 id 오름차순. 응답에 공연장 이름이 필요해 공연장을 함께 읽는다. */
-    @Query("select p from Performance p join fetch p.venue order by p.startsAt asc, p.id asc")
-    List<Performance> findAllWithVenueOrderByStartsAt();
+    /**
+     * 공연 목록(spec 6.2): 시작하지 않은 공연(R7, {@code startsAt > now})만 시작 시각 오름차순, 같으면 id 오름차순. 응답에 공연장 이름이 필요해
+     * 공연장을 함께 읽는다. 경계는 {@link Performance#hasStartedAt}의 반대다(시작 시각과 같으면 시작한 공연).
+     *
+     * <p>지난 공연은 지우지 않고 쌓이므로(공연 주기 생성) 자바가 아니라 쿼리에서 거른다.
+     */
+    @Query("select p from Performance p join fetch p.venue where p.startsAt > :now order by p.startsAt asc, p.id asc")
+    List<Performance> findUpcomingWithVenue(Instant now);
 
     @Query("select p from Performance p join fetch p.venue where p.id = :id")
     Optional<Performance> findWithVenueById(long id);

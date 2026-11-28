@@ -1,6 +1,8 @@
 package com.curtaincall;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -10,9 +12,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Clock;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import javax.sql.DataSource;
@@ -40,6 +46,7 @@ import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import com.curtaincall.performance.infra.PerformanceGenerationScheduler;
 import com.curtaincall.support.FreshDatabases;
 import com.curtaincall.testsupport.api.TestDataResetController;
 import com.curtaincall.testsupport.application.TestDataResetService;
@@ -54,6 +61,7 @@ import com.jayway.jsonpath.JsonPath;
  *   <li>DB는 빈 DB에서 시작해 prod 프로필의 Flyway 위치로 마이그레이션한다. test 프로필 컨텍스트와 DB를 나누고({@link FreshDatabases}),
  *       테이블을 비우지 않는다. 테스트는 이 클래스 안에서 데이터를 바꾸지 않는다.</li>
  *   <li>로그인과 토큰 사용은 실제 흐름(로그인 API로 받은 토큰)으로 한다.</li>
+ *   <li>공연 주기 생성(Issue #73)은 prod에서 따로 설정하지 않아도 켜져, 컨텍스트가 뜰 때 운영 시계(시스템 UTC)로 앞으로의 공연을 만든다.</li>
  * </ul>
  */
 @Tag("integration")
@@ -88,6 +96,9 @@ class ProdProfileTest {
 
     @Autowired
     private ApplicationContext context;
+
+    @Autowired
+    private Clock clock;
 
     @Test
     @DisplayName("prod 프로필로 환경변수의 DB에 붙어 뜨고, GET /actuator/health는 200 {\"status\":\"UP\"}이다")
@@ -129,8 +140,8 @@ class ProdProfileTest {
     }
 
     @Test
-    @DisplayName("운영 DB에는 배치가 서로 다른 공연장이 2곳 이상 있고 통로나 빈자리가 있는 배치가 있다. 공연과 공연 좌석은 넣지 않는다")
-    void venuesWithoutPerformances() {
+    @DisplayName("운영 DB에는 배치가 서로 다른 공연장이 2곳 이상 있고 통로나 빈자리가 있는 배치가 있다. 시연 데이터 스크립트는 공연과 공연 좌석을 넣지 않는다")
+    void venuesWithoutPerformancesInDemoData() throws IOException {
         Integer distinctLayouts = jdbcTemplate.queryForObject("""
                 SELECT count(DISTINCT layout) FROM (
                     SELECT string_agg(seat_row || '-' || seat_number || '@' || grid_row || ',' || grid_column, ' '
@@ -151,8 +162,42 @@ class ProdProfileTest {
                 Integer.class);
         assertThat(venuesWithoutSeats).isZero();
 
-        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM performances", Integer.class)).isZero();
-        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM seats", Integer.class)).isZero();
+        // 운영의 공연은 시연 데이터가 아니라 공연 주기 생성이 만든다(결정 0211, Issue #73). 시작할 때 생성기가 돌므로 DB의 공연 수로는 볼 수 없어
+        // 스크립트가 공연·공연 좌석 테이블에 쓰지 않는지 본다.
+        for (Resource script : new PathMatchingResourcePatternResolver().getResources(DEMO_DATA)) {
+            String sql = script.getContentAsString(StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
+            assertThat(sql).as(script.getFilename()).doesNotContain("into performances").doesNotContain("into seats");
+        }
+    }
+
+    @Test
+    @DisplayName("prod로 뜨면 따로 설정하지 않아도 공연 주기 생성이 돌아, 공연장마다 시작 전 공연이 있고 공연 좌석은 공연장 배치와 같다(Issue #73)")
+    void upcomingPerformancesAreGeneratedAtStartup() throws Exception {
+        assertThat(context.getBeanNamesForType(PerformanceGenerationScheduler.class)).hasSize(1);
+        Timestamp now = Timestamp.from(clock.instant());
+
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM performances WHERE starts_at <= ?", Integer.class, now))
+                .as("시작한 공연").isZero();
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM venues v WHERE NOT EXISTS (SELECT 1 FROM performances p WHERE p.venue_id = v.id)""", Integer.class))
+                .as("공연이 없는 공연장").isZero();
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM (
+                    (SELECT p.id, s.seat_row, s.seat_number, s.grid_row, s.grid_column
+                       FROM performances p JOIN seats s ON s.performance_id = p.id
+                     EXCEPT
+                     SELECT p.id, v.seat_row, v.seat_number, v.grid_row, v.grid_column
+                       FROM performances p JOIN venue_seats v ON v.venue_id = p.venue_id)
+                    UNION ALL
+                    (SELECT p.id, v.seat_row, v.seat_number, v.grid_row, v.grid_column
+                       FROM performances p JOIN venue_seats v ON v.venue_id = p.venue_id
+                     EXCEPT
+                     SELECT p.id, s.seat_row, s.seat_number, s.grid_row, s.grid_column
+                       FROM performances p JOIN seats s ON s.performance_id = p.id)
+                ) AS mismatches""", Integer.class)).as("배치와 다른 공연 좌석").isZero();
+        mockMvc.perform(get("/api/performances"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", not(empty())));
     }
 
     @Test

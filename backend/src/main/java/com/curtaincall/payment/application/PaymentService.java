@@ -112,9 +112,10 @@ public class PaymentService {
     }
 
     /**
-     * 결제 요청을 처리한다. 사용자 행과 멱등 기록은 {@link #pay}가 이미 잡았다. 결과(spec 6.7 오류 표 4~6번과 승인)를 돌려주고, 트랜잭션은 커밋된다.
+     * 결제 요청을 처리한다. 사용자 행과 멱등 기록은 {@link #pay}가 이미 잡았다. 결과(spec 6.7 오류 표 4~7번과 승인)를 돌려주고, 트랜잭션은 커밋된다.
      * <ul>
      *   <li>404 NOT_FOUND: 선점이 없음, 다른 사용자의 선점, 해제·결제된 선점. 아무것도 바꾸지 않는다.</li>
+     *   <li>409 PERFORMANCE_STARTED: 잠근 뒤의 현재 시각 ≥ 공연 startsAt(R7). 선점이 만료됐어도 이것이 먼저다. 모의 결제를 부르지 않고 아무것도 바꾸지 않는다.</li>
      *   <li>409 HOLD_EXPIRED: 잠근 뒤의 현재 시각 ≥ expiresAt(R4). 모의 결제를 부르지 않고 아무것도 바꾸지 않는다.</li>
      *   <li>402 PAYMENT_FAILED: 모의 결제 거절. 결제 FAILED만 남기고 선점·좌석·만료 시각은 그대로다.</li>
      *   <li>승인(201): 선점 PAID, 좌석 SOLD(holdId 비움), 예매, 결제 SUCCEEDED. 예매 시각은 판정 시각이다.</li>
@@ -129,12 +130,16 @@ public class PaymentService {
         Hold hold = locked.get();
         List<Seat> seats = seatRepository.lockByPerformanceIdAndIdInOrderById(hold.getPerformanceId(), hold.getSeatIds());
 
+        // 시작한 공연(R7)은 공연 단위 조건이라 선점 만료보다 먼저 본다(결정 0231). 같은 현재 시각으로 둘 다 판정한다.
         Instant now = clock.instant();
+        Performance performance = performanceRepository.findWithVenueById(hold.getPerformanceId()).orElseThrow();
+        if (performance.hasStartedAt(now)) {
+            return Rejected.of(ErrorCode.PERFORMANCE_STARTED);
+        }
         if (!hold.isValidAt(now)) {
             return Rejected.of(ErrorCode.HOLD_EXPIRED);
         }
 
-        Performance performance = performanceRepository.findWithVenueById(hold.getPerformanceId()).orElseThrow();
         long amount = hold.amount(performance.getPrice());
         PaymentGateway.Result result = paymentGateway.pay(new PaymentGateway.Request(userId, hold.getId(), amount));
         if (result == PaymentGateway.Result.DECLINED) {
