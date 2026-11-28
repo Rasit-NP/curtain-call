@@ -2,7 +2,7 @@
 # 하네스 테스트: scripts/verify.sh, Stop 훅(.claude/hooks/stop-verify.sh),
 # 메인 체크아웃 수정 차단 훅(.claude/hooks/guard-main-checkout.sh), .gitignore, 문서 목차(scripts/check-docs-index.sh),
 # CI·배포 워크플로, 운영 Compose(deploy/compose.prod.yaml), 배포 스크립트(deploy/deploy.sh, deploy/server-deploy.sh)가
-# 문서대로 동작하는지 확인한다.
+# 문서대로 동작하는지 확인한다. 저장소의 모든 셸 스크립트(*.sh)가 macOS bash 3.2에서 깨지는 변수 표기를 쓰지 않는지도 본다.
 #
 # 사용법: bash scripts/harness.test.sh   (./scripts/verify.sh harness 와 전체 검증에서도 실행된다)
 #
@@ -909,6 +909,7 @@ EOF
 # run_deploy <폴더> [환경변수=값 ...]: 가짜 도구로 deploy/deploy.sh를 실행한다(러너에서 워크플로가 하듯).
 # 로캘은 C.UTF-8(macOS·Linux 모두 있음)로 둔다. macOS 기본 bash(3.2)는 UTF-8 로캘에서 '$deployed가'의 한글 바이트를
 # 변수 이름의 일부로 읽어 set -u에서 멈춘다(#74에서 겪음, 사람의 터미널은 보통 UTF-8). 한글 앞의 변수는 ${deployed}처럼 감싼다.
+# 이 로캘은 실행한 줄만 본다. 실행하지 않는 줄(실패할 때만 도는 줄 등)까지 모든 *.sh는 test_shell_vars_before_nonascii_wrapped가 본다(#79).
 run_deploy() {
   local dir="$1"
   shift
