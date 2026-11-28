@@ -676,17 +676,17 @@ test_cd_runs_on_main_push_only() {
 }
 
 test_ci_cd_verify_jobs_identical() {
-  local ci cd f
+  local ci_job cd_job f
   [ -f "$CI_WORKFLOW" ] || fail ".github/workflows/ci.yml이 없음" || return 1
   [ -f "$CD_WORKFLOW" ] || fail ".github/workflows/cd.yml이 없음" || return 1
-  ci="$(yaml_block "$CI_WORKFLOW" 2 verify | without_trailing_comments)"
-  cd="$(yaml_block "$CD_WORKFLOW" 2 verify | without_trailing_comments)"
-  [ -n "$ci" ] || fail "ci.yml에 verify 잡이 없음" || return 1
+  ci_job="$(yaml_block "$CI_WORKFLOW" 2 verify | without_trailing_comments)"
+  cd_job="$(yaml_block "$CD_WORKFLOW" 2 verify | without_trailing_comments)"
+  [ -n "$ci_job" ] || fail "ci.yml에 verify 잡이 없음" || return 1
   # 두 verify 잡은 주석까지 글자 하나 다르지 않다(결정 0262). PR에서 통과한 검증과 main에서 배포 전에 도는 검증이 같아야 한다.
   # 이벤트에 따라 다른 것(검증 범위)은 잡 안에서 github.event_name으로 가른다.
-  if [ "$ci" != "$cd" ]; then
+  if [ "$ci_job" != "$cd_job" ]; then
     echo "ci.yml과 cd.yml의 verify 잡이 다름(< ci.yml, > cd.yml):"
-    diff <(printf '%s\n' "$ci") <(printf '%s\n' "$cd") | head -n 20
+    diff <(printf '%s\n' "$ci_job") <(printf '%s\n' "$cd_job") | head -n 20
     return 1
   fi
   # 잡 밖에서 verify에 영향을 주는 설정도 같아야 한다: 셸을 bash로 적어야 -eo pipefail로 돌아 tee 앞 verify.sh의 실패가 단계 실패가 된다.
