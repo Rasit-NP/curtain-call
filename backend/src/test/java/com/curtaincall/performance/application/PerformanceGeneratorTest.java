@@ -85,6 +85,16 @@ class PerformanceGeneratorTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("만든 공연에는 작품의 포스터 경로가 들어간다('작은 방의 햄릿'은 /posters/small-room-hamlet.svg, '다락방의 갈매기'는 /posters/attic-seagull.svg)")
+    void createdPerformancesHavePosters() {
+        generator.generateUpcoming();
+
+        assertThat(jdbcTemplate.queryForList("SELECT DISTINCT title || ' ' || poster_url FROM performances ORDER BY 1", String.class))
+                .containsExactly("다락방의 갈매기 /posters/attic-seagull.svg", "작은 방의 햄릿 /posters/small-room-hamlet.svg");
+        assertThat(count("SELECT count(*) FROM performances WHERE poster_url IS NULL")).isZero();
+    }
+
+    @Test
     @DisplayName("공연 좌석은 그 공연장 배치와 같고(row·number·gridRow·gridColumn이 빠지거나 더해지지 않는다) 모두 AVAILABLE이며 선점이 없다")
     void seatsCopyVenueLayout() {
         generator.generateUpcoming();

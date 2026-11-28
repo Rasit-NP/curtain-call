@@ -19,7 +19,7 @@ import jakarta.servlet.DispatcherType;
  * 보안 설정(spec 3.1, 4, 6.9, R6). 인증 필터를 직접 만들지 않고 OAuth2 Resource Server의 JWT 지원을 쓴다.
  *
  * <ul>
- *   <li>인증 없이 열리는 경로: POST /api/auth/login, GET /api/performances/**, GET /actuator/health.
+ *   <li>인증 없이 열리는 경로: POST /api/auth/login, POST /api/auth/signup, GET /api/performances/**, GET /actuator/health.
  *       e2e 프로필에서만 POST /api/test-support/reset도 연다. 나머지는 모두 인증이 필요하다.</li>
  *   <li>토큰이 없거나 잘못되면(공개 경로에 잘못된 토큰을 붙인 경우 포함) {@link AuthRequiredEntryPoint}가 401 AUTH_REQUIRED.</li>
  *   <li>세션을 만들지 않고(STATELESS) CSRF를 끈다. 쿠키로 인증하지 않는다.</li>
@@ -46,7 +46,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> {
                     auth.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll();
-                    auth.requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll();
+                    auth.requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/signup").permitAll();
                     auth.requestMatchers(HttpMethod.GET, "/api/performances/**", "/actuator/health").permitAll();
                     if (e2e) {
                         auth.requestMatchers(HttpMethod.POST, E2E_RESET_PATH).permitAll();

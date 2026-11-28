@@ -44,7 +44,7 @@ class ReservationApiTest extends IntegrationTest {
         alice = testUsers.create("alice", "alice-password");
         bob = testUsers.create("bob", "bob-password");
         venue = performances.createVenue("예매홀");
-        hamlet = performances.createPerformance("작은 방의 햄릿", venue, STARTS_AT, 30000);
+        hamlet = performances.createPerformance("작은 방의 햄릿", venue, STARTS_AT, 30000, "/posters/small-room-hamlet.svg");
         seagull = performances.createPerformance("갈매기", venue, STARTS_AT.plusSeconds(86400), 25000);
     }
 
@@ -100,12 +100,13 @@ class ReservationApiTest extends IntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].*", hasSize(5)))
                 .andExpect(jsonPath("$[0].id").value(reservation))
-                .andExpect(jsonPath("$[0].performance.*", hasSize(5)))
+                .andExpect(jsonPath("$[0].performance.*", hasSize(6)))
                 .andExpect(jsonPath("$[0].performance.id").value(hamlet))
                 .andExpect(jsonPath("$[0].performance.title").value("작은 방의 햄릿"))
                 .andExpect(jsonPath("$[0].performance.venue").value("예매홀"))
                 .andExpect(jsonPath("$[0].performance.startsAt").value("2026-12-20T10:00:00Z"))
                 .andExpect(jsonPath("$[0].performance.price").value(30000))
+                .andExpect(jsonPath("$[0].performance.posterUrl").value("/posters/small-room-hamlet.svg"))
                 .andExpect(jsonPath("$[0].seats[*].id", contains(asInt(a2), asInt(a10), asInt(b1))))
                 .andExpect(jsonPath("$[0].seats[*].row", contains("A", "A", "B")))
                 .andExpect(jsonPath("$[0].seats[*].number", contains(2, 10, 1)))

@@ -176,9 +176,11 @@ class AuthenticationTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("R6: 인증 없이 열리는 경로(POST 로그인, GET 공연, GET health)는 토큰 없이 인증 검사를 지난다")
+    @DisplayName("R6: 인증 없이 열리는 경로(POST 로그인, POST 회원가입, GET 공연, GET health)는 토큰 없이 인증 검사를 지난다")
     void publicPathsWithoutToken() throws Exception {
         expectProblem(mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("{}")),
+                400, "INVALID_INPUT");
+        expectProblem(mockMvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("{}")),
                 400, "INVALID_INPUT");
         expectProblem(mockMvc.perform(get(UNREGISTERED_PUBLIC)), 404, "NOT_FOUND");
         mockMvc.perform(get("/actuator/health")).andExpect(status().isOk());
@@ -188,6 +190,7 @@ class AuthenticationTest extends IntegrationTest {
     @DisplayName("R6: 공개 경로라도 정해진 메서드가 아니면 인증이 필요하다(토큰 없이 401 AUTH_REQUIRED)")
     void publicPathsAreMethodSpecific() throws Exception {
         expectAuthRequired(mockMvc.perform(get("/api/auth/login")));
+        expectAuthRequired(mockMvc.perform(get("/api/auth/signup")));
         expectAuthRequired(mockMvc.perform(post(UNREGISTERED_PUBLIC)));
         expectAuthRequired(mockMvc.perform(post("/actuator/health")));
         expectAuthRequired(mockMvc.perform(get("/actuator/info")));
@@ -205,9 +208,11 @@ class AuthenticationTest extends IntegrationTest {
             expectAuthRequired(withToken(get(UNREGISTERED_PUBLIC), bad));
             expectAuthRequired(withToken(get("/actuator/health"), bad));
             expectAuthRequired(withToken(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("{}"), bad));
+            expectAuthRequired(withToken(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("{}"), bad));
         }
 
         expectProblem(withToken(get("/api/auth/login"), valid), 400, "INVALID_INPUT");
+        expectProblem(withToken(get("/api/auth/signup"), valid), 400, "INVALID_INPUT");
         expectProblem(withToken(get(UNREGISTERED_PUBLIC), valid), 404, "NOT_FOUND");
     }
 

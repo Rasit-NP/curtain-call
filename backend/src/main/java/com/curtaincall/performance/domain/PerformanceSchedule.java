@@ -15,7 +15,8 @@ import java.util.List;
  *   <li>날짜는 한국 시간으로 센다. 내일부터 {@link #DAYS_AHEAD}일 동안 공연장마다 하루 한 회차다. 오늘 공연은 만들지 않는다:
  *       만들자마자 곧 시작하는 공연(R7)이 목록 맨 앞에 오지 않게 한다. 그래서 만드는 공연은 모두 지금보다 적어도 몇 시간 뒤에 시작한다.</li>
  *   <li>같은 날이면 언제 정해도 같은 공연(공연장·시작 시각)이 나온다. 생성기는 이미 있는 공연장·시작 시각을 건너뛰므로 다시 돌려도 중복이 생기지 않는다.</li>
- *   <li>제목·가격·시각은 시연용 시드 값이다(spec 2.5). 공연장 이름이나 id를 가정하지 않고, 받은 순서(id 오름차순)대로 작품을 돌려 쓴다.</li>
+ *   <li>제목·가격·시각은 시연용 시드 값이다(spec 2.5). 공연장 이름이나 id를 가정하지 않고, 받은 순서(id 오름차순)대로 작품을 돌려 쓴다.
+ *       포스터 경로는 작품마다 정해져 있다(Issue #83).</li>
  * </ul>
  */
 public final class PerformanceSchedule {
@@ -32,9 +33,10 @@ public final class PerformanceSchedule {
     private static final LocalTime WEEKDAY_SHOW = LocalTime.of(19, 30);
     private static final LocalTime WEEKEND_SHOW = LocalTime.of(15, 0);
 
+    /** 작품. 포스터 경로는 사람이 정한 값이고(Issue #83), #84가 frontend/public/posters/에 같은 이름의 파일을 둔다. */
     private static final List<Production> PRODUCTIONS = List.of(
-            new Production("작은 방의 햄릿", 30000),
-            new Production("다락방의 갈매기", 25000));
+            new Production("작은 방의 햄릿", 30000, "/posters/small-room-hamlet.svg"),
+            new Production("다락방의 갈매기", 25000, "/posters/attic-seagull.svg"));
 
     private PerformanceSchedule() {
     }
@@ -52,7 +54,8 @@ public final class PerformanceSchedule {
             Instant startsAt = date.atTime(showTimeOf(date)).atZone(ZONE).toInstant();
             for (int index = 0; index < venueIds.size(); index++) {
                 Production production = PRODUCTIONS.get(index % PRODUCTIONS.size());
-                plan.add(new PlannedPerformance(venueIds.get(index), production.title(), startsAt, production.price()));
+                plan.add(new PlannedPerformance(
+                        venueIds.get(index), production.title(), startsAt, production.price(), production.posterUrl()));
             }
         }
         return plan;
@@ -63,10 +66,10 @@ public final class PerformanceSchedule {
         return day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY ? WEEKEND_SHOW : WEEKDAY_SHOW;
     }
 
-    /** 만들 공연 하나. 좌석은 생성기가 공연장 배치를 복사한다. */
-    public record PlannedPerformance(long venueId, String title, Instant startsAt, int price) {
+    /** 만들 공연 하나. 좌석은 생성기가 공연장 배치를 복사한다. posterUrl은 작품의 포스터 경로(같은 출처)다. */
+    public record PlannedPerformance(long venueId, String title, Instant startsAt, int price, String posterUrl) {
     }
 
-    private record Production(String title, int price) {
+    private record Production(String title, int price, String posterUrl) {
     }
 }

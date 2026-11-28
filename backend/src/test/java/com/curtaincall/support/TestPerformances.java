@@ -3,6 +3,7 @@ package com.curtaincall.support;
 import java.sql.Timestamp;
 import java.time.Instant;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -31,11 +32,16 @@ public class TestPerformances {
                 VALUES (?, ?, ?, ?, ?) RETURNING id""", venueId, row, number, gridRow, gridColumn);
     }
 
-    /** 공연을 만들고 id를 돌려준다. 좌석은 {@link #addSeat}로 따로 더한다. */
+    /** 포스터 없이(posterUrl null) 공연을 만들고 id를 돌려준다. 좌석은 {@link #addSeat}로 따로 더한다. */
     public long createPerformance(String title, long venueId, Instant startsAt, int price) {
+        return createPerformance(title, venueId, startsAt, price, null);
+    }
+
+    /** 포스터 경로(같은 출처의 경로, 예: /posters/small-room-hamlet.svg)를 정해 공연을 만들고 id를 돌려준다. */
+    public long createPerformance(String title, long venueId, Instant startsAt, int price, @Nullable String posterUrl) {
         return insert("""
-                INSERT INTO performances (title, venue_id, starts_at, price)
-                VALUES (?, ?, ?, ?) RETURNING id""", title, venueId, Timestamp.from(startsAt), price);
+                INSERT INTO performances (title, venue_id, starts_at, price, poster_url)
+                VALUES (?, ?, ?, ?, ?) RETURNING id""", title, venueId, Timestamp.from(startsAt), price, posterUrl);
     }
 
     /** 공연 좌석 하나를 AVAILABLE로 더한다. */

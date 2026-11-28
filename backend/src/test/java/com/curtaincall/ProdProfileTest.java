@@ -46,6 +46,7 @@ import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import com.curtaincall.auth.domain.NewAccount;
 import com.curtaincall.performance.infra.PerformanceGenerationScheduler;
 import com.curtaincall.support.FreshDatabases;
 import com.curtaincall.testsupport.api.TestDataResetController;
@@ -114,11 +115,23 @@ class ProdProfileTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"demo1", "demo2", "demo3", "demo4", "demo5"})
-    @DisplayName("운영 시연 계정 demo1~demo5는 비밀번호 demo1234로 로그인된다")
+    @DisplayName("운영 시연 계정 demo1~demo5는 비밀번호 demo1234로 로그인되고, 응답의 닉네임은 가입 규칙에 맞는다")
     void demoAccountsCanLogIn(String username) throws Exception {
-        login(username, "demo1234")
+        String body = login(username, "demo1234")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.accessToken").isString());
+                .andExpect(jsonPath("$.accessToken").isString())
+                .andReturn().getResponse().getContentAsString();
+
+        String nickname = JsonPath.read(body, "$.nickname");
+        assertThat(NewAccount.parse(username, "demo1234", nickname)).as("닉네임 %s", nickname)
+                .hasValueSatisfying(account -> assertThat(account.nickname()).isEqualTo(nickname));
+    }
+
+    @Test
+    @DisplayName("운영 시연 계정의 닉네임은 대소문자를 무시해도 서로 겹치지 않는다")
+    void demoNicknamesAreDistinct() {
+        assertThat(jdbcTemplate.queryForObject("SELECT count(DISTINCT lower(nickname)) FROM users WHERE nickname IS NOT NULL", Integer.class))
+                .isEqualTo(DEMO_USERNAMES.size());
     }
 
     @ParameterizedTest(name = "{0}")
@@ -171,7 +184,7 @@ class ProdProfileTest {
     }
 
     @Test
-    @DisplayName("prod로 뜨면 따로 설정하지 않아도 공연 주기 생성이 돌아, 공연장마다 시작 전 공연이 있고 공연 좌석은 공연장 배치와 같다(Issue #73)")
+    @DisplayName("prod로 뜨면 따로 설정하지 않아도 공연 주기 생성이 돌아, 공연장마다 시작 전 공연이 있고 공연 좌석은 공연장 배치와 같으며 포스터가 있다(Issue #73, #83)")
     void upcomingPerformancesAreGeneratedAtStartup() throws Exception {
         assertThat(context.getBeanNamesForType(PerformanceGenerationScheduler.class)).hasSize(1);
         Timestamp now = Timestamp.from(clock.instant());
@@ -195,6 +208,8 @@ class ProdProfileTest {
                      SELECT p.id, s.seat_row, s.seat_number, s.grid_row, s.grid_column
                        FROM performances p JOIN seats s ON s.performance_id = p.id)
                 ) AS mismatches""", Integer.class)).as("배치와 다른 공연 좌석").isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM performances WHERE poster_url IS NULL", Integer.class))
+                .as("포스터가 없는 공연(Issue #83)").isZero();
         mockMvc.perform(get("/api/performances"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", not(empty())));

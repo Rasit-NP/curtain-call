@@ -106,6 +106,19 @@ class PerformanceScheduleTest {
     }
 
     @Test
+    @DisplayName("작품마다 정한 포스터 경로를 쓴다: '작은 방의 햄릿'은 /posters/small-room-hamlet.svg, '다락방의 갈매기'는 /posters/attic-seagull.svg(Issue #83)")
+    void productionsHavePosters() {
+        List<PlannedPerformance> plan = PerformanceSchedule.plan(NOW, VENUES);
+
+        assertThat(plan).isNotEmpty().allSatisfy(show -> assertThat(show.posterUrl()).isEqualTo(switch (show.title()) {
+            case "작은 방의 햄릿" -> "/posters/small-room-hamlet.svg";
+            case "다락방의 갈매기" -> "/posters/attic-seagull.svg";
+            default -> throw new AssertionError("포스터를 정하지 않은 작품: " + show.title());
+        }));
+        assertThat(plan).extracting(PlannedPerformance::title).contains("작은 방의 햄릿", "다락방의 갈매기");
+    }
+
+    @Test
     @DisplayName("공연장이 없으면 만들 공연이 없다")
     void noVenuesNoShows() {
         assertThat(PerformanceSchedule.plan(NOW, List.of())).isEmpty();

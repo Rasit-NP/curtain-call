@@ -1,7 +1,9 @@
 package com.curtaincall.performance.api;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -55,20 +57,37 @@ class PerformanceApiTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("공연 목록은 PerformanceSummary(id, title, venue, startsAt, price)이고 venue는 공연장 이름이다")
+    @DisplayName("공연 목록은 PerformanceSummary(id, title, venue, startsAt, price, posterUrl)이고 venue는 공연장 이름, posterUrl은 포스터의 같은 출처 경로다")
     void listItemShape() throws Exception {
         long venue = performances.createVenue("대학로 시험홀");
-        long performance = performances.createPerformance("작은 방의 햄릿", venue, STARTS_AT, 30000);
+        long performance = performances.createPerformance("작은 방의 햄릿", venue, STARTS_AT, 30000, "/posters/small-room-hamlet.svg");
 
         mockMvc.perform(get("/api/performances"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].*", hasSize(5)))
+                .andExpect(jsonPath("$[0].*", hasSize(6)))
                 .andExpect(jsonPath("$[0].id").value(performance))
                 .andExpect(jsonPath("$[0].title").value("작은 방의 햄릿"))
                 .andExpect(jsonPath("$[0].venue").value("대학로 시험홀"))
                 .andExpect(jsonPath("$[0].startsAt").value("2026-12-20T10:00:00Z"))
-                .andExpect(jsonPath("$[0].price").value(30000));
+                .andExpect(jsonPath("$[0].price").value(30000))
+                .andExpect(jsonPath("$[0].posterUrl").value("/posters/small-room-hamlet.svg"));
+    }
+
+    @Test
+    @DisplayName("포스터가 없는 공연은 공연 목록과 공연 상세에서 posterUrl이 null이다(항목은 빠지지 않는다. 화면이 기본 이미지를 보여 준다)")
+    void missingPosterIsNull() throws Exception {
+        long venue = performances.createVenue("포스터 없는 홀");
+        long performance = performances.createPerformance("포스터 없는 공연", venue, STARTS_AT, 30000);
+
+        mockMvc.perform(get("/api/performances"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0]", hasKey("posterUrl")))
+                .andExpect(jsonPath("$[0].posterUrl", nullValue()));
+        mockMvc.perform(get("/api/performances/{performanceId}", performance))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasKey("posterUrl")))
+                .andExpect(jsonPath("$.posterUrl", nullValue()));
     }
 
     @Test
@@ -98,21 +117,22 @@ class PerformanceApiTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("공연 상세는 PerformanceSummary에 seats를 더하고, 좌석은 id·row·number·gridRow·gridColumn·status다")
+    @DisplayName("공연 상세는 PerformanceSummary(posterUrl 포함)에 seats를 더하고, 좌석은 id·row·number·gridRow·gridColumn·status다")
     void detailShape() throws Exception {
         long venue = performances.createVenue("상세홀");
-        long performance = performances.createPerformance("상세 공연", venue, STARTS_AT, 25000);
+        long performance = performances.createPerformance("상세 공연", venue, STARTS_AT, 25000, "/posters/attic-seagull.svg");
         // 통로(격자 2번째 칸) 오른쪽 좌석: number와 gridColumn이 다르다.
         long seat = performances.addSeat(performance, "B", 1, 3, 3);
 
         mockMvc.perform(get("/api/performances/{performanceId}", performance))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.*", hasSize(6)))
+                .andExpect(jsonPath("$.*", hasSize(7)))
                 .andExpect(jsonPath("$.id").value(performance))
                 .andExpect(jsonPath("$.title").value("상세 공연"))
                 .andExpect(jsonPath("$.venue").value("상세홀"))
                 .andExpect(jsonPath("$.startsAt").value("2026-12-20T10:00:00Z"))
                 .andExpect(jsonPath("$.price").value(25000))
+                .andExpect(jsonPath("$.posterUrl").value("/posters/attic-seagull.svg"))
                 .andExpect(jsonPath("$.seats", hasSize(1)))
                 .andExpect(jsonPath("$.seats[0].*", hasSize(6)))
                 .andExpect(jsonPath("$.seats[0].id").value(seat))
