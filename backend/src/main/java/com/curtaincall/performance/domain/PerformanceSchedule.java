@@ -1,0 +1,72 @@
+package com.curtaincall.performance.domain;
+
+import java.time.DayOfWeek;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 공연 주기 생성(Issue #73, 결정 0234)의 일정. 현재 시각과 공연장 목록을 받아 앞으로 만들 공연을 정하는 순수 함수다.
+ *
+ * <ul>
+ *   <li>날짜는 한국 시간으로 센다. 내일부터 {@link #DAYS_AHEAD}일 동안 공연장마다 하루 한 회차다. 오늘 공연은 만들지 않는다:
+ *       만들자마자 곧 시작하는 공연(R7)이 목록 맨 앞에 오지 않게 한다. 그래서 만드는 공연은 모두 지금보다 적어도 몇 시간 뒤에 시작한다.</li>
+ *   <li>같은 날이면 언제 정해도 같은 공연(공연장·시작 시각)이 나온다. 생성기는 이미 있는 공연장·시작 시각을 건너뛰므로 다시 돌려도 중복이 생기지 않는다.</li>
+ *   <li>제목·가격·시각은 시연용 시드 값이다(spec 2.5). 공연장 이름이나 id를 가정하지 않고, 받은 순서(id 오름차순)대로 작품을 돌려 쓴다.</li>
+ * </ul>
+ */
+public final class PerformanceSchedule {
+
+    /** 날짜를 세는 시간대의 id. 화면도 한국 시간으로 보여 준다(spec 3). 애노테이션(매일 실행 시각)에도 쓰려고 문자열로 둔다. */
+    public static final String ZONE_ID = "Asia/Seoul";
+
+    /** 날짜를 세는 시간대. */
+    public static final ZoneId ZONE = ZoneId.of(ZONE_ID);
+
+    /** 며칠 앞까지 만드는지. 내일부터 센다. */
+    public static final int DAYS_AHEAD = 7;
+
+    private static final LocalTime WEEKDAY_SHOW = LocalTime.of(19, 30);
+    private static final LocalTime WEEKEND_SHOW = LocalTime.of(15, 0);
+
+    private static final List<Production> PRODUCTIONS = List.of(
+            new Production("작은 방의 햄릿", 30000),
+            new Production("다락방의 갈매기", 25000));
+
+    private PerformanceSchedule() {
+    }
+
+    /**
+     * @param now 현재 시각(주입한 시계)
+     * @param venueIds 공연을 만들 공연장. 이 순서대로 작품을 돌려 쓴다.
+     * @return 날짜 순, 같은 날이면 공연장 순서
+     */
+    public static List<PlannedPerformance> plan(Instant now, List<Long> venueIds) {
+        LocalDate today = LocalDate.ofInstant(now, ZONE);
+        List<PlannedPerformance> plan = new ArrayList<>();
+        for (int day = 1; day <= DAYS_AHEAD; day++) {
+            LocalDate date = today.plusDays(day);
+            Instant startsAt = date.atTime(showTimeOf(date)).atZone(ZONE).toInstant();
+            for (int index = 0; index < venueIds.size(); index++) {
+                Production production = PRODUCTIONS.get(index % PRODUCTIONS.size());
+                plan.add(new PlannedPerformance(venueIds.get(index), production.title(), startsAt, production.price()));
+            }
+        }
+        return plan;
+    }
+
+    private static LocalTime showTimeOf(LocalDate date) {
+        DayOfWeek day = date.getDayOfWeek();
+        return day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY ? WEEKEND_SHOW : WEEKDAY_SHOW;
+    }
+
+    /** 만들 공연 하나. 좌석은 생성기가 공연장 배치를 복사한다. */
+    public record PlannedPerformance(long venueId, String title, Instant startsAt, int price) {
+    }
+
+    private record Production(String title, int price) {
+    }
+}

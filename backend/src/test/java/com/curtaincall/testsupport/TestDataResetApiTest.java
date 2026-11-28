@@ -26,6 +26,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.ResultActions;
 
+import com.curtaincall.performance.application.PerformanceGenerator;
 import com.curtaincall.support.HoldRequests;
 import com.curtaincall.support.IntegrationTest;
 import com.curtaincall.support.PaymentRequests;
@@ -36,8 +37,8 @@ import com.jayway.jsonpath.JsonPath;
 /**
  * E2E 데이터 초기화 {@code POST /api/test-support/reset}(spec 6.9).
  *
- * <p>test 프로필에 e2e를 더해 띄운다(DB는 Testcontainers). 테스트마다 테이블을 비운 뒤 시드 파일을 직접 실행해 local·e2e의 처음 상태를
- * 만들고(결정 0036과 같은 방식), 그때의 시드 내용(계정, 공연장·배치, 공연, 좌석과 저장 상태)을 기억한다. 선점·결제로 데이터를 만들고
+ * <p>test 프로필에 e2e를 더해 띄운다(DB는 Testcontainers). 테스트마다 테이블을 비운 뒤 시드 파일을 직접 실행하고 공연 주기 생성을 불러
+ * local·e2e의 처음 상태를 만들고(결정 0036과 같은 방식, 결정 0235), 그때의 시드 내용(계정, 공연장·배치, 공연, 좌석과 저장 상태)을 기억한다. 선점·결제로 데이터를 만들고
  * 시드를 바꾼 뒤 초기화해, 시드가 넣지 않는 테이블은 비고 시드 내용은 처음과 같아지는지 본다.
  *
  * <p>시드 내용은 id가 아니라 이름(아이디, 공연장 이름, 공연 제목·일시, 좌석 표시 이름)으로 비교한다. E2E는 초기화 뒤의 id를 가정하지 않는다(spec 6.9).
@@ -69,9 +70,13 @@ class TestDataResetApiTest extends IntegrationTest {
 
     private Map<String, List<Map<String, Object>>> initialSeed;
 
+    @Autowired
+    private PerformanceGenerator performanceGenerator;
+
     @BeforeEach
     void applySeed() {
         SeedFiles.apply(dataSource);
+        performanceGenerator.generateUpcoming();
         initialSeed = seedContents();
     }
 
@@ -151,6 +156,18 @@ class TestDataResetApiTest extends IntegrationTest {
     void seedMeetsSpecMinimumAfterReset() throws Exception {
         makeActivityAndChangeSeed();
         assertThat(availableSeatCounts()).as("초기화 전 공연별 빈 좌석 수").allMatch(available -> available == 0);
+
+        mockMvc.perform(post(RESET)).andExpect(status().isNoContent());
+
+        List<Integer> available = availableSeatCounts();
+        assertThat(available).hasSizeGreaterThanOrEqualTo(MIN_PERFORMANCES);
+        assertThat(available).as("공연별 빈 좌석 수").allMatch(count -> count >= MIN_AVAILABLE_SEATS);
+    }
+
+    @Test
+    @DisplayName("R7: 시드 파일의 고정 일시가 모두 지난 뒤(2028년)에 초기화해도 공연 목록에 시작 전 공연이 나오고 시드 조건(2.5)을 만족한다")
+    void resetAfterFixedSeedDatesPassStillMeetsSpecMinimum() throws Exception {
+        clock.setInstant(Instant.parse("2028-03-01T00:00:00Z"));
 
         mockMvc.perform(post(RESET)).andExpect(status().isNoContent());
 
