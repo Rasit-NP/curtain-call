@@ -1,0 +1,39 @@
+# 운영 웹 서버(결정 0222). 화면(정적 파일)과 /api 프록시를 한 출처에서 맡는다(결정 0220).
+# 환경변수:
+# - CURTAINCALL_SITE_ADDRESS: 사이트 주소. 도메인(예: curtaincall.example.com)을 주면 Caddy가 HTTPS 인증서를 자동으로 받고 갱신하며
+#   HTTP 요청은 HTTPS로 보낸다(포트 80·443, 인증서는 /data에 남는다). 없으면 :80(HTTP만)이고 로컬 확인용이다.
+# - CURTAINCALL_API_UPSTREAM: /api를 넘길 백엔드 주소(호스트:포트). 없으면 backend:8080(Compose 서비스 이름).
+# 확인: frontend/scripts/check-image.sh
+
+{$CURTAINCALL_SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	# 보안 응답 헤더 두 가지(결정 0221): 브라우저가 파일 종류를 추측하지 않게, 다른 사이트가 화면을 iframe으로 감싸지 못하게.
+	# 백엔드(Spring Security)도 같은 헤더를 보내므로, 응답을 만든 뒤에(defer) 덮어써 값이 하나만 남게 한다.
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		defer
+	}
+
+	# API는 경로를 바꾸지 않고 백엔드로 넘긴다. /api 밖의 경로(/actuator 등)는 넘기지 않는다.
+	handle /api/* {
+		reverse_proxy {$CURTAINCALL_API_UPSTREAM:backend:8080}
+	}
+
+	# 빌드 산출물은 이름에 내용 해시가 붙어 있어 오래 캐시한다. 없는 파일은 화면으로 대체하지 않고 404다.
+	handle /assets/* {
+		root * /srv
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# 화면 경로(/performances/7 등)는 파일이 없으므로 index.html을 준다. 새로 고침해도 화면이 뜬다.
+	# index.html은 배포마다 바뀌므로 매번 서버에 확인하게 한다.
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		header Cache-Control "no-cache"
+		file_server
+	}
+}
