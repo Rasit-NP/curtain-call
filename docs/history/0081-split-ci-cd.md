@@ -1,7 +1,7 @@
 # #81 CI와 CD 분리: PR 검증(ci.yml)과 main 배포(cd.yml)를 다른 워크플로로
 
 - 기간: 2026-11-29 ~
-- Issue: [#81](https://github.com/Rasit-NP/curtain-call/issues/81)
+- Issue: [#81](https://github.com/Rasit-NP/curtain-call/issues/81), PR: [#82](https://github.com/Rasit-NP/curtain-call/pull/82)
 - 관련 결정: [0260](../decisions/0260-split-ci-cd-adopted.md)(사람), [0261](../decisions/0261-deploy-job-in-cd.md)·[0262](../decisions/0262-ci-cd-verify-job-sync.md)(에이전트).
   [0261](../decisions/0261-deploy-job-in-cd.md)이 [0244](../decisions/0244-deploy-pipeline-impl.md)를 대체한다. 기존 [0190](../decisions/0190-ci-scope-docs-only.md), [0191](../decisions/0191-ci-workflow-security.md), [0193](../decisions/0193-ci-workflow-impl.md)을 따른다
 
@@ -53,3 +53,18 @@
 8. 로컬 `./scripts/verify.sh harness`(45개)와 `./scripts/verify.sh` 전체(하네스, 백엔드, 프론트엔드, E2E)가 통과했다.
 9. CI 러너와 같은 Ubuntu 24.04 컨테이너(bash 5.2.21, 기본 awk가 mawk)에서 하네스를 돌렸다. 새·고친 CI·CD 테스트 8개를 포함해 43개가 통과했다.
    실패한 2개(`.gitignore`, 셸 변수 검사)는 이 워크트리의 `.git`이 마운트 밖(메인 체크아웃의 `.git/worktrees/…`)을 가리켜 컨테이너의 git이 저장소를 읽지 못한 것이다. 이 PR과 관계없고, CI의 실제 체크아웃에서 돈다.
+10. PR [#82](https://github.com/Rasit-NP/curtain-call/pull/82)을 열었다. PR의 checks에는 CI의 `verify` 하나만 보였고(건너뛴 `deploy` 없음),
+    [실행 46176928206](https://github.com/Rasit-NP/curtain-call/actions/runs/46176928206)이 검증 범위 `all`로 2분 40초 만에 통과했다.
+11. 리뷰는 `/code-review medium`으로 했다(CI·배포 설정이지만 비밀값을 쓰는 잡을 옮김). 병합을 막는 지적은 없었고 하네스 검사 범위에 대한 nit 2개가 나왔다.
+    CD에만 워크플로 맨 위 `env:`를 더하면 `verify` 잡 비교가 잡지 못하는 것, 같은 뜻의 `branches: ['main']`(따옴표)를 실패로 보는 것. 고치지 않고 남겼다.
+
+## 판단과 근거
+
+- 사람이 정한 것(Issue '이미 정한 정책', 결정 0260): CI·CD를 다른 워크플로로, PR checks에는 `verify`만, `workflow_run`은 쓰지 않음.
+- 에이전트가 정한 것(결정 0261, 0262): 배포 잡은 CD의 두 번째 잡(0244 대체), 두 `verify` 잡은 주석까지 똑같이 두고 하네스가 비교, 검증 범위는 원래 단계대로 이벤트로 가름,
+  CI만 PR마다 동시 실행 그룹. 공통 단계(`uses: ./...`)를 쓰지 않아 사람에게 물을 정책 결정은 생기지 않았다.
+
+## 남은 일
+
+- 병합 뒤 main push에서 CD의 `verify` → `deploy`가 성공하는지 확인해 이 기록에 적는다.
+- main 저장소 규칙에 필수 상태 검사(`verify`)를 걸지는 사람이 정한다(지금은 걸려 있지 않음).
