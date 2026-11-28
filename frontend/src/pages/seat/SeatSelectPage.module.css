@@ -1,19 +1,28 @@
+/* 넓은 화면에서 배치도와 요약 칸을 나란히 두므로 본문 틀(헤더와 같은 전체 폭)을 다 쓴다(결정 0301). */
 .page {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
-  max-width: var(--layout-content-width);
-  margin: var(--space-8) auto 0;
+  margin: var(--space-8) 0 0;
 }
 
 .page > a {
   align-self: flex-start;
 }
 
+/* 공연 정보: 왼쪽 작은 포스터, 오른쪽 제목·일시·장소·가격 */
 .info {
+  display: grid;
+  grid-template-columns: var(--size-poster-thumb) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.infoText {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  min-width: 0;
 }
 
 .title {
@@ -97,10 +106,13 @@
   color: var(--color-text);
 }
 
-.seat.available:hover:not(:disabled) {
-  border-color: var(--color-accent);
-  background: var(--color-accent-soft);
-  color: var(--color-text-accent);
+/* 마우스를 올릴 수 있는 기기에서만. 터치 화면은 누른 뒤에도 :hover가 남아, 고르지 않은 좌석(5번째 좌석 등)이 반쯤 고른 것처럼 보인다. */
+@media (hover: hover) {
+  .seat.available:hover:not(:disabled) {
+    border-color: var(--color-accent);
+    background: var(--color-accent-soft);
+    color: var(--color-text-accent);
+  }
 }
 
 .selected {
@@ -148,23 +160,67 @@
   border-radius: var(--radius-sm);
 }
 
-.summary {
+/* 배치도(무대·격자·범례)와 요약(고른 좌석·합계·안내 문구·완료 버튼) */
+.layout {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-4);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  gap: var(--space-5);
+  /*
+   * 휴대폰: 요약은 화면 아래 고정 바다. 끝까지 스크롤하면 바가 제자리(배치도 아래)로 돌아와 마지막 좌석 줄을 가리지 않는다.
+   * 본문 틀의 아래 여백(RootLayout의 --space-16)만큼 끌어 내려, 끝까지 스크롤했을 때도 바가 화면 맨 아래에 붙게 한다.
+   */
+  margin-bottom: calc(var(--space-16) * -1);
 }
 
-.summary p {
-  margin: 0;
+.map {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
 }
 
-/* 마지막 줄은 합계다. */
-.summary p:last-child {
+/*
+ * 휴대폰의 아래 고정 바. 화면 폭 끝까지 채우고(본문 좌우 여백만큼 넓힘), 스크롤해도 화면 아래에 붙어 늘 보인다.
+ * position: sticky라 배치도(.layout) 안에서만 붙어 있고, 끝까지 스크롤하면 배치도 아래 제자리에 놓인다.
+ */
+.panel {
+  position: sticky;
+  bottom: 0;
+  /* 좌석 버튼(선택 상태가 바뀌며 다시 그려짐) 위에 그린다. */
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0 calc(var(--layout-gutter) * -1);
+  padding: var(--space-3) var(--layout-gutter) var(--space-4);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-bar);
+}
+
+/* 고른 좌석(왼쪽)과 합계(오른쪽)를 한 줄에. 고른 좌석이 길면 합계는 그대로 두고 고른 좌석이 줄을 바꾼다. */
+.summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.selectedSeats {
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-300);
+}
+
+.total {
+  flex: none;
   font-size: var(--font-size-600);
   font-weight: var(--font-weight-bold);
+  white-space: nowrap;
+}
+
+.panelLink {
+  align-self: flex-start;
 }
 
 .alert {
@@ -180,4 +236,47 @@
 
 .alert p {
   margin: 0;
+}
+
+/* 넓은 화면: 배치도 왼쪽, 요약 칸 오른쪽. 요약 칸은 스크롤해도 위에 붙어 따라온다. */
+@media (min-width: 48rem) {
+  .info {
+    gap: var(--space-5);
+  }
+
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--layout-panel-width);
+    align-items: start;
+    gap: var(--space-6);
+    margin-bottom: 0;
+  }
+
+  .panel {
+    top: var(--space-6);
+    bottom: auto;
+    gap: var(--space-4);
+    margin: 0;
+    padding: var(--space-5);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .summary {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+
+  .selectedSeats {
+    color: var(--color-text);
+    font-size: var(--font-size-500);
+  }
+
+  .total {
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border);
+    font-size: var(--font-size-700);
+  }
 }

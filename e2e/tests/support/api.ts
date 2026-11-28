@@ -50,13 +50,15 @@ export interface ListedPerformance {
   id: number;
   title: string;
   venue: string;
+  /** 작품 포스터의 같은 출처 경로이거나 null(spec 5) */
+  posterUrl: string | null;
   /** 빈 좌석(AVAILABLE). 좌석 순서(row, number)다. */
   availableSeats: Seat[];
 }
 
 /** 공연 목록 API의 모든 공연을 API 순서대로, 상세 API의 빈 좌석과 함께 준다. */
 export async function listPerformances(request: APIRequestContext): Promise<ListedPerformance[]> {
-  const performances = await getJson<{ id: number; title: string; venue: string }[]>(request, '/api/performances');
+  const performances = await getJson<Omit<ListedPerformance, 'availableSeats'>[]>(request, '/api/performances');
   const listed: ListedPerformance[] = [];
   for (const performance of performances) {
     const detail = await getJson<{ seats: Seat[] }>(request, `/api/performances/${performance.id}`);

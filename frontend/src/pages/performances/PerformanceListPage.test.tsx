@@ -1,10 +1,12 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import type { PerformanceSummary } from '../../api/types';
 import { saveAccessToken } from '../../auth/tokenStorage';
+import { DEFAULT_POSTER_URL } from '../../components/Poster';
 import { aPerformance, aPerformanceDetail } from '../../test/data';
 import { performanceDetailHandler, PERFORMANCES_PATH, performancesHandler, problem } from '../../test/handlers';
+import { expectDecorativePoster, posterIn } from '../../test/poster';
 import { renderApp } from '../../test/renderApp';
 import { server } from '../../test/server';
 
@@ -49,6 +51,43 @@ describe('공연 목록 화면', () => {
     expect(items[1]).toHaveTextContent('혜화 소극장');
     expect(items[1]).toHaveTextContent('45,000원');
     expect(screen.getByRole('heading', { level: 1, name: '공연 목록' })).toBeInTheDocument();
+  });
+
+  it('공연마다 링크 안에 posterUrl의 포스터를 대체 글 없이(꾸밈 그림) 보여 준다', async () => {
+    server.use(
+      performancesHandler([
+        aPerformance({ id: 1, title: '작은 방의 햄릿', posterUrl: '/posters/small-room-hamlet.svg' }),
+        aPerformance({ id: 2, title: '다락방의 갈매기', posterUrl: '/posters/attic-seagull.svg' }),
+      ]),
+    );
+
+    renderApp('/');
+
+    const links = await page().findAllByRole('link');
+    expect(links).toHaveLength(2);
+    expectDecorativePoster(links[0], '/posters/small-room-hamlet.svg');
+    expectDecorativePoster(links[1], '/posters/attic-seagull.svg');
+    // 포스터가 링크 이름에 끼지 않는다(제목을 두 번 읽지 않음).
+    expect(page().getByRole('link', { name: /^작은 방의 햄릿/ })).toBe(links[0]);
+  });
+
+  it('posterUrl이 null인 공연은 기본 이미지를 보여 준다', async () => {
+    server.use(performancesHandler([aPerformance({ id: 3, title: '이름 없는 공연', posterUrl: null })]));
+
+    renderApp('/');
+
+    const link = await page().findByRole('link', { name: /이름 없는 공연/ });
+    expectDecorativePoster(link, DEFAULT_POSTER_URL);
+  });
+
+  it('포스터를 불러오지 못하면 기본 이미지로 바꾼다', async () => {
+    server.use(performancesHandler([aPerformance({ id: 1, posterUrl: '/posters/no-such-file.svg' })]));
+    renderApp('/');
+    const link = await page().findByRole('link', { name: /작은 방의 햄릿/ });
+
+    fireEvent.error(posterIn(link));
+
+    expectDecorativePoster(link, DEFAULT_POSTER_URL);
   });
 
   it('항목 전체가 좌석 선택 화면(/performances/{id}) 링크이고, 누르면 그 경로로 간다', async () => {

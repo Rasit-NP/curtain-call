@@ -1,9 +1,10 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 import { REQUEST_TIMEOUT_MS } from '../../api/client';
 import type { Hold } from '../../api/types';
 import { getAccessToken, saveAccessToken } from '../../auth/tokenStorage';
+import { DEFAULT_POSTER_URL } from '../../components/Poster';
 import { aHold, aPaymentResult, aPerformance, aPerformanceDetail, aReservation, aSeat, aSeatRef } from '../../test/data';
 import {
   HOLD_PATH,
@@ -18,6 +19,7 @@ import {
   reservationsHandler,
   type PaymentRequestRecord,
 } from '../../test/handlers';
+import { expectDecorativePoster, posterIn } from '../../test/poster';
 import { renderApp } from '../../test/renderApp';
 import { server } from '../../test/server';
 
@@ -161,6 +163,26 @@ describe('결제 화면: 표시', () => {
     expect(page().queryByRole('alert')).not.toBeInTheDocument();
     // 남은 시간(시계)은 보여 주지 않는다(결정 0130).
     expect(page().queryByText(/남은 시간/)).not.toBeInTheDocument();
+  });
+
+  it('공연 정보 옆에 선점한 공연의 posterUrl 포스터를 대체 글 없이(꾸밈 그림) 하나 보여 준다', async () => {
+    await openPage(PAGE_PATH, hold({ performance: { ...performance, posterUrl: '/posters/attic-seagull.svg' } }));
+
+    expectDecorativePoster(screen.getByRole('main'), '/posters/attic-seagull.svg');
+  });
+
+  it('posterUrl이 null이면 기본 이미지를 보여 준다', async () => {
+    await openPage(PAGE_PATH, hold({ performance: { ...performance, posterUrl: null } }));
+
+    expectDecorativePoster(screen.getByRole('main'), DEFAULT_POSTER_URL);
+  });
+
+  it('포스터를 불러오지 못하면 기본 이미지로 바꾼다', async () => {
+    await openPage(PAGE_PATH, hold({ performance: { ...performance, posterUrl: '/posters/no-such-file.svg' } }));
+
+    fireEvent.error(posterIn(screen.getByRole('main')));
+
+    expectDecorativePoster(screen.getByRole('main'), DEFAULT_POSTER_URL);
   });
 
   it('응답 전에는 화면 제목과 "불러오는 중입니다."를 role="status"로 보여 주고, 받으면 지운다', async () => {
@@ -333,6 +355,40 @@ describe('결제 화면: 결제하기', () => {
     expect(page().queryByText(LIMIT_NOTICE)).not.toBeInTheDocument();
     expect(requests).toHaveLength(1);
     expect(requests[0].body).toEqual({ holdId: 31 });
+  });
+
+  it('201이면 결제 응답의 예매 공연 포스터를 대체 글 없이 보여 준다', async () => {
+    const { user } = await openPage(PAGE_PATH, hold({ performance: { ...performance, posterUrl: null } }));
+    payments(() =>
+      HttpResponse.json(
+        aPaymentResult({
+          reservation: aReservation({ performance: { ...performance, posterUrl: '/posters/attic-seagull.svg' }, seats: seatRefs }),
+        }),
+        { status: 201 },
+      ),
+    );
+
+    await user.click(payButton());
+
+    await page().findByRole('heading', { level: 1, name: '예매 완료' });
+    expectDecorativePoster(screen.getByRole('main'), '/posters/attic-seagull.svg');
+  });
+
+  it('예매 공연에 posterUrl 항목이 없는 결제 응답(posterUrl이 생기기 전에 저장돼 같은 멱등 키로 다시 받은 응답)이어도 기본 이미지를 보여 준다', async () => {
+    const { user } = await openPage();
+    // posterUrl이 생기기 전에 저장된 결제 응답은 같은 키로 다시 받으면 이 항목이 없다(#83, spec 6.7).
+    const withoutPoster: Partial<typeof performance> = { ...performance };
+    delete withoutPoster.posterUrl;
+    payments(() =>
+      HttpResponse.json(aPaymentResult({ reservation: aReservation({ performance: withoutPoster as typeof performance }) }), {
+        status: 201,
+      }),
+    );
+
+    await user.click(payButton());
+
+    await page().findByRole('heading', { level: 1, name: '예매 완료' });
+    expectDecorativePoster(screen.getByRole('main'), DEFAULT_POSTER_URL);
   });
 
   it('402 PAYMENT_FAILED면 안내 문구를 보여 주고 다시 결제할 수 있으며, 다시 누르면 이전 문구를 지운다', async () => {

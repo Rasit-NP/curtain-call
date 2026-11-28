@@ -8,6 +8,7 @@ import type { Hold, PaymentResult, PerformanceSummary, SeatRef } from '../../api
 import { getAccessToken } from '../../auth/tokenStorage';
 import { Button } from '../../components/Button';
 import { LoadStatus } from '../../components/LoadStatus';
+import { Poster } from '../../components/Poster';
 import { useLoad } from '../../components/useLoad';
 import { formatDateTime, formatPrice, formatSeats } from '../../format';
 import { registerLeaveGuard } from '../../navigation/leaveGuard';
@@ -226,16 +227,22 @@ interface BookingProps {
   amount: number;
 }
 
-/** 공연 제목, 일시·장소, 좌석, 금액. 내 예매 화면의 항목과 같은 모양이다(결정 0131). */
+/**
+ * 공연 제목, 일시·장소, 좌석, 금액과 그 옆의 작은 포스터. 내 예매 화면의 항목과 같은 모양이다(결정 0131·0300).
+ * 포스터는 제목이 글자로 옆에 있어 대체 글을 비운 꾸밈 그림이다.
+ */
 function Booking({ performance, seats, amount }: BookingProps) {
   return (
     <div className={styles.booking}>
-      <h2 className={styles.title}>{performance.title}</h2>
-      <p className={styles.detail}>
-        {formatDateTime(performance.startsAt)} · {performance.venue}
-      </p>
-      <p className={styles.detail}>좌석 {formatSeats(seats)}</p>
-      <p className={styles.detail}>금액 {formatPrice(amount)}</p>
+      <Poster src={performance.posterUrl} alt="" />
+      <div className={styles.bookingText}>
+        <h2 className={styles.title}>{performance.title}</h2>
+        <p className={styles.detail}>
+          {formatDateTime(performance.startsAt)} · {performance.venue}
+        </p>
+        <p className={styles.detail}>좌석 {formatSeats(seats)}</p>
+        <p className={styles.detail}>금액 {formatPrice(amount)}</p>
+      </div>
     </div>
   );
 }

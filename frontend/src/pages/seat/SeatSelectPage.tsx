@@ -7,6 +7,7 @@ import { getPerformance } from '../../api/performances';
 import type { PerformanceDetail, Seat } from '../../api/types';
 import { Button } from '../../components/Button';
 import { LoadStatus } from '../../components/LoadStatus';
+import { Poster } from '../../components/Poster';
 import { useLoad } from '../../components/useLoad';
 import { formatDateTime, formatPrice, formatSeats, seatName } from '../../format';
 import { FROM_SEAT_SELECT_STATE, holdPath, HOME_PATH } from '../../paths';
@@ -165,12 +166,16 @@ function SeatSelectPage({ performanceId }: { performanceId: string }) {
       {state.status === 'error' && leadsToList(state.code) && <Link to={HOME_PATH}>공연 목록</Link>}
       {performance !== null && (
         <>
+          {/* 공연 정보 옆의 작은 포스터. 제목이 글자로 옆에 있어 대체 글을 비운 꾸밈 그림이다(결정 0300). */}
           <div className={styles.info}>
-            <h2 className={styles.title}>{performance.title}</h2>
-            <p className={styles.detail}>
-              {formatDateTime(performance.startsAt)} · {performance.venue}
-            </p>
-            <p className={styles.detail}>1석 {formatPrice(performance.price)}</p>
+            <Poster src={performance.posterUrl} alt="" />
+            <div className={styles.infoText}>
+              <h2 className={styles.title}>{performance.title}</h2>
+              <p className={styles.detail}>
+                {formatDateTime(performance.startsAt)} · {performance.venue}
+              </p>
+              <p className={styles.detail}>1석 {formatPrice(performance.price)}</p>
+            </div>
           </div>
           {performance.seats.length === 0 ? (
             <p role="status">좌석 정보가 없습니다.</p>
@@ -202,7 +207,10 @@ interface SeatSelectionProps {
   onSubmit: (seatIds: number[]) => void;
 }
 
-/** 무대, 좌석 격자, 범례, 고른 좌석과 합계, 안내 문구, 완료 버튼 */
+/**
+ * 무대, 좌석 격자, 범례(배치도)와 고른 좌석·합계, 안내 문구, 완료 버튼(요약). 요약은 휴대폰에서 화면 아래 고정 바,
+ * 넓은 화면에서 배치도 오른쪽 칸이다(결정 0300·0301). 읽는 순서는 화면 순서와 같게 배치도 다음에 요약이다.
+ */
 function SeatSelection({ performance, selectedIds, busy, started, notice, onToggle, onSubmit }: SeatSelectionProps) {
   const { seats } = performance;
   const selectable = (seat: Seat) => !started && isSelectable(seat);
@@ -213,59 +221,65 @@ function SeatSelection({ performance, selectedIds, busy, started, notice, onTogg
   const columns = Math.max(...seats.map((seat) => seat.gridColumn));
 
   return (
-    <>
-      <div className={styles.hall}>
-        <div className={styles.hallInner}>
-          <div className={styles.stage}>무대</div>
-          <div
-            role="group"
-            aria-label="좌석"
-            className={styles.grid}
-            // 칸 크기(--seat-cell)는 CSS가 배치도 폭과 칸 수(--seat-columns)로 정한다. 좁은 화면에서는 칸이 줄어든다(결정 0285).
-            style={
-              {
-                '--seat-columns': columns,
-                gridTemplateRows: `repeat(${rows}, var(--seat-cell))`,
-                gridTemplateColumns: `repeat(${columns}, var(--seat-cell))`,
-              } as CSSProperties
-            }
-          >
-            {seats.map((seat) => (
-              <SeatButton
-                key={seat.id}
-                seat={seat}
-                selectable={selectable(seat)}
-                selected={selectedIds.has(seat.id)}
-                busy={busy}
-                onToggle={() => onToggle(seat)}
-              />
-            ))}
+    <div className={styles.layout}>
+      <div className={styles.map}>
+        <div className={styles.hall}>
+          <div className={styles.hallInner}>
+            <div className={styles.stage}>무대</div>
+            <div
+              role="group"
+              aria-label="좌석"
+              className={styles.grid}
+              // 칸 크기(--seat-cell)는 CSS가 배치도 폭과 칸 수(--seat-columns)로 정한다. 좁은 화면에서는 칸이 줄어든다(결정 0285).
+              style={
+                {
+                  '--seat-columns': columns,
+                  gridTemplateRows: `repeat(${rows}, var(--seat-cell))`,
+                  gridTemplateColumns: `repeat(${columns}, var(--seat-cell))`,
+                } as CSSProperties
+              }
+            >
+              {seats.map((seat) => (
+                <SeatButton
+                  key={seat.id}
+                  seat={seat}
+                  selectable={selectable(seat)}
+                  selected={selectedIds.has(seat.id)}
+                  busy={busy}
+                  onToggle={() => onToggle(seat)}
+                />
+              ))}
+            </div>
           </div>
         </div>
+        <ul className={styles.legend} aria-label="좌석 상태">
+          <li>
+            <span className={`${styles.swatch} ${styles.available}`} aria-hidden="true" />
+            선택 가능
+          </li>
+          <li>
+            <span className={`${styles.swatch} ${styles.unavailable}`} aria-hidden="true" />
+            선택 불가
+          </li>
+        </ul>
       </div>
-      <ul className={styles.legend} aria-label="좌석 상태">
-        <li>
-          <span className={`${styles.swatch} ${styles.available}`} aria-hidden="true" />
-          선택 가능
-        </li>
-        <li>
-          <span className={`${styles.swatch} ${styles.unavailable}`} aria-hidden="true" />
-          선택 불가
-        </li>
-      </ul>
-      <div className={styles.summary}>
-        <p>선택한 좌석 {selectedSeats.length === 0 ? '없음' : formatSeats(selectedSeats)}</p>
-        <p>합계 {formatPrice(performance.price * selectedSeats.length)}</p>
-      </div>
-      {notice !== null && (
-        <div key={notice.id} role="alert" className={styles.alert}>
-          {notice.codes.map((code, index) => (
-            <p key={index}>{errorMessage(code)}</p>
-          ))}
+      <div className={styles.panel}>
+        <div className={styles.summary}>
+          <p className={styles.selectedSeats}>선택한 좌석 {selectedSeats.length === 0 ? '없음' : formatSeats(selectedSeats)}</p>
+          <p className={styles.total}>합계 {formatPrice(performance.price * selectedSeats.length)}</p>
         </div>
-      )}
-      {notice?.codes.some(leadsToList) && <Link to={HOME_PATH}>공연 목록</Link>}
-      <div>
+        {notice !== null && (
+          <div key={notice.id} role="alert" className={styles.alert}>
+            {notice.codes.map((code, index) => (
+              <p key={index}>{errorMessage(code)}</p>
+            ))}
+          </div>
+        )}
+        {notice?.codes.some(leadsToList) && (
+          <Link className={styles.panelLink} to={HOME_PATH}>
+            공연 목록
+          </Link>
+        )}
         <Button
           variant="primary"
           size="lg"
@@ -276,7 +290,7 @@ function SeatSelection({ performance, selectedIds, busy, started, notice, onTogg
           좌석 선택 완료
         </Button>
       </div>
-    </>
+    </div>
   );
 }
 
