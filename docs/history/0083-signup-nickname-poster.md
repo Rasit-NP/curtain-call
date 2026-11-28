@@ -1,7 +1,7 @@
 # #83 회원가입 API와 닉네임(R8), 공연 포스터 주소(posterUrl)
 
 - 기간: 2026-11-29 ~
-- Issue: [#83](https://github.com/Rasit-NP/curtain-call/issues/83), PR: (작성 중)
+- Issue: [#83](https://github.com/Rasit-NP/curtain-call/issues/83), PR: [#85](https://github.com/Rasit-NP/curtain-call/pull/85)
 - 관련 결정: [0270](../decisions/0270-signup-nickname-poster-adopted.md)(사람), [0271](../decisions/0271-signup-impl.md), [0272](../decisions/0272-seed-nicknames.md),
   [0273](../decisions/0273-poster-url-storage.md), [0274](../decisions/0274-pit-targets-r8.md)(에이전트).
   기존 [0013](../decisions/0013-flyway-out-of-order-local.md), [0034](../decisions/0034-login-and-auth-errors.md), [0151](../decisions/0151-idempotency-impl.md),
