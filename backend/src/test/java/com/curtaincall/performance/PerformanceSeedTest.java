@@ -88,6 +88,15 @@ class PerformanceSeedTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("시드의 모든 공연(시드 파일의 고정 일시 공연과 공연 주기 생성이 만든 공연)에 작품의 포스터 경로가 있다(Issue #83)")
+    void everySeedPerformanceHasPoster() {
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM performances", Integer.class)).isPositive();
+        assertThat(jdbcTemplate.queryForList("SELECT title FROM performances WHERE poster_url IS NULL", String.class)).isEmpty();
+        assertThat(jdbcTemplate.queryForList("SELECT DISTINCT poster_url FROM performances ORDER BY 1", String.class))
+                .containsExactly("/posters/attic-seagull.svg", "/posters/small-room-hamlet.svg");
+    }
+
+    @Test
     @DisplayName("시드의 공연 좌석은 그 공연장의 배치와 같다(row·number·gridRow·gridColumn이 하나도 빠지거나 더해지지 않는다)")
     void performanceSeatsMatchVenueLayout() {
         Integer performancesWithoutSeats = jdbcTemplate.queryForObject("""

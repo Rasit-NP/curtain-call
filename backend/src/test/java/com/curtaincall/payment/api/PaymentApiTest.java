@@ -84,7 +84,7 @@ class PaymentApiTest extends IntegrationTest {
         alice = testUsers.create("alice", "alice-password");
         bob = testUsers.create("bob", "bob-password");
         venue = performances.createVenue("결제홀");
-        performance = performances.createPerformance("결제 공연", venue, STARTS_AT, PRICE);
+        performance = performances.createPerformance("결제 공연", venue, STARTS_AT, PRICE, "/posters/payment-test.svg");
         a1 = performances.addSeat(performance, "A", 1, 1, 1);
         a2 = performances.addSeat(performance, "A", 2, 1, 2);
         a3 = performances.addSeat(performance, "A", 3, 1, 3);
@@ -108,12 +108,13 @@ class PaymentApiTest extends IntegrationTest {
                 .andExpect(jsonPath("$.amount").value(PRICE * 3))
                 .andExpect(jsonPath("$.reservation.*", hasSize(5)))
                 .andExpect(jsonPath("$.reservation.id").isNumber())
-                .andExpect(jsonPath("$.reservation.performance.*", hasSize(5)))
+                .andExpect(jsonPath("$.reservation.performance.*", hasSize(6)))
                 .andExpect(jsonPath("$.reservation.performance.id").value(performance))
                 .andExpect(jsonPath("$.reservation.performance.title").value("결제 공연"))
                 .andExpect(jsonPath("$.reservation.performance.venue").value("결제홀"))
                 .andExpect(jsonPath("$.reservation.performance.startsAt").value("2026-12-20T10:00:00Z"))
                 .andExpect(jsonPath("$.reservation.performance.price").value(PRICE))
+                .andExpect(jsonPath("$.reservation.performance.posterUrl").value("/posters/payment-test.svg"))
                 .andExpect(jsonPath("$.reservation.seats[*].id", contains(asInt(a2), asInt(a10), asInt(b1))))
                 .andExpect(jsonPath("$.reservation.seats[*].row", contains("A", "A", "B")))
                 .andExpect(jsonPath("$.reservation.seats[*].number", contains(2, 10, 1)))

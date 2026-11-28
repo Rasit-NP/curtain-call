@@ -74,7 +74,7 @@ class HoldQueryAndReleaseApiTest extends IntegrationTest {
         alice = testUsers.create("alice", "alice-password");
         bob = testUsers.create("bob", "bob-password");
         venue = performances.createVenue("해제홀");
-        performance = performances.createPerformance("해제 공연", venue, STARTS_AT, PRICE);
+        performance = performances.createPerformance("해제 공연", venue, STARTS_AT, PRICE, "/posters/release-test.svg");
         a1 = performances.addSeat(performance, "A", 1, 1, 1);
         a2 = performances.addSeat(performance, "A", 2, 1, 2);
         a3 = performances.addSeat(performance, "A", 3, 1, 3);
@@ -102,12 +102,13 @@ class HoldQueryAndReleaseApiTest extends IntegrationTest {
                 .andExpect(jsonPath("$.*", hasSize(6)))
                 .andExpect(jsonPath("$.id").value(hold))
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
-                .andExpect(jsonPath("$.performance.*", hasSize(5)))
+                .andExpect(jsonPath("$.performance.*", hasSize(6)))
                 .andExpect(jsonPath("$.performance.id").value(performance))
                 .andExpect(jsonPath("$.performance.title").value("해제 공연"))
                 .andExpect(jsonPath("$.performance.venue").value("해제홀"))
                 .andExpect(jsonPath("$.performance.startsAt").value("2026-12-20T10:00:00Z"))
                 .andExpect(jsonPath("$.performance.price").value(PRICE))
+                .andExpect(jsonPath("$.performance.posterUrl").value("/posters/release-test.svg"))
                 .andExpect(jsonPath("$.seats", hasSize(3)))
                 .andExpect(jsonPath("$.seats[0].*", hasSize(3)))
                 .andExpect(jsonPath("$.seats[*].id", contains(asInt(a2), asInt(a10), asInt(b1))))

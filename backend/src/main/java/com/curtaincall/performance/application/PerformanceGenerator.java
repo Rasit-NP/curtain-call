@@ -19,8 +19,8 @@ import com.curtaincall.performance.domain.PerformanceSchedule.PlannedPerformance
  *
  * <ul>
  *   <li>공연장은 DB에서 읽는다(운영은 시연 데이터, local·e2e는 시드). 이름이나 id를 가정하지 않는다.</li>
- *   <li>공연은 {@code INSERT ... ON CONFLICT (venue_id, starts_at) DO NOTHING}으로 넣는다. 같은 공연장·시작 시각이 이미 있으면 건너뛰고,
- *       그 공연(제목, 좌석)은 건드리지 않는다. 그래서 다시 돌려도, 다른 실행과 겹쳐도 중복이 생기지 않는다(유니크 제약, V6).</li>
+ *   <li>공연은 작품의 제목·가격·포스터 경로와 함께 {@code INSERT ... ON CONFLICT (venue_id, starts_at) DO NOTHING}으로 넣는다.
+ *       같은 공연장·시작 시각이 이미 있으면 건너뛰고, 그 공연(제목, 포스터, 좌석)은 건드리지 않는다. 그래서 다시 돌려도, 다른 실행과 겹쳐도 중복이 생기지 않는다(유니크 제약, V6).</li>
  *   <li>새로 넣은 공연에만 좌석을 만든다. 좌석은 그 공연장 배치를 복사하고 모두 AVAILABLE이다(spec 2.1, 결정 0048).</li>
  *   <li>한 트랜잭션이다. E2E 초기화가 부르면 초기화의 트랜잭션에 함께 들어간다.</li>
  *   <li>현재 시각은 주입한 시계로만 얻는다.</li>
@@ -46,10 +46,11 @@ public class PerformanceGenerator {
         int created = 0;
         for (PlannedPerformance planned : PerformanceSchedule.plan(clock.instant(), venueIds)) {
             List<Long> inserted = jdbcTemplate.queryForList("""
-                    INSERT INTO performances (title, venue_id, starts_at, price) VALUES (?, ?, ?, ?)
+                    INSERT INTO performances (title, venue_id, starts_at, price, poster_url) VALUES (?, ?, ?, ?, ?)
                     ON CONFLICT (venue_id, starts_at) DO NOTHING
                     RETURNING id""",
-                    Long.class, planned.title(), planned.venueId(), planned.startsAt().atOffset(ZoneOffset.UTC), planned.price());
+                    Long.class, planned.title(), planned.venueId(), planned.startsAt().atOffset(ZoneOffset.UTC), planned.price(),
+                    planned.posterUrl());
             for (long performanceId : inserted) {
                 jdbcTemplate.update("""
                         INSERT INTO seats (performance_id, seat_row, seat_number, grid_row, grid_column, status)
