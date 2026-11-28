@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800" role="img" aria-labelledby="title">
+  <title id="title">작은 방의 햄릿 포스터: 전구 하나가 비추는 좁은 방, 의자 위의 해골</title>
+  <defs>
+    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe2a0" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ffe2a0" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff1c9" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#fff1c9" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="pool" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffe2a0" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#ffe2a0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c2236"/>
+      <stop offset="1" stop-color="#3a2c3c"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 방: 천장, 양 벽, 안쪽 벽, 바닥 -->
+  <rect width="600" height="800" fill="#16111c"/>
+  <polygon points="0,0 600,0 470,150 130,150" fill="#1d1724"/>
+  <polygon points="0,0 130,150 130,470 0,640" fill="#211a29"/>
+  <polygon points="600,0 470,150 470,470 600,640" fill="#211a29"/>
+  <rect x="130" y="150" width="340" height="320" fill="url(#wall)"/>
+  <polygon points="130,470 470,470 600,640 0,640" fill="#2d2128"/>
+  <g stroke="#3a2b31" stroke-width="2">
+    <line x1="300" y1="470" x2="300" y2="640"/>
+    <line x1="215" y1="470" x2="150" y2="640"/>
+    <line x1="385" y1="470" x2="450" y2="640"/>
+    <line x1="130" y1="470" x2="0" y2="640"/>
+    <line x1="470" y1="470" x2="600" y2="640"/>
+  </g>
+
+  <!-- 벽에 걸린 종이 왕관 -->
+  <g transform="translate(392 222)" opacity="0.8">
+    <line x1="22" y1="-18" x2="22" y2="0" stroke="#7e6a52" stroke-width="2"/>
+    <polygon points="0,10 8,0 15,9 22,-2 29,9 36,0 44,10 44,30 0,30" fill="#c9a54a"/>
+    <rect x="0" y="26" width="44" height="4" fill="#9c7f36"/>
+  </g>
+
+  <!-- 빛: 전구, 빛줄기, 바닥의 빛 웅덩이 -->
+  <polygon points="290,196 310,196 440,600 160,600" fill="url(#beam)"/>
+  <ellipse cx="300" cy="592" rx="170" ry="34" fill="url(#pool)"/>
+  <line x1="300" y1="40" x2="300" y2="172" stroke="#0d0a10" stroke-width="3"/>
+  <rect x="293" y="170" width="14" height="12" rx="2" fill="#5c5560"/>
+  <circle cx="300" cy="190" r="60" fill="url(#glow)"/>
+  <circle cx="300" cy="192" r="12" fill="#fff4d6"/>
+
+  <!-- 의자 그림자와 의자 -->
+  <ellipse cx="300" cy="592" rx="92" ry="12" fill="#0d0a10" opacity="0.55"/>
+  <g fill="#6e4a31">
+    <rect x="258" y="518" width="9" height="66" rx="2"/>
+    <rect x="333" y="518" width="9" height="66" rx="2"/>
+  </g>
+  <g fill="#8a5f3f">
+    <rect x="252" y="372" width="12" height="134" rx="3"/>
+    <rect x="336" y="372" width="12" height="134" rx="3"/>
+    <rect x="246" y="364" width="108" height="16" rx="4"/>
+    <rect x="262" y="414" width="76" height="9" rx="2"/>
+    <polygon points="240,494 360,494 372,510 228,510"/>
+    <rect x="234" y="518" width="11" height="74" rx="2"/>
+    <rect x="355" y="518" width="11" height="74" rx="2"/>
+  </g>
+  <rect x="228" y="508" width="144" height="12" rx="2" fill="#5e3e28"/>
+
+  <!-- 의자 위의 해골 -->
+  <g>
+    <ellipse cx="300" cy="493" rx="24" ry="4" fill="#0d0a10" opacity="0.4"/>
+    <circle cx="300" cy="458" r="25" fill="#efe5d3"/>
+    <rect x="285" y="470" width="30" height="21" rx="7" fill="#efe5d3"/>
+    <path d="M275 458 a25 25 0 0 1 25 -25 a25 25 0 0 0 -18 28 z" fill="#ffffff" opacity="0.45"/>
+    <ellipse cx="290.5" cy="460" rx="6" ry="7.5" fill="#2a2030"/>
+    <ellipse cx="309.5" cy="460" rx="6" ry="7.5" fill="#2a2030"/>
+    <polygon points="300,467 296,476 304,476" fill="#2a2030"/>
+    <g stroke="#2a2030" stroke-width="1.6">
+      <line x1="292" y1="483" x2="292" y2="490"/>
+      <line x1="298" y1="484" x2="298" y2="491"/>
+      <line x1="304" y1="484" x2="304" y2="491"/>
+      <line x1="309" y1="483" x2="309" y2="490"/>
+    </g>
+  </g>
+
+  <!-- 제목 띠 -->
+  <rect y="640" width="600" height="160" fill="#110d15"/>
+  <rect x="270" y="668" width="60" height="3" fill="#8a1c2b"/>
+  <text x="309" y="736" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="62" letter-spacing="18" fill="#f1e6d2">HAMLET</text>
+  <text x="304" y="772" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="17" letter-spacing="8" fill="#b6a68c">IN A SMALL ROOM</text>
+  <rect x="16" y="16" width="568" height="768" fill="none" stroke="#f1e6d2" stroke-opacity="0.18" stroke-width="2"/>
+</svg>
