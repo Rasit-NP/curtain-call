@@ -46,3 +46,4 @@
 | [0071](0071-backend-deploy-prep.md) | 배포 준비(백엔드): 컨테이너 이미지, 운영 시연 데이터, 운영에서 E2E 초기화 API 닫힘 확인 | 진행 중 |
 | [0072](0072-frontend-deploy-prep.md) | 배포 준비(프론트엔드): 운영 이미지(같은 출처 /api), 시연 안내 배너, PERFORMANCE_STARTED 문구와 화면 처리 | 진행 중 |
 | [0073](0073-r7-performance-generation.md) | 지난 공연(R7)과 공연 주기 생성: 시작한 공연은 목록에서 숨기고 상세·선점·결제 거절, 앞으로의 공연은 서버가 채운다 | 진행 중 |
+| [0074](0074-deploy-pipeline.md) | 배포 파이프라인: main 병합 → 이미지 빌드·배포 → 상태 확인(Lightsail, Docker Compose) | 진행 중 |

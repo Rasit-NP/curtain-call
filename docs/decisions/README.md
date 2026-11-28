@@ -141,3 +141,8 @@
 | [0234](0234-performance-generation-impl.md) | 공연 주기 생성 구현: 백엔드 안의 스케줄러가 시작할 때와 매일 00:05(한국 시간)에 내일부터 7일의 공연을 채운다. 공연장·시작 시각 유니크 제약으로 건너뛴다 | 에이전트 결정 |
 | [0235](0235-seed-with-performance-generation.md) | local·e2e 시드는 시드 파일과 공연 주기 생성을 합친 것이다. E2E 초기화도 시드 파일 뒤에 생성기를 부르고, 고정 일시 시드 파일은 그대로 둔다 | 에이전트 결정 |
 | [0236](0236-pit-targets-r7.md) | 뮤테이션 측정 대상(개정): R1~R7을 판정하거나 규칙의 오류 코드를 내는 17개 클래스. R7의 Performance와 PerformanceQueryService를 더하고 기준 93%는 그대로 | 에이전트 결정 |
+| [0240](0240-deploy-pipeline-adopted.md) | 배포 파이프라인 정책: verify를 통과한 main 커밋만 Lightsail VM 한 대에 Docker Compose(Caddy)로 배포하고 배포 뒤 상태 확인. 서버·도메인·GitHub 비밀값은 사람이 준비 | 채택 |
+| [0241](0241-deploy-downtime-allowed.md) | 배포 중 끊김: 우선 컨테이너를 바꾸는 동안의 짧은 끊김을 허용하고, 이후 무중단 배포로 전환한다 | 채택 |
+| [0242](0242-image-transfer-over-ssh.md) | 이미지 전달: 보관소 없이 Actions에서 만든 이미지를 SSH로 서버에 보낸다(docker save/load). 워크플로 토큰은 contents: read 그대로 | 에이전트 결정 |
+| [0243](0243-deploy-server-access.md) | 서버 접속 보안: 키 로그인만, 배포 전용 사용자 deploy와 restrict 키, 비밀값은 main 전용 production 환경, 호스트 키 고정, DB 비밀번호·JWT 키는 서버 안에서 만듦 | 에이전트 결정 |
+| [0244](0244-deploy-pipeline-impl.md) | 배포 구현: CI의 deploy 잡이 deploy/deploy.sh를 부르고, 태그는 폴더 트리 해시, 서버는 :live 태그와 compose up --wait, 실패하면 직전 배포로 되돌림 | 에이전트 결정 |
