@@ -10,6 +10,9 @@ name: Load
 
 on:
   workflow_dispatch:
+  # [임시] main에 없는 수동 실행 워크플로를 이 브랜치에서 한 번 돌려 확인한다. 바로 되돌린다(결정 0312, #69와 같은 방법).
+  push:
+    branches: [test/91-k6-load-test]
 
 permissions:
   contents: read
