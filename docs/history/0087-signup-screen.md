@@ -1,7 +1,7 @@
 # #87 회원가입 화면: /signup, 로그인 화면·헤더의 링크, 헤더의 닉네임 표시
 
 - 기간: 2026-11-29 ~
-- Issue: [#87](https://github.com/Rasit-NP/curtain-call/issues/87), PR: (작성 중)
+- Issue: [#87](https://github.com/Rasit-NP/curtain-call/issues/87), PR: [#88](https://github.com/Rasit-NP/curtain-call/pull/88)
 - 관련 결정: [0270](../decisions/0270-signup-nickname-poster-adopted.md)(3단계, 사람), [0290](../decisions/0290-signup-screen-adopted.md)(이 Issue, 사람),
   [0291](../decisions/0291-header-nickname-impl.md)·[0292](../decisions/0292-signup-screen-impl.md)(에이전트). 기존 [0132](../decisions/0132-frontend-late-responses-and-auth-notice.md), [0281](../decisions/0281-mobile-header-one-row.md), [0284](../decisions/0284-common-components.md), [0285](../decisions/0285-responsive-impl.md)을 따른다
 
