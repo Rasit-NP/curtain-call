@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 배포 스크립트(Issue #74, 결정 0244). GitHub Actions의 deploy 잡(.github/workflows/ci.yml)이 verify를 통과한 main 커밋에서 부른다.
+# 배포 스크립트(Issue #74, 결정 0244·0261). CD 워크플로의 deploy 잡(.github/workflows/cd.yml)이 같은 워크플로의 verify를 통과한 main 커밋에서 부른다.
 #
 # 하는 일(러너에서):
 #   1. 이미지 태그를 정한다: backend/·frontend/ 폴더의 git 트리 해시 12자리. 폴더 내용이 같으면 태그도 같다.

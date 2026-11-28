@@ -1,11 +1,12 @@
 # 배포 (Lightsail, Docker Compose)
 
-배포 서버를 준비하고 운영하는 사람용 절차다. 구성의 근거는 결정 [0240](decisions/0240-deploy-pipeline-adopted.md)~[0244](decisions/0244-deploy-pipeline-impl.md)에 있다.
+배포 서버를 준비하고 운영하는 사람용 절차다. 구성의 근거는 결정 [0240](decisions/0240-deploy-pipeline-adopted.md)~[0244](decisions/0244-deploy-pipeline-impl.md)에 있고,
+배포 잡을 CD 워크플로로 옮긴 것은 [0260](decisions/0260-split-ci-cd-adopted.md)·[0261](decisions/0261-deploy-job-in-cd.md)이다.
 
 ## 한눈에
 
 ```text
-main에 병합 ──▶ CI 잡 verify(verify.sh 전체) ──통과──▶ CI 잡 deploy(deploy/deploy.sh)
+main에 병합 ──▶ CD 잡 verify(verify.sh 전체) ──통과──▶ CD 잡 deploy(deploy/deploy.sh)
                                                       │ 1. 서버의 배포 기록을 읽어, 더 새 커밋이 배포돼 있으면 건너뜀
                                                       │ 2. 서버에 없는 이미지만 러너에서 만들고(백엔드는 확인 스크립트로 확인) SSH로 보냄
                                                       │ 3. 서버에서 compose를 올리고 상태 확인을 기다림. 실패하면 직전 배포로 되돌림
@@ -17,7 +18,7 @@ main에 병합 ──▶ CI 잡 verify(verify.sh 전체) ──통과──▶ C
 
 | 파일 | 하는 일 |
 |---|---|
-| `.github/workflows/ci.yml`의 잡 `deploy` | main push에서 `verify`가 통과하면 `deploy/deploy.sh`를 부른다. production 환경의 비밀값을 이 잡만 쓴다 |
+| `.github/workflows/cd.yml`(CD)의 잡 `deploy` | main push에서 같은 워크플로의 `verify`가 통과하면 `deploy/deploy.sh`를 부른다. production 환경의 비밀값을 이 잡만 쓴다. PR 검증(`ci.yml`, CI)에는 배포 잡이 없다 |
 | `deploy/deploy.sh` | 러너에서: 이미지 태그(폴더 트리 해시), 순서 꼬임 확인, 빌드·확인·전송, 서버 배포 호출, 공개 주소 확인 |
 | `deploy/server-deploy.sh` | 서버에서: `:live` 태그, `docker compose up --wait`, 실패하면 되돌리기, 배포 기록, 오래된 이미지 정리. 사람이 `rollback`으로 되돌릴 때도 쓴다 |
 | `deploy/compose.prod.yaml` | 운영 Compose. 서버의 `/opt/curtain-call/compose.yaml`로 올라간다 |
@@ -145,8 +146,8 @@ ssh -i ~/.ssh/curtain-call-deploy -o UserKnownHostsFile=/tmp/curtain-call-known-
 
 ### 10. 첫 배포
 
-준비가 끝나면 main에 병합한다(또는 이미 병합된 뒤라면 Actions의 마지막 main 실행에서 **Re-run all jobs**).
-CI 실행 화면의 `deploy` 잡 요약에 `결과: 배포함`이 나오고, 브라우저로 `https://<도메인>/`이 열리면 끝이다.
+준비가 끝나면 main에 병합한다(또는 이미 병합된 뒤라면 Actions의 **CD** 워크플로 마지막 실행에서 **Re-run all jobs**).
+CD 실행 화면의 `deploy` 잡 요약에 `결과: 배포함`이 나오고, 브라우저로 `https://<도메인>/`이 열리면 끝이다.
 첫 배포는 Caddy가 인증서를 받는 동안(보통 수십 초) 공개 주소 확인을 다시 시도한다.
 
 ## 운영
@@ -162,9 +163,9 @@ CI 실행 화면의 `deploy` 잡 요약에 `결과: 배포함`이 나오고, 브
 | 다시 띄우기 | `sudo docker compose -f /opt/curtain-call/compose.yaml up -d --wait` |
 
 - **취소된 배포**: 배포는 한 번에 하나씩 돈다. 배포가 도는 동안 병합이 둘 더 오면 먼저 기다리던 배포는 GitHub가 취소한다(새 커밋이 그 내용을 담고 있다).
-  그런데 새 커밋이 `verify`에 실패하면 취소된 커밋도 배포되지 않는다. 그때는 취소된 실행에서 **Re-run all jobs**로 다시 올린다.
+  그런데 새 커밋이 `verify`에 실패하면 취소된 커밋도 배포되지 않는다. 그때는 취소된 CD 실행에서 **Re-run all jobs**로 다시 올린다.
 - **되돌리기의 기본은 되돌리기(revert) PR이다.** main에 병합하면 보통 배포처럼 올라간다. 서버의 `rollback`은 급할 때만 쓰고, 다음 main 배포가 다시 덮는다.
-- **배포가 실패했을 때**: CI 실행 화면의 `deploy` 잡 요약(배포 요약), `gh run view <실행 id> --log-failed`의 `[deploy]`·`[server]` 줄을 본다.
+- **배포가 실패했을 때**: CD 실행 화면의 `deploy` 잡 요약(배포 요약), `gh run view <실행 id> --log-failed`의 `[deploy]`·`[server]` 줄을 본다.
   - `서버에 접속하지 못했다`: `DEPLOY_HOST`·키·known_hosts 비밀값, 방화벽 22번
   - `상태 확인을 통과하지 못해 직전 배포로 되돌렸다`: 로그의 `[server]` 아래 컨테이너 상태와 백엔드 로그. 서버는 직전 판으로 돌고 있다
   - `공개 주소 확인 실패`: DNS(`dig +short <도메인>`), 방화벽 80·443, `sudo docker compose -f /opt/curtain-call/compose.yaml logs web`(인증서 발급 오류)
