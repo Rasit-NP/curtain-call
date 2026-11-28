@@ -83,7 +83,12 @@ R8 구현을 하나씩 되돌려 R8 테스트를 돌리고 원래대로 돌려�
 
 ## 결과
 
-(작성 중)
+- PR [#85](https://github.com/Rasit-NP/curtain-call/pull/85). 로컬 `./scripts/verify.sh` 전체(하네스·백엔드·프론트엔드·E2E) 통과. CI 결과는 PR에서 확인한다.
+- 뮤테이션: 대상 19개, 258개 중 242개를 죽여 93.8%(기준 93%). 새로 남은 2개는 방어 코드(동등 변이 1, 죽은 코드 1).
+- Issue의 완료 조건마다 테스트가 있다: 경계값(`NewAccountTest`, `SignupApiTest`), NFC·대소문자(`SignupApiTest`, `UserSchemaTest`), 가입 토큰과 로그인 닉네임(`SignupApiTest`),
+  R8 동시성(`SignupConcurrencyTest`), 72바이트 로그인(`LoginApiTest`), 모든 공연 응답의 `posterUrl`과 시드·생성·배포 서버의 포스터(공연 API 테스트들, `PerformanceSeedTest`,
+  `PerformanceGeneratorTest`, `ProdProfileTest`, `ProdMigrationOrderTest`).
+- 남은 일: 프론트엔드의 로그인 응답 타입(`nickname`)·공연 타입(`posterUrl`)과 화면(4단계), 포스터 파일(#84).
 
 ## 배운 점
 
