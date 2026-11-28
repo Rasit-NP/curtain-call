@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { USER } from './support/accounts';
 import { listPerformances, resetData, signUp, type Seat } from './support/api';
-import { logIn, screenRegion, seatButton } from './support/ui';
+import { logIn, screenRegion, seatButton, seatList } from './support/ui';
 
 // 시나리오 5(대응표 'E2E 시나리오 대응'): 휴대폰 폭(360px)의 반응형(Issue #84, 결정 0281·0285)
 
@@ -112,6 +112,75 @@ test('360px 폭: 모든 화면(공연장마다의 좌석 배치도 포함)에 �
   await page.goto('/no-such-page');
   await expect(page.getByRole('region', { name: '시연 안내' })).toBeVisible();
   await expectNoHorizontalScroll(page, '없는 경로');
+});
+
+/**
+ * 배치도의 마지막 줄(화면에서 가장 아래 줄) 좌석 중 다른 요소에 가려진 것의 이름. 좌석의 가운데와 아래 끝을 눌렀을 때 그 좌석이 아닌 것이 맞으면 가려진 것이다.
+ * 화면 밖에 있어도 가려진 것으로 본다(누를 수 없다). 겹침을 재는 것이라 이 검사만 locator.evaluate로 요소의 위치를 본다.
+ */
+async function coveredLastRowSeats(seatGroup: Locator): Promise<string[]> {
+  return seatGroup.evaluate((group) => {
+    const seats = [...group.querySelectorAll<HTMLElement>('button')];
+    const lastBottom = Math.max(...seats.map((seat) => seat.getBoundingClientRect().bottom));
+    return seats
+      .filter((seat) => Math.abs(seat.getBoundingClientRect().bottom - lastBottom) < 1)
+      .filter((seat) => {
+        const box = seat.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        return [box.top + box.height / 2, box.bottom - 1].some((y) => {
+          const hit = document.elementFromPoint(x, y);
+          return hit === null || !seat.contains(hit);
+        });
+      })
+      .map((seat) => seat.getAttribute('aria-label') ?? seat.textContent ?? '');
+  });
+}
+
+test('360px 폭: 좌석 선택의 고른 좌석·합계·좌석 선택 완료는 화면 아래 고정 바로 늘 보이고, 끝까지 스크롤하면 마지막 좌석 줄을 가리지 않는다(Issue #89)', async ({
+  page,
+  request,
+}) => {
+  // 배치도가 한 화면에 다 들어가지 않는 작은 휴대폰(360×640)에서 본다.
+  await page.setViewportSize({ width: 360, height: 640 });
+  const performances = await listPerformances(request);
+  const perVenue = [...new Map(performances.map((performance) => [performance.venue, performance])).values()];
+  expect(perVenue.length, '공연장 수').toBeGreaterThanOrEqual(2);
+  await logIn(page, USER);
+
+  for (const performance of perVenue) {
+    await page.goto(`/performances/${performance.id}`);
+    const seatScreen = screenRegion(page, '좌석 선택');
+    const seatGroup = seatScreen.getByRole('group', { name: '좌석' });
+    await expect(seatGroup.getByRole('button').first()).toBeVisible();
+    const submit = seatScreen.getByRole('button', { name: '좌석 선택 완료' });
+    const summary = seatScreen.getByText(/^선택한 좌석 /);
+    const total = seatScreen.getByText(/^합계 /);
+    const scrollable = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+    expect(scrollable, `좌석 선택(${performance.venue}): 화면보다 길어 스크롤해야 한다`).toBeGreaterThan(0);
+
+    // 맨 위: 스크롤하지 않아도 바가 화면 안에 다 보인다.
+    for (const part of [summary, total, submit]) await expect(part).toBeInViewport({ ratio: 1 });
+
+    // 좌석을 고르면 바의 고른 좌석·합계가 바로 바뀐다(스크롤하지 않고 본다).
+    const seats = performance.availableSeats.slice(0, 5);
+    expect(seats.length, `좌석 선택(${performance.venue}): 빈 좌석 수`).toBe(5);
+    for (const seat of seats.slice(0, 4)) await seatButton(page, seat, '선택 가능').click();
+    await expect(summary).toHaveText(`선택한 좌석 ${seatList(seats.slice(0, 4))}`);
+    await expect(summary).toBeInViewport({ ratio: 1 });
+    // 5번째 좌석의 안내 문구도 바 안(합계와 버튼 사이)에 나타나 바가 커진다(결정 0301). 가장 큰 바로 끝까지 스크롤해 본다.
+    await seatButton(page, seats[4], '선택 가능').click();
+    const notice = seatScreen.getByRole('alert');
+    await expect(notice).toBeInViewport({ ratio: 1 });
+
+    // 끝까지 스크롤: 바는 그대로 보이고, 마지막 좌석 줄을 가리지 않는다.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect
+      .poll(() => page.evaluate(() => Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight))
+      .toBe(true);
+    for (const part of [summary, total, notice, submit]) await expect(part).toBeInViewport({ ratio: 1 });
+    expect(await coveredLastRowSeats(seatGroup), `좌석 선택(${performance.venue}): 바에 가려진 마지막 줄 좌석`).toEqual([]);
+    await expectNoHorizontalScroll(page, `좌석 선택(${performance.venue}, 끝까지 스크롤)`);
+  }
 });
 
 /** 글자가 상자보다 길어 잘렸는지('…'으로 줄었는지). 배치를 재는 것이라 page.evaluate처럼 요소의 크기를 직접 본다. */
