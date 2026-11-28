@@ -1,7 +1,7 @@
 # #79 환경 개선: 셸 스크립트에서 한글 바로 앞 변수는 ${...}로 감싸기(macOS bash 3.2), 하네스 검사, 루트 CLAUDE.md의 R1~R6 표기
 
 - 기간: 2026-11-29 ~
-- Issue: [#79](https://github.com/Rasit-NP/curtain-call/issues/79), PR: (작성 중)
+- Issue: [#79](https://github.com/Rasit-NP/curtain-call/issues/79), PR: [#80](https://github.com/Rasit-NP/curtain-call/pull/80)
 - 관련 결정: [0250](../decisions/0250-shell-vars-and-rule-range-adopted.md)(사람), [0251](../decisions/0251-shell-vars-check-impl.md)(에이전트).
   기존 [0001](../decisions/0001-verify-single-entry.md), [0193](../decisions/0193-ci-workflow-impl.md), [0244](../decisions/0244-deploy-pipeline-impl.md)를 따른다
 
@@ -62,3 +62,16 @@
      | 목록: 패턴 오타(`'*.bash'`) | 실패 | 통과 | 실패 |
 8. CI와 같은 Ubuntu 24.04 컨테이너(bash 5.2.21, GNU grep 3.11)에서 검사기 테스트를 C와 `C.UTF-8`로 부르고, 고친 저장소(결과 없음)와 main의 두 파일(두 줄을 잡음)을 검사했다.
    BSD grep(macOS)과 결과가 같았다.
+9. 로컬 `./scripts/verify.sh harness`(41개)와 `./scripts/verify.sh` 전체(하네스, 백엔드, 프론트엔드, E2E)가 통과했다.
+10. PR [#80](https://github.com/Rasit-NP/curtain-call/pull/80)을 열었다. 리뷰 강도는 설정·문서라 `low`(루트 `CLAUDE.md` '리뷰').
+
+## 판단과 근거
+
+- 사람이 정한 것(Issue '이미 정한 정책', 결정 0250): `chore` Issue로 진행, 'R1~R6' 세 곳은 번호 범위 없이 '비즈니스 규칙'을 가리킨다.
+- 에이전트가 정한 것(결정 0251): 규칙은 루트 `CLAUDE.md` '구성'에 한 줄. 검사는 모든 `*.sh`(새 파일 포함, 주석 줄 제외)에서 `$이름` 바로 뒤의 ASCII 밖 바이트를 찾는다.
+  '한글'이 아니라 'ASCII 밖 문자'로 넓힌 것은 2번의 확인 때문이다. 워크플로 `run:` 블록은 Ubuntu bash 5.2에서만 돌아 넣지 않았다.
+
+## 범위 밖으로 남긴 것
+
+- `.github/pull_request_template.md`의 'R1~R6' 두 곳(관련 규칙, 되돌림 확인 안내). Issue가 정한 범위는 루트 `CLAUDE.md` 세 곳이다.
+- `docs/agent-log.md`의 #74 두 줄의 PR 칸이 '(이 PR)'로 남아 있다(PR #78).
