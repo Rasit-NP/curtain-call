@@ -1,7 +1,7 @@
 # #60 README: 배포 주소, 시연 계정, 실행 방법, 스크린샷
 
 - 기간: 2026-11-28 ~ (2026-11-28 프론트엔드 UI 개선 뒤로 보류, 2026-11-29 다시 시작)
-- Issue: [#60](https://github.com/Rasit-NP/curtain-call/issues/60), PR: 아직 없음
+- Issue: [#60](https://github.com/Rasit-NP/curtain-call/issues/60), PR: [#94](https://github.com/Rasit-NP/curtain-call/pull/94)
 - 관련 결정: [0170](../decisions/0170-readme-korean-only.md)·[0171](../decisions/0171-readme-after-ui-improvement.md)(1차, 사람),
   [0172](../decisions/0172-readme-scope-run-first.md)·[0173](../decisions/0173-readme-screenshots.md)(2차, 사람),
   [0174](../decisions/0174-readme-content.md)·[0175](../decisions/0175-readme-screenshot-method.md)(2차, 에이전트).
@@ -80,6 +80,7 @@
 16. PR 전에 `origin/main`을 받았다. 같은 4단계의 #92(E2E 회원가입, PR #93)가 병합돼 있어 그 위로 rebase했다. 두 목차는 충돌 없이 합쳐졌고 검증 명령은 바뀌지 않았다.
     #91(k6)은 아직 병합 전이라 README '검증'은 세 명령 그대로 두고, #91이 나중에 병합되면 README에 명령을 더하도록 공유 메모를 남겼다.
     `./scripts/verify.sh` 전체가 통과했다(E2E 12개).
+17. PR [#94](https://github.com/Rasit-NP/curtain-call/pull/94)를 만들고 `/code-review low`로 리뷰했다. 지적은 없었다. CI 결과는 PR에서 확인한다.
 
 ## 정책 결정(사람)
 
