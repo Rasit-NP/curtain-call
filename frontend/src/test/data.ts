@@ -9,6 +9,8 @@ export function aPerformance(overrides: Partial<PerformanceSummary> = {}): Perfo
     venue: '대학로 커튼홀',
     startsAt: '2026-12-20T10:00:00Z',
     price: 30000,
+    // 백엔드가 이 작품에 주는 경로(spec 2.5, 결정 0273). 포스터가 없는 공연을 볼 때는 null로 덮어쓴다.
+    posterUrl: '/posters/small-room-hamlet.svg',
     ...overrides,
   };
 }

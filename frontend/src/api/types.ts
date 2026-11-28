@@ -9,6 +9,11 @@ export interface PerformanceSummary {
   startsAt: string;
   /** 1석 가격(원) */
   price: number;
+  /**
+   * 작품 포스터의 같은 출처 경로(예: /posters/small-room-hamlet.svg)이거나 null(spec 5, 결정 0273). 화면은 Poster로 보여 주고, null이면 기본 이미지다.
+   * posterUrl이 생기기 전에 저장된 결제 응답을 같은 멱등 키로 다시 받으면 이 항목이 없다(spec 6.7). Poster는 없음도 null처럼 다룬다.
+   */
+  posterUrl: string | null;
 }
 
 /** 좌석의 API 상태(spec 2.2). 만료된 선점의 좌석은 AVAILABLE로 온다. */

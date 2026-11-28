@@ -91,6 +91,8 @@
   /* 그림자 */
   --shadow-sm: 0 1px 2px rgb(36 31 32 / 0.06);
   --shadow-md: 0 4px 16px rgb(36 31 32 / 0.08);
+  /* 화면 아래 고정 바(위쪽으로 드리우는 그림자) */
+  --shadow-bar: 0 -4px 16px rgb(36 31 32 / 0.08);
 
   /* 크기: 누르는 요소의 높이(44px 이상, WCAG 2.5.5), 좌석 칸 */
   --size-control-md: 2.75rem;
@@ -99,12 +101,17 @@
   --size-seat-max: 2.75rem;
   --size-seat-min: 1.75rem;
   --size-seat-gap: var(--space-1);
+  /* 크기: 공연 포스터(3:4 세로)의 폭. 공연 목록의 휴대폰 목록형, 좌석 선택·결제·내 예매의 작은 포스터(결정 0301) */
+  --size-poster-list: 6rem;
+  --size-poster-thumb: 4.5rem;
 
   /* 배치: 전체 폭, 화면 본문 폭, 좌우 여백 */
   --layout-max-width: 64rem;
   --layout-content-width: 40rem;
   --layout-form-width: 22.5rem;
   --layout-gutter: var(--space-4);
+  /* 좌석 선택의 넓은 화면 요약 칸 폭 */
+  --layout-panel-width: 20rem;
 
   /* 움직임 */
   --duration-fast: 120ms;
@@ -115,6 +122,7 @@
   :root {
     --size-header: 4rem;
     --size-seat-gap: var(--space-2);
+    --size-poster-thumb: 6rem;
     --layout-gutter: var(--space-6);
   }
 }

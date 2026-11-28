@@ -1,8 +1,9 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import type { PerformanceDetail, Seat, SeatStatus } from '../../api/types';
 import { getAccessToken, saveAccessToken } from '../../auth/tokenStorage';
+import { DEFAULT_POSTER_URL } from '../../components/Poster';
 import { aHold, aPerformanceDetail, aSeat } from '../../test/data';
 import {
   HOLDS_PATH,
@@ -14,6 +15,7 @@ import {
   problem,
   type HoldRequestBody,
 } from '../../test/handlers';
+import { expectDecorativePoster, posterIn } from '../../test/poster';
 import { renderApp } from '../../test/renderApp';
 import { server } from '../../test/server';
 
@@ -127,6 +129,26 @@ describe('좌석 선택 화면: 표시', () => {
     expect(page().getByRole('heading', { level: 2, name: '한여름 밤의 꿈' })).toBeInTheDocument();
     expect(page().getByText('2027. 1. 16.(토) 00:30 · 혜화 소극장')).toBeInTheDocument();
     expect(page().getByText('1석 30,000원')).toBeInTheDocument();
+  });
+
+  it('공연 정보 옆에 posterUrl의 포스터를 대체 글 없이(꾸밈 그림) 하나 보여 준다', async () => {
+    await openPage(detail({ posterUrl: '/posters/attic-seagull.svg' }));
+
+    expectDecorativePoster(screen.getByRole('main'), '/posters/attic-seagull.svg');
+  });
+
+  it('posterUrl이 null이면 기본 이미지를 보여 준다', async () => {
+    await openPage(detail({ posterUrl: null }));
+
+    expectDecorativePoster(screen.getByRole('main'), DEFAULT_POSTER_URL);
+  });
+
+  it('포스터를 불러오지 못하면 기본 이미지로 바꾼다', async () => {
+    await openPage(detail({ posterUrl: '/posters/no-such-file.svg' }));
+
+    fireEvent.error(posterIn(screen.getByRole('main')));
+
+    expectDecorativePoster(screen.getByRole('main'), DEFAULT_POSTER_URL);
   });
 
   it('좌석을 gridRow·gridColumn 위치에 그리고, 통로는 빈 칸으로 둔다(표시 번호와 칸이 다른 통로 오른쪽 좌석 포함)', async () => {

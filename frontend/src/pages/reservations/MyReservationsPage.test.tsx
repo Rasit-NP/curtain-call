@@ -1,9 +1,11 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { getAccessToken, saveAccessToken } from '../../auth/tokenStorage';
+import { DEFAULT_POSTER_URL } from '../../components/Poster';
 import { aPerformance, aReservation, aSeatRef } from '../../test/data';
 import { performancesHandler, problem, RESERVATIONS_PATH, reservationsHandler } from '../../test/handlers';
+import { expectDecorativePoster, posterIn } from '../../test/poster';
 import { renderApp } from '../../test/renderApp';
 import { server } from '../../test/server';
 
@@ -68,6 +70,34 @@ describe('내 예매 화면', () => {
     expect(items[1]).toHaveTextContent('2026. 12. 20.(일) 19:00 · 대학로 커튼홀');
     expect(items[1]).toHaveTextContent('좌석 A1, A2');
     expect(items[1]).toHaveTextContent('금액 60,000원');
+  });
+
+  it('예매마다 공연 정보 옆에 posterUrl의 포스터를 대체 글 없이(꾸밈 그림) 보여 주고, posterUrl이 null이면 기본 이미지를 보여 준다', async () => {
+    saveAccessToken('token-1');
+    server.use(
+      reservationsHandler([
+        aReservation({ id: 9, performance: aPerformance({ title: '다락방의 갈매기', posterUrl: '/posters/attic-seagull.svg' }) }),
+        aReservation({ id: 4, performance: aPerformance({ title: '이름 없는 공연', posterUrl: null }) }),
+      ]),
+    );
+
+    renderApp('/reservations');
+
+    const items = await page().findAllByRole('listitem');
+    expect(items).toHaveLength(2);
+    expectDecorativePoster(items[0], '/posters/attic-seagull.svg');
+    expectDecorativePoster(items[1], DEFAULT_POSTER_URL);
+  });
+
+  it('포스터를 불러오지 못하면 기본 이미지로 바꾼다', async () => {
+    saveAccessToken('token-1');
+    server.use(reservationsHandler([aReservation({ performance: aPerformance({ posterUrl: '/posters/no-such-file.svg' }) })]));
+    renderApp('/reservations');
+    const [item] = await page().findAllByRole('listitem');
+
+    fireEvent.error(posterIn(item));
+
+    expectDecorativePoster(item, DEFAULT_POSTER_URL);
   });
 
   it('응답을 받기 전에는 "불러오는 중입니다."를 보여 주고, 받으면 지운다', async () => {
