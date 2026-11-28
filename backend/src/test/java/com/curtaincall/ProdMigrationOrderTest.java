@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -43,6 +44,8 @@ class ProdMigrationOrderTest {
 
     private static final Pattern SCHEMA_MIGRATION = Pattern.compile("V(\\d+)__.+\\.sql");
     private static final String PROBE_TABLE = "later_schema_change_probe";
+    /** #83(닉네임·포스터) 전에 배포 서버에 적용된 마지막 스키마 마이그레이션. */
+    private static final String BEFORE_ISSUE_83 = "6";
 
     @Test
     @DisplayName("시연 데이터가 들어간 운영 DB에도 나중에 더한 스키마 마이그레이션이 적용된다(prod는 out-of-order를 끈 채로)")
@@ -71,6 +74,61 @@ class ProdMigrationOrderTest {
         assertThat(result.migrations).extracting(migration -> migration.version).containsExactly(next.toString());
         assertThat(jdbc.queryForObject("SELECT to_regclass(?)::text", String.class, PROBE_TABLE)).isEqualTo(PROBE_TABLE);
         assertThat(jdbc.queryForList("SELECT username FROM users ORDER BY username", String.class)).isEqualTo(usersBefore);
+    }
+
+    @Test
+    @DisplayName("배포 서버에 이미 있는 시연 계정과 공연에도 닉네임과 포스터가 채워지고, 그 값은 빈 DB에 처음 배포할 때와 같다(Issue #83)")
+    void existingDemoAccountsAndPerformancesGetNicknamesAndPosters() {
+        StandardEnvironment prod = prodEnvironment();
+        List<String> locations = Binder.get(prod).bind("spring.flyway.locations", Bindable.listOf(String.class)).get();
+        boolean outOfOrder = prod.getProperty("spring.flyway.out-of-order", Boolean.class, false);
+
+        // 지금 배포 서버: #83 전 스키마(V6까지)에 닉네임 없는 시연 계정과 포스터 없는 공연이 있다.
+        FreshDatabases.Database existing = FreshDatabases.create("prod_existing_data");
+        Flyway.configure()
+                .dataSource(existing.jdbcUrl(), existing.username(), existing.password())
+                .locations("classpath:db/migration")
+                .target(BEFORE_ISSUE_83)
+                .load()
+                .migrate();
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource(existing));
+        for (int i = 1; i <= 5; i++) {
+            jdbc.update("INSERT INTO users (username, password_hash) VALUES (?, '{noop}demo1234')", "demo" + i);
+        }
+        long venue = jdbc.queryForObject("INSERT INTO venues (name) VALUES ('기존 공연장') RETURNING id", Long.class);
+        insertPerformance(jdbc, "작은 방의 햄릿", venue, "2026-12-01T10:30:00Z");
+        insertPerformance(jdbc, "다락방의 갈매기", venue, "2026-12-02T10:30:00Z");
+        insertPerformance(jdbc, "포스터를 정하지 않은 작품", venue, "2026-12-03T10:30:00Z");
+
+        // 다음 배포: 지금 코드의 마이그레이션과 시연 데이터를 prod 설정 그대로 적용한다.
+        MigrateResult result = flyway(existing, locations, outOfOrder).migrate();
+
+        assertThat(result.success).isTrue();
+        Map<String, String> existingNicknames = nicknamesByUsername(jdbc);
+        assertThat(existingNicknames).containsOnlyKeys("demo1", "demo2", "demo3", "demo4", "demo5").doesNotContainValue(null);
+        assertThat(jdbc.queryForList("SELECT title || ' ' || coalesce(poster_url, 'NULL') FROM performances ORDER BY starts_at", String.class))
+                .containsExactly(
+                        "작은 방의 햄릿 /posters/small-room-hamlet.svg",
+                        "다락방의 갈매기 /posters/attic-seagull.svg",
+                        "포스터를 정하지 않은 작품 NULL");
+
+        // 빈 DB에 처음 배포하면 시연 계정은 반복 마이그레이션(R__demo_users.sql)이 넣는다. 두 길의 닉네임이 같아야 한다.
+        FreshDatabases.Database fresh = FreshDatabases.create("prod_fresh_data");
+        flyway(fresh, locations, outOfOrder).migrate();
+        assertThat(nicknamesByUsername(new JdbcTemplate(dataSource(fresh)))).isEqualTo(existingNicknames);
+    }
+
+    private static void insertPerformance(JdbcTemplate jdbc, String title, long venueId, String startsAt) {
+        jdbc.update("INSERT INTO performances (title, venue_id, starts_at, price) VALUES (?, ?, ?::timestamptz, 30000)",
+                title, venueId, startsAt);
+    }
+
+    private static Map<String, String> nicknamesByUsername(JdbcTemplate jdbc) {
+        Map<String, String> nicknames = new TreeMap<>();
+        jdbc.query("SELECT username, nickname FROM users", row -> {
+            nicknames.put(row.getString("username"), row.getString("nickname"));
+        });
+        return nicknames;
     }
 
     private static Flyway flyway(FreshDatabases.Database database, List<String> locations, boolean outOfOrder) {

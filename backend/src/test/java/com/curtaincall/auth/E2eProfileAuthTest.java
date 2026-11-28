@@ -17,10 +17,14 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MvcResult;
 
+import com.curtaincall.auth.domain.NewAccount;
 import com.curtaincall.support.IntegrationTest;
 import com.curtaincall.support.SeedFiles;
+import com.jayway.jsonpath.JsonPath;
 
 /**
  * e2e 프로필의 보안 설정과 계정 시드(spec 2.5, 6.9).
@@ -36,6 +40,9 @@ class E2eProfileAuthTest extends IntegrationTest {
 
     @Autowired
     private Environment environment;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @BeforeEach
     void applySeed() throws IOException {
@@ -61,12 +68,26 @@ class E2eProfileAuthTest extends IntegrationTest {
             "e2e-user1, e2e-pass1",
             "e2e-user2, e2e-pass2",
     })
-    @DisplayName("시드 계정(시연용 1개, E2E용 2개)으로 로그인할 수 있다")
+    @DisplayName("시드 계정(시연용 1개, E2E용 2개)으로 로그인할 수 있고, 응답의 닉네임은 가입 규칙에 맞는다")
     void seedAccountsCanLogIn(String username, String password) throws Exception {
-        mockMvc.perform(post("/api/auth/login")
+        MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.accessToken").isString());
+                .andExpect(jsonPath("$.accessToken").isString())
+                .andReturn();
+
+        String nickname = JsonPath.read(result.getResponse().getContentAsString(), "$.nickname");
+        assertThat(NewAccount.parse(username, password, nickname)).as("닉네임 %s", nickname)
+                .hasValueSatisfying(account -> assertThat(account.nickname()).isEqualTo(nickname));
+    }
+
+    @Test
+    @DisplayName("시드 계정은 모두 닉네임이 있고, 대소문자를 무시해도 서로 겹치지 않는다(시드 V1000이 닉네임 없이 넣고 V1003이 채운다)")
+    void seedAccountsHaveDistinctNicknames() {
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM users WHERE nickname IS NULL", Integer.class)).isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT count(DISTINCT lower(nickname)) FROM users", Integer.class))
+                .isEqualTo(jdbcTemplate.queryForObject("SELECT count(*) FROM users", Integer.class))
+                .isGreaterThanOrEqualTo(3);
     }
 }

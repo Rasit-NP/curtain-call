@@ -1,5 +1,11 @@
 package com.curtaincall.auth.api;
 
-/** spec 6.1 응답. expiresIn은 초 단위. */
-public record LoginResponse(String accessToken, long expiresIn) {
+import com.curtaincall.auth.application.SignedIn;
+
+/** spec 6.1 응답. 회원가입(spec 6.11)도 같은 모양이다. expiresIn은 초 단위, nickname은 그 계정의 닉네임이다. */
+public record LoginResponse(String accessToken, long expiresIn, String nickname) {
+
+    public static LoginResponse from(SignedIn signedIn) {
+        return new LoginResponse(signedIn.token().value(), signedIn.token().expiresInSeconds(), signedIn.nickname());
+    }
 }

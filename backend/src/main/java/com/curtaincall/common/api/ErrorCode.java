@@ -17,6 +17,8 @@ public enum ErrorCode {
     HOLD_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "한 공연에서 최대 4석까지 가질 수 있습니다."),
     HOLD_EXPIRED(HttpStatus.CONFLICT, "선점 시간이 만료되었습니다."),
     PERFORMANCE_STARTED(HttpStatus.CONFLICT, "이미 시작된 공연입니다."),
+    USERNAME_TAKEN(HttpStatus.CONFLICT, "이미 사용 중인 아이디입니다."),
+    NICKNAME_TAKEN(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.");
 
     /** 프레임워크·컨테이너가 정한 상태 중 INVALID_INPUT으로 바꾸는 것(spec 3.1: 표에 있는 코드만 쓴다). */

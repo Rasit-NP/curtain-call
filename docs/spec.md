@@ -1,6 +1,6 @@
 # 커튼콜 명세
 
-커튼콜의 도메인 모델, API, 화면 동작을 정한다. 규칙(R1~R7)과 오류 코드 표의 원본은 루트 `CLAUDE.md`이고,
+커튼콜의 도메인 모델, API, 화면 동작을 정한다. 규칙(R1~R8)과 오류 코드 표의 원본은 루트 `CLAUDE.md`이고,
 이 문서는 그것을 구현할 수 있는 수준으로 구체화한다. 이 문서와 `CLAUDE.md`가 어긋나거나 이 문서에 없는 규칙이
 필요하면 구현하지 말고 사람에게 넘긴다.
 
@@ -23,10 +23,10 @@ CGV 예매 방식을 따른다.
 
 | 엔티티 | 주요 속성 | 설명 |
 |---|---|---|
-| 사용자(User) | `id`, `username`, `passwordHash` | `username`은 고유하다. 지금은 시드로만 만든다(2.5). 회원가입은 로드맵 2([#64](https://github.com/Rasit-NP/curtain-call/issues/64))의 3단계 Issue에서 정한다([결정 0181](decisions/0181-signup-in-scope.md)). |
+| 사용자(User) | `id`, `username`, `passwordHash`, `nickname` | 회원가입(6.11)이나 시드(2.5)로 만든다. `username`은 고유하다. `nickname`은 로그인한 뒤 화면 헤더에 "OO님"으로 보이는 이름이고, NFC로 바꾼 값을 입력한 대소문자 그대로 둔다. 같은 닉네임 판정은 2.2를 따르고 그 기준으로 고유하다(R8). 바꾸는 기능은 없다(8장). 아이디·비밀번호·닉네임 규칙은 6.11이다([결정 0270](decisions/0270-signup-nickname-poster-adopted.md)). |
 | 공연장(Venue) | `id`, `name`, 좌석 배치 | `name`은 고유하고 공연 응답의 `venue`로 나간다. 좌석 배치는 공연장마다 다르고, 통로와 빈자리까지 표현한다. |
 | 공연장 좌석 배치(VenueSeat) | `id`, `venueId`, `row`, `number`, `gridRow`, `gridColumn` | 공연장 배치의 좌석 하나다. 같은 공연장에서 (`row`, `number`)는 고유하고 (`gridRow`, `gridColumn`)은 겹치지 않는다. |
-| 공연(Performance) | `id`, `title`, `venueId`, `startsAt`, `price` | 날짜와 시간이 정해진 한 회차다. 한 공연장에서 열린다. `price`는 1석 가격(원)이고 전석이 같다. 같은 공연장에 같은 `startsAt`의 공연은 하나뿐이다(유니크 제약, 2.5의 공연 주기 생성). |
+| 공연(Performance) | `id`, `title`, `venueId`, `startsAt`, `price`, `posterUrl` | 날짜와 시간이 정해진 한 회차다. 한 공연장에서 열린다. `price`는 1석 가격(원)이고 전석이 같다. 같은 공연장에 같은 `startsAt`의 공연은 하나뿐이다(유니크 제약, 2.5의 공연 주기 생성). `posterUrl`은 작품 포스터의 같은 출처 경로이거나 없음이다. 포스터는 작품마다 정해져 있다(2.5, [결정 0270](decisions/0270-signup-nickname-poster-adopted.md)). |
 | 좌석(Seat) | `id`, `performanceId`, `row`, `number`, `gridRow`, `gridColumn`, `status`, `holdId` | 공연마다 있고, 공연을 만들 때 그 공연장 배치를 복사한다. 그래서 같은 공연장의 공연은 같은 배치다. (`performanceId`, `row`, `number`)는 고유하고 (`performanceId`, `gridRow`, `gridColumn`)은 겹치지 않는다. 표시 이름은 `{row}{number}`(예: `A3`)다([결정 0080](decisions/0080-frontend-seat-selection-human.md)). 좌석 위치는 아래 '좌석 위치'를 따른다. `status`는 `AVAILABLE`, `HELD`, `SOLD`. `holdId`는 지금 이 좌석을 잡은 선점이고 `HELD`일 때만 있다. 만료된 선점의 좌석을 새 선점이 덮어쓰면 한 좌석이 두 선점의 좌석 목록에 들어 있게 되므로, 좌석을 잡은 선점은 이 값으로 판단한다. |
 | 선점(Hold) | `id`, `userId`, `performanceId`, 좌석 1~4개, `createdAt`, `expiresAt`, `status` | 한 공연의 좌석 묶음을 결제 전에 잡아 둔다. `expiresAt`은 `createdAt` + 5분(R3)이고 늘리지 않는다. `status`는 `ACTIVE`, `RELEASED`, `PAID`. |
 | 예매(Reservation) | `id`, `userId`, `performanceId`, 좌석, `amount`, `reservedAt` | 결제가 승인된 선점으로 만든다. 취소 기능은 없다. |
@@ -62,6 +62,8 @@ CGV 예매 방식을 따른다.
   - 공연 단위 조건이라 좌석·선점 조건보다 먼저 본다: 오류 표에서 `404 NOT_FOUND` 다음, 다른 `409` 앞이다([결정 0231](decisions/0231-r7-error-order.md)).
     예를 들어 19:00 공연을 18:56에 선점하고(만료 19:01) 19:02에 결제하면 `HOLD_EXPIRED`가 아니라 `PERFORMANCE_STARTED`다.
   - 시작한 공연의 선점도 해제할 수 있다([결정 0232](decisions/0232-r7-release-unchanged.md)). 해제는 예매를 만들지 않는다.
+- **같은 닉네임(R8)**: 두 닉네임을 표준 형태(NFC)로 바꾼 뒤 대소문자를 무시해 같으면 같은 닉네임이다(예: `Kim`이 있으면 `kim`·`KIM`도 같다).
+  화면에 보이는 글자는 NFC로 바꿔도 같다. 저장과 표시는 NFC로 바꾼 값을 입력한 대소문자 그대로 한다.
 - 현재 시각은 주입한 `Clock`으로만 얻는다.
 
 ### 2.3 상태 전이
@@ -88,6 +90,10 @@ CGV 예매 방식을 따른다.
 - R4: 결제를 처리하는 동안 그 선점의 좌석을 다른 선점이 가져가지 못한다. 좌석을 잠근 뒤 현재 시각을 읽어 만료를 판정하고,
   판정을 통과했으면 모의 결제가 늦게 끝나도 결제를 마친다.
 - R5: 같은 사용자의 같은 키 결제 요청은 하나씩 처리한다. 나중 요청은 먼저 온 요청이 끝날 때까지 기다렸다가 6.7.1대로 응답을 받는다.
+- R8: 같은 아이디나 같은 닉네임(2.2)의 가입 요청이 동시에 와도 한 명만 가입된다. 나머지는 `409 USERNAME_TAKEN` 또는 `409 NICKNAME_TAKEN`이고 `500`이 나면 안 된다.
+  중복은 미리 조회하지 않고 DB 유니크 제약(아이디, 대소문자를 무시한 닉네임)으로 판정한다. 조회한 뒤 넣으면 그 사이에 다른 요청이 같은 값을 넣을 수 있기 때문이다.
+  같은 값을 넣은 다른 요청이 아직 끝나지 않았으면 그 요청이 끝날 때까지 기다렸다가, 그쪽이 가입됐으면 409, 실패했으면 이 요청이 가입된다([결정 0271](decisions/0271-signup-impl.md)).
+  가입은 아래 잠금 순서(사용자 행 → 선점 행 → 좌석)와 관계없다.
 - 잠금 순서는 사용자 행 → 선점 행 → 좌석(`id` 오름차순) 하나다. 요청마다 필요한 잠금만 이 순서로 건다.
   모든 요청이 같은 순서로 잠그므로 선점, 결제, 해제가 서로 교착 상태가 되지 않는다.
 
@@ -110,7 +116,8 @@ E2E를 돌릴 수 있게 날짜와 상관없이 최소한 다음을 넣는다.
 - 시작하지 않은 공연(R7) 2개 이상, 공연마다 빈 좌석 5석 이상(시나리오 3은 5번째 좌석이 필요하다).
   시드 파일의 공연은 일시가 고정이라 날짜가 지나면 시작한 공연이 되어 목록에서 빠지고, 공연 주기 생성이 만든 공연이 이 조건을 채운다.
 - 배치가 서로 다른 공연장, 통로나 빈자리가 있는 배치
-- 시연용 계정 1개(README에 안내)와 E2E용 계정 2개(시나리오 2의 '다른 사용자')
+- 시연용 계정 1개(README에 안내)와 E2E용 계정 2개(시나리오 2의 '다른 사용자'). 모든 계정에 가입 규칙(6.11)에 맞는 닉네임이 있다([결정 0272](decisions/0272-seed-nicknames.md)).
+- 모든 공연에 작품의 포스터 경로가 있다([결정 0273](decisions/0273-poster-url-storage.md)).
 
 공연장, 배치, 공연, 일시, 가격 같은 시드 값은 샘플 데이터다. 코드와 테스트는 시드 값에 기대지 않는다(테스트는 데이터를 직접 만들고,
 시드 테스트는 위 조건만 확인한다). E2E도 공연·좌석 ID나 제목을 가정하지 않고 공연 목록·상세 API로 찾는다(6.9).
@@ -124,8 +131,11 @@ E2E를 돌릴 수 있게 날짜와 상관없이 최소한 다음을 넣는다.
   같은 공연장·시작 시각의 공연이 이미 있으면 건너뛰고 그 공연은 건드리지 않는다. 그래서 다시 돌려도 중복이 생기지 않는다.
 - 공연 좌석은 그 공연장 배치를 복사하고 모두 `AVAILABLE`이다(2.1).
 - 제목·가격·시각(평일 19:30, 주말 15:00)은 시드 값이다. 지난 공연은 지우지 않는다. R7로 목록에서 빠진다.
+- 포스터 경로는 작품마다 정해져 있다(사람이 정한 값, [결정 0270](decisions/0270-signup-nickname-poster-adopted.md)): '작은 방의 햄릿'은 `/posters/small-room-hamlet.svg`,
+  '다락방의 갈매기'는 `/posters/attic-seagull.svg`. 파일은 프론트엔드의 `public/posters/`에 있고 웹 서버가 같은 출처로 준다. 공연을 만들 때 제목·가격과 함께 넣는다.
 - E2E 초기화(6.9)도 시드 파일을 다시 실행한 뒤 공연 주기 생성을 부른다.
-- `prod`에는 시드 파일 대신 운영 시연 데이터(공연장·배치, 시연 계정)를 넣는다. 운영의 공연은 공연 주기 생성만 만든다.
+- `prod`에는 시드 파일 대신 운영 시연 데이터(공연장·배치, 닉네임이 있는 시연 계정)를 넣는다. 운영의 공연은 공연 주기 생성만 만든다.
+  배포 서버에 이미 있던 시연 계정과 공연은 닉네임·포스터 경로가 생길 때 마이그레이션이 같은 값으로 채운다([결정 0272](decisions/0272-seed-nicknames.md), [0273](decisions/0273-poster-url-storage.md)).
 - 공연 등록(8장)과 다르다. 정해진 시연용 일정을 서버가 채울 뿐이고, 공연을 만들거나 바꾸는 API·화면·권한은 없다.
 
 ## 3. API 공통
@@ -186,6 +196,7 @@ E2E를 돌릴 수 있게 날짜와 상관없이 최소한 다음을 넣는다.
 | 메서드 | 경로 | 인증 | 설명 |
 |---|---|---|---|
 | POST | `/api/auth/login` | 공개 | 로그인 |
+| POST | `/api/auth/signup` | 공개 | 회원가입(6.11) |
 | GET | `/api/performances` | 공개 | 공연 목록 |
 | GET | `/api/performances/{performanceId}` | 공개 | 공연 상세와 좌석 |
 | POST | `/api/holds` | 필요 | 좌석 묶음 선점 |
@@ -203,7 +214,7 @@ E2E를 돌릴 수 있게 날짜와 상관없이 최소한 다음을 넣는다.
 같은 이름의 객체는 모든 응답에서 모양이 같다.
 
 ```text
-PerformanceSummary { id, title, venue, startsAt, price }
+PerformanceSummary { id, title, venue, startsAt, price, posterUrl }
 Seat               { id, row, number, gridRow, gridColumn, status }   status: AVAILABLE | HELD | SOLD
 SeatRef            { id, row, number }
 Hold               { id, status, performance: PerformanceSummary, seats: SeatRef[], amount, expiresAt }
@@ -211,6 +222,8 @@ Hold               { id, status, performance: PerformanceSummary, seats: SeatRef
 Reservation        { id, performance: PerformanceSummary, seats: SeatRef[], amount, reservedAt }
 ```
 
+- `PerformanceSummary.posterUrl`은 작품 포스터의 같은 출처 경로(예: `/posters/small-room-hamlet.svg`)이거나 `null`이다. `null`이어도 항목은 빠지지 않고,
+  화면은 기본 이미지를 보여 준다. 다른 출처의 주소는 오지 않는다([결정 0273](decisions/0273-poster-url-storage.md)).
 - 좌석 목록은 `row`, `number` 오름차순이다. `row`는 문자열 코드 포인트 순서, `number`는 숫자 순서다(`A2`가 `A10`보다 앞).
 - `Seat.gridRow`·`gridColumn`은 2.1 '좌석 위치'의 격자 위치다. 화면은 이 값을 CSS Grid의 `grid-row`·`grid-column`에 넣어 그린다.
 - `Hold.status`는 유효한 선점이면 `ACTIVE`, 만료된 선점이면 `EXPIRED`다. 해제·결제된 선점은 응답으로 나오지 않는다(조회하면 404).
@@ -230,10 +243,11 @@ Reservation        { id, performance: PerformanceSummary, seats: SeatRef[], amou
 `200 OK`:
 
 ```json
-{ "accessToken": "eyJhbGciOiJIUzI1NiJ9...", "expiresIn": 3600 }
+{ "accessToken": "eyJhbGciOiJIUzI1NiJ9...", "expiresIn": 3600, "nickname": "시연관객" }
 ```
 
-`expiresIn`은 초 단위다.
+`expiresIn`은 초 단위다. `nickname`은 그 계정의 닉네임이다. 화면은 토큰과 함께 저장해 헤더에 "OO님"으로 보여 준다.
+닉네임을 바꾸는 기능이 없어 저장한 값이 낡지 않으므로 내 정보 API(`GET /api/me`)는 두지 않는다.
 
 | 순서 | 상태 | code | 상황 |
 |---|---|---|---|
@@ -247,7 +261,8 @@ Reservation        { id, performance: PerformanceSummary, seats: SeatRef[], amou
 
 ```json
 [
-  { "id": 1, "title": "작은 방의 햄릿", "venue": "대학로 커튼홀", "startsAt": "2026-12-20T10:00:00Z", "price": 30000 }
+  { "id": 1, "title": "작은 방의 햄릿", "venue": "대학로 커튼홀", "startsAt": "2026-12-20T10:00:00Z", "price": 30000,
+    "posterUrl": "/posters/small-room-hamlet.svg" }
 ]
 ```
 
@@ -262,6 +277,7 @@ Reservation        { id, performance: PerformanceSummary, seats: SeatRef[], amou
   "venue": "대학로 커튼홀",
   "startsAt": "2026-12-20T10:00:00Z",
   "price": 30000,
+  "posterUrl": "/posters/small-room-hamlet.svg",
   "seats": [
     { "id": 101, "row": "A", "number": 1, "gridRow": 1, "gridColumn": 1, "status": "AVAILABLE" },
     { "id": 102, "row": "A", "number": 2, "gridRow": 1, "gridColumn": 2, "status": "HELD" },
@@ -297,7 +313,8 @@ Reservation        { id, performance: PerformanceSummary, seats: SeatRef[], amou
 {
   "id": 31,
   "status": "ACTIVE",
-  "performance": { "id": 1, "title": "작은 방의 햄릿", "venue": "대학로 커튼홀", "startsAt": "2026-12-20T10:00:00Z", "price": 30000 },
+  "performance": { "id": 1, "title": "작은 방의 햄릿", "venue": "대학로 커튼홀", "startsAt": "2026-12-20T10:00:00Z", "price": 30000,
+                   "posterUrl": "/posters/small-room-hamlet.svg" },
   "seats": [
     { "id": 101, "row": "A", "number": 1 },
     { "id": 104, "row": "A", "number": 4 }
@@ -372,7 +389,8 @@ Idempotency-Key: 6f1c2e7a-0b5d-4c1e-9a7f-2d3b4c5e6f70
   "amount": 60000,
   "reservation": {
     "id": 5,
-    "performance": { "id": 1, "title": "작은 방의 햄릿", "venue": "대학로 커튼홀", "startsAt": "2026-12-20T10:00:00Z", "price": 30000 },
+    "performance": { "id": 1, "title": "작은 방의 햄릿", "venue": "대학로 커튼홀", "startsAt": "2026-12-20T10:00:00Z", "price": 30000,
+                     "posterUrl": "/posters/small-room-hamlet.svg" },
     "seats": [
       { "id": 101, "row": "A", "number": 1 },
       { "id": 104, "row": "A", "number": 4 }
@@ -451,6 +469,47 @@ Idempotency-Key: 6f1c2e7a-0b5d-4c1e-9a7f-2d3b4c5e6f70
 ### 6.10 `GET /actuator/health` 상태 확인
 
 공개. E2E의 서버 준비 확인에 쓴다. Actuator 기본 응답(`{"status":"UP"}`)을 그대로 쓴다.
+
+### 6.11 `POST /api/auth/signup` 회원가입
+
+공개. 정책은 Issue [#83](https://github.com/Rasit-NP/curtain-call/issues/83)에서 사람이 정했다([결정 0270](decisions/0270-signup-nickname-poster-adopted.md)).
+가입하면 곧바로 로그인된 상태가 된다.
+
+요청(비밀번호 확인 칸은 화면에서만 비교하고 보내지 않는다. 이메일 같은 다른 개인정보는 받지 않는다):
+
+```json
+{ "username": "curtain_fan", "password": "비밀번호", "nickname": "커튼콜관객" }
+```
+
+`201 Created`: 로그인 응답(6.1)과 같은 모양이다.
+
+```json
+{ "accessToken": "eyJhbGciOiJIUzI1NiJ9...", "expiresIn": 3600, "nickname": "커튼콜관객" }
+```
+
+| 항목 | 규칙 |
+|---|---|
+| `username` | 영문 소문자·숫자·`-`·`_`로 4~20자, 첫 글자는 영문 소문자. 대문자가 섞이면 소문자로 바꾸지 않고 거절한다. |
+| `password` | 8~64자, 공백을 뺀 ASCII 출력 문자(0x21~0x7E)만. 문자 종류 조합은 강제하지 않는다. `username`과 같으면 거절한다. 서버는 해시(BCrypt)만 저장한다. |
+| `nickname` | 필수. 표준 형태(NFC)로 바꾼 뒤 완성형 한글(가~힣)·영문 대소문자·숫자로 2~10자. 공백, 특수문자, 자음이나 모음만 있는 글자는 받지 않는다. NFC로 바꾼 값을 입력한 대소문자 그대로 저장한다. |
+
+- 공백을 잘라 내거나 다른 문자로 바꿔 받지 않는다. 화면도 같은 규칙을 먼저 검사해 칸 아래에 이유를 보여 주고, 서버 검사는 마지막 방어선이다.
+- 비밀번호 규칙의 근거: BCrypt는 앞의 72바이트만 쓰는데 ASCII 64자는 늘 그 안이다. 한글 입력 상태로 친 비밀번호(예: `ㅔㅁㄴㄴㅈㅐㄱㅇ`)도 막는다.
+  NIST SP 800-63B는 조합 강제 대신 길이를 보라고 한다.
+
+| 순서 | 상태 | code | 상황 |
+|---|---|---|---|
+| 1 | 400 | `INVALID_INPUT` | 항목이 없거나(`null` 포함) 문자열이 아니거나 위 규칙에 맞지 않음, 비밀번호가 아이디와 같음, 본문이 올바른 JSON이 아님 |
+| 2 | 409 | `USERNAME_TAKEN` | 이미 있는 아이디(R8). 아이디와 닉네임이 둘 다 겹쳐도 이것 하나만 준다. |
+| 3 | 409 | `NICKNAME_TAKEN` | 이미 있는 닉네임(R8, 같은 닉네임 판정은 2.2) |
+
+- 오류 응답의 모양(`code` 하나)은 다른 엔드포인트와 같다.
+- 아이디 '중복 확인' API는 두지 않는다. 확인한 뒤 가입하기 전에 다른 사람이 같은 아이디를 가져갈 수 있어서, 어차피 가입 요청에서 다시 판정해야 하기 때문이다.
+- 로그인(6.1)은 지금처럼 아이디가 있는지 숨긴다(`INVALID_CREDENTIALS`). 가입은 중복을 알려 줘야 하므로 아이디나 닉네임이 있는지는 드러나는데, 이것은 받아들인다.
+- 공개 API라 토큰을 붙이지 않는다. 잘못된 토큰을 붙이면 다른 공개 API처럼 `401 AUTH_REQUIRED`다(3.1).
+- 화면 흐름(4단계 회원가입 화면 Issue가 구현한다): 경로는 `/signup`이고, 로그인 화면 아래와 로그인 전의 헤더에 '회원가입' 링크를 둔다.
+  로그인한 상태로 `/signup`에 오면 공연 목록으로 보낸다. 가입하면 원래 보던 화면으로 돌아가고, 돌아갈 화면이 없으면 공연 목록으로 간다.
+  닉네임은 로그인한 뒤 헤더의 '로그아웃' 옆에 "OO님"으로만 보여 준다.
 
 ## 7. 화면(프론트엔드)
 
@@ -598,6 +657,8 @@ Idempotency-Key: 6f1c2e7a-0b5d-4c1e-9a7f-2d3b4c5e6f70
 | `HOLD_LIMIT_EXCEEDED` | 한 공연에서 최대 4석까지 예매할 수 있습니다. |
 | `HOLD_EXPIRED` | 좌석 선점 시간(5분)이 지났습니다. 좌석을 다시 선택해 주세요. |
 | `PERFORMANCE_STARTED` | 이미 시작된 공연이라 예매할 수 없습니다. |
+| `USERNAME_TAKEN` | 이미 사용 중인 아이디입니다. |
+| `NICKNAME_TAKEN` | 이미 사용 중인 닉네임입니다. |
 | `INTERNAL_ERROR` | 일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요. |
 | (응답 없음) | 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요. |
 
@@ -644,7 +705,8 @@ Idempotency-Key: 6f1c2e7a-0b5d-4c1e-9a7f-2d3b4c5e6f70
   - 공연 등록: 관리자 역할과 권한이 필요하고, 핵심 규칙(R1~R7)과 거리가 멀다. 공연과 좌석은 시드와 공연 주기 생성으로 만든다(2.5).
     공연 주기 생성은 정해진 시연용 일정을 서버가 채우는 것이라 공연을 만들거나 바꾸는 API·화면·관리자 권한이 없다([결정 0230](decisions/0230-r7-and-performance-generation-adopted.md)).
 - 지난 공연의 삭제·정리: 지난 공연은 지우지 않는다. R7로 목록에서 빠지고, 내 예매에는 그대로 보인다.
-- 회원가입은 로드맵 2에서 범위에 넣었다. 세부 정책(받는 항목, 아이디·비밀번호 규칙, API, 오류 코드, 새 규칙, 화면 흐름)은 3단계 Issue에서 정한다(2.1).
+- 회원가입(6.11)에서 우선은 만들지 않는 것: 이메일·휴대폰 인증, 비밀번호 찾기·변경, 닉네임 변경, 회원 탈퇴, 소셜 로그인, 가입 횟수 제한과 CAPTCHA,
+  아이디 중복 확인 API, 내 정보 API(`GET /api/me`). 이메일 같은 개인정보는 받지 않는다([결정 0270](decisions/0270-signup-nickname-poster-adopted.md)).
 
 ## 9. 결정 기록
 

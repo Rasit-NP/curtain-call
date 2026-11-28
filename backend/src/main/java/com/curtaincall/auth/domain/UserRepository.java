@@ -3,7 +3,9 @@ package com.curtaincall.auth.domain;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface UserRepository extends JpaRepository<User, Long> {
 
@@ -17,4 +19,25 @@ public interface UserRepository extends JpaRepository<User, Long> {
      */
     @Query(value = "SELECT id FROM users WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
     Optional<Long> lockById(long id);
+
+    /**
+     * 회원가입(R8, 결정 0271): 아이디(uk_users_username)와 닉네임(uk_users_nickname_lower, 대소문자 무시) 중 하나라도 이미 있으면 넣지 않는다.
+     * 넣었으면 1, 넣지 않았으면 0이다. 자기 트랜잭션에서 바로 커밋한다.
+     *
+     * <p>같은 아이디나 닉네임을 넣은 다른 트랜잭션이 아직 커밋하지 않았으면 그쪽이 끝날 때까지 기다린다. 그쪽이 커밋하면 0이고(그 뒤의 조회로
+     * 어느 쪽이 겹쳤는지 본다), 되돌려지면 이 요청이 넣어 1이다. 그래서 동시에 와도 한 명만 넣고, 나머지는 유니크 위반 예외(500) 없이 0을 받는다.
+     */
+    @Transactional
+    @Modifying
+    @Query(value = """
+            INSERT INTO users (username, password_hash, nickname)
+            VALUES (:username, :passwordHash, :nickname)
+            ON CONFLICT DO NOTHING""", nativeQuery = true)
+    int insertIfAbsent(String username, String passwordHash, String nickname);
+
+    boolean existsByUsername(String username);
+
+    /** 대소문자를 무시하고 같은 닉네임이 있는지(R8). 유니크 인덱스와 같은 식(lower)으로 비교한다. */
+    @Query("select count(u) > 0 from User u where lower(u.nickname) = lower(:nickname)")
+    boolean existsByNicknameIgnoringCase(String nickname);
 }

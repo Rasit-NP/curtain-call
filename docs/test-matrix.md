@@ -1,9 +1,9 @@
 # 규칙-테스트 대응표
 
-R1~R7(루트 `CLAUDE.md`)마다 정상·실패·경계값 테스트를 어느 계층에서 검증할지 정한다.
+R1~R8(루트 `CLAUDE.md`)마다 정상·실패·경계값 테스트를 어느 계층에서 검증할지 정한다.
 동작의 기준은 [`spec.md`](spec.md)이고, 괄호 안의 숫자는 그 문서의 절 번호다.
 
-현황(2026-11-29): 백엔드 첫 설정(#5)에서 공통 오류 응답, 상태 확인, 테스트 기반 테스트를 썼다. 프론트엔드 첫 설정(#6)에서 공통 API 클라이언트·토큰 저장·안내 문구 테스트와 R6 토큰 첨부 테스트(프론트)를 썼다. 인증 단계에서 백엔드(#27)는 로그인 API·토큰 검증·401 AUTH_REQUIRED·계정 시드 테스트를, 프론트엔드(#28)는 로그인 화면·인증 가드(테스트용 화면)·401 AUTH_REQUIRED 공통 처리 테스트를 썼다. 조회 단계에서 백엔드(#35)는 공연 목록·상세 API(공개 경로 R6 포함), 공연장별 좌석 배치, 공연·좌석 시드 테스트를, 프론트엔드(#36)는 공연 목록·내 예매 화면, 공통 헤더와 로그아웃, 내 예매 화면의 실제 경로로 R6 가드 테스트를 썼다. 선점 단계에서 프론트엔드(#42)는 공연 상세·선점 API 함수, 좌석 선택 화면(격자 배치, 4석 선택, 선점 요청의 응답별 처리), 좌석 선택 화면의 실제 경로로 R1·R2·R6 프론트 테스트를 썼다. 백엔드(#41)는 선점 생성 API(R1·R2·R3·R6), 같은 좌석·같은 사용자 동시 요청, 선점 스키마, 공연 상세의 만료 반영 테스트를 썼다. 3단계 뒤 점검 수정에서 백엔드(#45)는 경로 long 값의 엄격한 해석(공연 상세, 모든 경로)과 공연 상세·선점 응답의 좌석 row 정렬 통합 테스트를 썼다. 선점 조회·해제 단계에서 백엔드(#51)는 선점 조회·해제 API(R2·R3·R6), 같은 선점의 동시 해제, 만료된 선점의 해제와 다른 사용자의 선점이 겹치는 경우, 선점·좌석의 해제 상태 전이 테스트를 썼다. 결제 화면 단계에서 프론트엔드(#52)는 선점 조회·해제·결제 API 함수, 결제·예매 확인 화면(표시, 결제 응답별 처리, 멱등 키, 떠날 때의 해제), 결제 화면의 실제 경로로 R3·R4·R5·R6 프론트 테스트를 썼고, 로드맵에서 넘겨받은 정책(떠난 뒤 온 선점·로그인 성공, code 없는 502·503·504, AUTH_REQUIRED 문구)을 테스트로 고정했다. 결제 단계에서 백엔드(#55)는 결제 API(R4, R5의 Idempotency-Key 헤더 검증, R6), 모의 결제, 내 예매 API, 예매 좌석을 함께 세는 4석 한도(R2), 결제와 선점·해제가 겹치는 동시성, 결제된 선점의 조회·해제, 예매·결제 스키마 테스트를 썼다. 멱등 키 단계에서 백엔드(#56)는 R5의 멱등 기록(같은 키의 결과 저장·재사용, 같은 키 동시 요청, 500 미저장), 오류 표 3번의 자리, 멱등 기록 스키마, 모의 결제의 '다음 호출 실패' 테스트를 썼다. 마무리 단계의 정리(#61)에서 헤더의 AUTH_REQUIRED 테스트 2개에 `R6:`을 붙여 R6 행으로 옮겼다. 마무리 단계에서 E2E 첫 설정(#59)은 e2e 프로필의 데이터 초기화 API(등록 조건, 비우고 시드를 다시 넣음, 두 번 연달아, 빈 DB, 초기화 뒤 로그인·시드 조건), e2e 프로필의 DB 주소 없음, E2E 시나리오 1~4(기본 흐름, R1, R2, R6)를 썼다. 로드맵 2의 1단계에서 뮤테이션 테스트 기준선(#69)은 PIT로 살아남은 변이를 분류해, R6 토큰 검증(sub 값, 주입한 시계, exp 없음, 인코더·디코더) 단위 테스트, R6 `WWW-Authenticate` 통합 테스트, R1 선점 없는 HELD 좌석 판정, R5 저장 응답의 상태·code 일치와 응답 한 번만 채우기, 선점의 null 좌석 id, 공백뿐인 서명 키 테스트를 더했다. 2단계의 백엔드 배포 준비(#71)는 운영(prod) 프로필을 환경변수 이름으로 띄워 R6 초기화 경로(토큰 없이 401, 유효한 토큰이면 404), 운영 시연 데이터(시연 계정 demo1~demo5만, 공연장·배치만, 다시 실행해도 그대로), 나중에 더한 스키마 마이그레이션의 적용, 상태 확인 테스트를 더하고, 컨테이너 이미지 확인 스크립트를 두었다. 2단계(배포)의 프론트엔드 배포 준비(#72)는 R7(`409 PERFORMANCE_STARTED`)의 좌석 선택·결제 화면 처리, 시연 안내 배너, 운영 웹 이미지 확인 스크립트를 더했다. 2단계의 지난 공연과 공연 주기 생성(#73)은 R7의 백엔드 행(공연 목록·상세·선점·결제의 시작 1초 전과 시작 시각, 오류 검사 순서, 그대로인 선점 조회·해제와 내 예매, 판정 단위 테스트), 공연 주기 생성(일정, 생성기, 스케줄러 등록, 공연장·시작 시각 유니크 제약, prod에서 시작할 때 생성), 날짜가 지나도 시드 조건을 만족하는 시드·초기화 테스트를 더했다. 2단계의 배포 파이프라인(#74)은 배포 잡의 실행 조건과 비밀값 위치, 운영 Compose의 조건, 배포 스크립트(이미지 태그·순서 꼬임·빌드와 확인·되돌리기·공개 주소 확인) 하네스 테스트를 더했다. 2단계 뒤 환경 개선(#79)은 모든 셸 스크립트에서 한글 등 ASCII 밖 문자 바로 앞의 변수를 `${...}`로 감쌌는지 보는 하네스 테스트(검사기와 검사 목록 포함)를 더했다. CI와 CD 분리(#81)는 두 워크플로의 트리거와 잡, 두 verify 잡이 같은지, 이벤트별 검증 범위 하네스 테스트를 더하고 배포 잡·비밀값 테스트가 CD를 보게 고쳤다.
+현황(2026-11-29): 백엔드 첫 설정(#5)에서 공통 오류 응답, 상태 확인, 테스트 기반 테스트를 썼다. 프론트엔드 첫 설정(#6)에서 공통 API 클라이언트·토큰 저장·안내 문구 테스트와 R6 토큰 첨부 테스트(프론트)를 썼다. 인증 단계에서 백엔드(#27)는 로그인 API·토큰 검증·401 AUTH_REQUIRED·계정 시드 테스트를, 프론트엔드(#28)는 로그인 화면·인증 가드(테스트용 화면)·401 AUTH_REQUIRED 공통 처리 테스트를 썼다. 조회 단계에서 백엔드(#35)는 공연 목록·상세 API(공개 경로 R6 포함), 공연장별 좌석 배치, 공연·좌석 시드 테스트를, 프론트엔드(#36)는 공연 목록·내 예매 화면, 공통 헤더와 로그아웃, 내 예매 화면의 실제 경로로 R6 가드 테스트를 썼다. 선점 단계에서 프론트엔드(#42)는 공연 상세·선점 API 함수, 좌석 선택 화면(격자 배치, 4석 선택, 선점 요청의 응답별 처리), 좌석 선택 화면의 실제 경로로 R1·R2·R6 프론트 테스트를 썼다. 백엔드(#41)는 선점 생성 API(R1·R2·R3·R6), 같은 좌석·같은 사용자 동시 요청, 선점 스키마, 공연 상세의 만료 반영 테스트를 썼다. 3단계 뒤 점검 수정에서 백엔드(#45)는 경로 long 값의 엄격한 해석(공연 상세, 모든 경로)과 공연 상세·선점 응답의 좌석 row 정렬 통합 테스트를 썼다. 선점 조회·해제 단계에서 백엔드(#51)는 선점 조회·해제 API(R2·R3·R6), 같은 선점의 동시 해제, 만료된 선점의 해제와 다른 사용자의 선점이 겹치는 경우, 선점·좌석의 해제 상태 전이 테스트를 썼다. 결제 화면 단계에서 프론트엔드(#52)는 선점 조회·해제·결제 API 함수, 결제·예매 확인 화면(표시, 결제 응답별 처리, 멱등 키, 떠날 때의 해제), 결제 화면의 실제 경로로 R3·R4·R5·R6 프론트 테스트를 썼고, 로드맵에서 넘겨받은 정책(떠난 뒤 온 선점·로그인 성공, code 없는 502·503·504, AUTH_REQUIRED 문구)을 테스트로 고정했다. 결제 단계에서 백엔드(#55)는 결제 API(R4, R5의 Idempotency-Key 헤더 검증, R6), 모의 결제, 내 예매 API, 예매 좌석을 함께 세는 4석 한도(R2), 결제와 선점·해제가 겹치는 동시성, 결제된 선점의 조회·해제, 예매·결제 스키마 테스트를 썼다. 멱등 키 단계에서 백엔드(#56)는 R5의 멱등 기록(같은 키의 결과 저장·재사용, 같은 키 동시 요청, 500 미저장), 오류 표 3번의 자리, 멱등 기록 스키마, 모의 결제의 '다음 호출 실패' 테스트를 썼다. 마무리 단계의 정리(#61)에서 헤더의 AUTH_REQUIRED 테스트 2개에 `R6:`을 붙여 R6 행으로 옮겼다. 마무리 단계에서 E2E 첫 설정(#59)은 e2e 프로필의 데이터 초기화 API(등록 조건, 비우고 시드를 다시 넣음, 두 번 연달아, 빈 DB, 초기화 뒤 로그인·시드 조건), e2e 프로필의 DB 주소 없음, E2E 시나리오 1~4(기본 흐름, R1, R2, R6)를 썼다. 로드맵 2의 1단계에서 뮤테이션 테스트 기준선(#69)은 PIT로 살아남은 변이를 분류해, R6 토큰 검증(sub 값, 주입한 시계, exp 없음, 인코더·디코더) 단위 테스트, R6 `WWW-Authenticate` 통합 테스트, R1 선점 없는 HELD 좌석 판정, R5 저장 응답의 상태·code 일치와 응답 한 번만 채우기, 선점의 null 좌석 id, 공백뿐인 서명 키 테스트를 더했다. 2단계의 백엔드 배포 준비(#71)는 운영(prod) 프로필을 환경변수 이름으로 띄워 R6 초기화 경로(토큰 없이 401, 유효한 토큰이면 404), 운영 시연 데이터(시연 계정 demo1~demo5만, 공연장·배치만, 다시 실행해도 그대로), 나중에 더한 스키마 마이그레이션의 적용, 상태 확인 테스트를 더하고, 컨테이너 이미지 확인 스크립트를 두었다. 2단계(배포)의 프론트엔드 배포 준비(#72)는 R7(`409 PERFORMANCE_STARTED`)의 좌석 선택·결제 화면 처리, 시연 안내 배너, 운영 웹 이미지 확인 스크립트를 더했다. 2단계의 지난 공연과 공연 주기 생성(#73)은 R7의 백엔드 행(공연 목록·상세·선점·결제의 시작 1초 전과 시작 시각, 오류 검사 순서, 그대로인 선점 조회·해제와 내 예매, 판정 단위 테스트), 공연 주기 생성(일정, 생성기, 스케줄러 등록, 공연장·시작 시각 유니크 제약, prod에서 시작할 때 생성), 날짜가 지나도 시드 조건을 만족하는 시드·초기화 테스트를 더했다. 2단계의 배포 파이프라인(#74)은 배포 잡의 실행 조건과 비밀값 위치, 운영 Compose의 조건, 배포 스크립트(이미지 태그·순서 꼬임·빌드와 확인·되돌리기·공개 주소 확인) 하네스 테스트를 더했다. 2단계 뒤 환경 개선(#79)은 모든 셸 스크립트에서 한글 등 ASCII 밖 문자 바로 앞의 변수를 `${...}`로 감쌌는지 보는 하네스 테스트(검사기와 검사 목록 포함)를 더했다. CI와 CD 분리(#81)는 두 워크플로의 트리거와 잡, 두 verify 잡이 같은지, 이벤트별 검증 범위 하네스 테스트를 더하고 배포 잡·비밀값 테스트가 CD를 보게 고쳤다. 3단계의 회원가입 API와 닉네임, 공연 포스터 주소(#83)는 R8 행(같은 아이디·닉네임 동시 가입, 대소문자·NFC가 다른 같은 닉네임, 커밋하지 않은 같은 행을 기다리기), 회원가입 입력 규칙의 경계값 단위 테스트, 회원가입 API, 로그인 응답의 닉네임, 회원가입 공개 경로(R6), 사용자 스키마, 공연 응답의 posterUrl과 포스터 주소 제약, 시드·운영 시연 계정의 닉네임과 공연의 포스터(배포 서버에 이미 있는 행 포함), 새 오류 코드 문구 테스트를 더했다.
 
 ## 읽는 법
 
@@ -168,7 +168,7 @@ R1~R7(루트 `CLAUDE.md`)마다 정상·실패·경계값 테스트를 어느 �
 | 실패 | R6: Bearer 뒤가 비었거나 Bearer가 아닌 인증 헤더는 토큰이 없는 것과 같이 401 AUTH_REQUIRED다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/AuthenticationTest.java`) |
 | 경계 | R6: exp 1초 전과 exp와 같은 시각의 토큰은 허용하고, exp 1초 뒤 토큰은 401 AUTH_REQUIRED다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/AuthenticationTest.java`) |
 | 경계 | R6: 공연 목록과 공연 상세는 토큰 없이 200이다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/PerformanceApiTest.java`) |
-| 경계 | R6: 인증 없이 열리는 경로(POST 로그인, GET 공연, GET health)는 토큰 없이 인증 검사를 지나고, 공개 경로라도 정해진 메서드가 아니면 401 AUTH_REQUIRED다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/AuthenticationTest.java`) |
+| 경계 | R6: 인증 없이 열리는 경로(POST 로그인, POST 회원가입, GET 공연, GET health)는 토큰 없이 인증 검사를 지나고, 공개 경로라도 정해진 메서드가 아니면 401 AUTH_REQUIRED다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/AuthenticationTest.java`) |
 | 실패 | R6: 로그인하지 않고 내 예매 화면에 들어가면 로그인 화면으로 보내고, 로그인하면 내 예매 화면으로 돌아온다(실제 경로) | 프론트 | 작성(`frontend/src/pages/reservations/MyReservationsPage.test.tsx`) |
 | 실패 | R6: 로그인 전에 헤더의 내 예매를 누르면 로그인 화면으로 가고, 로그인하면 내 예매 화면으로 온다 | 프론트 | 작성(`frontend/src/components/Header.test.tsx`) |
 | 실패 | R6: 내 예매 요청이 401 AUTH_REQUIRED면 화면이 따로 처리하지 않아도 공통 처리로 로그인 화면에 가고, 로그인하면 내 예매로 돌아온다 | 프론트 | 작성(`frontend/src/pages/reservations/MyReservationsPage.test.tsx`) |
@@ -246,20 +246,58 @@ R1~R7(루트 `CLAUDE.md`)마다 정상·실패·경계값 테스트를 어느 �
 | 실패 | R7: 409 PERFORMANCE_STARTED 뒤 '공연 목록' 링크를 누르면 해제 요청을 보낸 뒤 공연 목록으로 간다 | 프론트 | 작성(`frontend/src/pages/payment/PaymentPage.test.tsx`) |
 | 경계 | R7: 409 PERFORMANCE_STARTED가 아닌 결제 오류에는 '공연 목록' 링크를 보여 주지 않는다 | 프론트 | 작성(`frontend/src/pages/payment/PaymentPage.test.tsx`) |
 
+## R8. 같은 아이디·닉네임으로 동시에 가입하면 한 명만 성공
+
+> 같은 아이디나 같은 닉네임으로 가입 요청이 동시에 들어오면 한 명만 성공한다. 나머지는 `409 USERNAME_TAKEN` 또는 `409 NICKNAME_TAKEN`.
+> 닉네임은 한글을 표준 형태(NFC)로 바꾸고 대소문자를 무시해 같은지 판정한다. 아이디와 닉네임이 둘 다 겹치면 `USERNAME_TAKEN`이다.
+
+중복은 DB 유니크 제약(아이디, `lower(nickname)`)과 `INSERT … ON CONFLICT DO NOTHING`으로 판정한다(결정 0271). 동시성 테스트는 10건을 동시에 보내기를 5회 반복하고,
+경합 순서를 시간에 기대지 않고 만드는 테스트(다른 연결이 커밋하지 않은 같은 행을 넣은 채로 가입 요청을 보내 그 요청이 기다리는 것을 확인)를 함께 둔다.
+회원가입 화면은 4단계 Issue 몫이라 프론트 행은 아직 없다.
+
+| 구분 | 테스트 | 계층 | 상태 |
+|---|---|---|---|
+| 정상 | R8: 아이디와 닉네임이 모두 다르면 이미 있는 계정과 상관없이 가입된다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/api/SignupApiTest.java`) |
+| 정상 | R8: 아이디와 닉네임이 모두 다른 가입 요청 10개가 동시에 오면 모두 201이다 | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/auth/SignupConcurrencyTest.java`) |
+| 실패 | R8: 이미 있는 아이디로 가입하면 409 USERNAME_TAKEN이고 계정이 늘지 않는다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/api/SignupApiTest.java`) |
+| 실패 | R8: 이미 있는 닉네임으로 가입하면 409 NICKNAME_TAKEN이고 계정이 늘지 않는다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/api/SignupApiTest.java`) |
+| 실패 | R8: 아이디와 닉네임이 둘 다 겹치면 409 USERNAME_TAKEN 하나만 준다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/api/SignupApiTest.java`) |
+| 실패 | R8: 같은 아이디로 가입 요청 10개가 동시에 오면 201은 1건, 나머지는 409 USERNAME_TAKEN이고 500은 없다(5회 반복) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/auth/SignupConcurrencyTest.java`) |
+| 실패 | R8: 아이디는 다르고 닉네임이 대소문자만 다르거나 같은 가입 요청 10개가 동시에 오면 201은 1건, 나머지는 409 NICKNAME_TAKEN이다(5회 반복) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/auth/SignupConcurrencyTest.java`) |
+| 실패 | R8: 아이디와 닉네임이 모두 같은 가입 요청 10개가 동시에 와도 201은 1건이고, 나머지는 둘 다 겹치므로 409 USERNAME_TAKEN이다(5회 반복) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/auth/SignupConcurrencyTest.java`) |
+| 실패 | R8: 같은 아이디의 행을 넣은 다른 트랜잭션이 커밋하지 않았으면 가입 요청은 기다리고, 그쪽이 커밋하면 500이 아니라 409 USERNAME_TAKEN이다 | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/auth/SignupConcurrencyTest.java`) |
+| 실패 | R8: 대소문자만 다른 닉네임의 행을 넣은 다른 트랜잭션이 커밋하지 않았으면 가입 요청은 기다리고, 그쪽이 커밋하면 409 NICKNAME_TAKEN이다 | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/auth/SignupConcurrencyTest.java`) |
+| 정상 | R8: 같은 아이디·닉네임의 행을 넣은 다른 트랜잭션이 되돌려지면 기다리던 가입 요청은 201로 가입된다 | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/auth/SignupConcurrencyTest.java`) |
+| 경계 | R8: 닉네임은 대소문자를 무시하고 같은지 판정한다(Kim이 있으면 kim·KIM·kIm은 409 NICKNAME_TAKEN) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/api/SignupApiTest.java`) |
+| 경계 | R8: 닉네임은 DB에서 대소문자를 무시하고 유일하다(Kim이 있으면 kim·KIM도 넣을 수 없다) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/domain/UserSchemaTest.java`) |
+| 경계 | R8: NFC가 아닌 형태(첫가끝 자모로 나눈 한글)의 닉네임은 NFC로 바꿔 받는다. 같은 닉네임 판정과 저장은 이 값으로 한다 | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/auth/domain/NewAccountTest.java`) |
+| 경계 | R8: NFC가 아닌 형태로 보낸 한글 닉네임은 NFC로 저장하고, NFC 닉네임과 같은 닉네임으로 판정한다(어느 쪽이 먼저여도 409 NICKNAME_TAKEN) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/api/SignupApiTest.java`) |
+| 경계 | R8: 아이디는 다르고 한글 닉네임을 NFC·NFD 형태로 섞은 가입 요청 10개가 동시에 오면 201은 1건, 나머지는 409 NICKNAME_TAKEN이다(5회 반복) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/auth/SignupConcurrencyTest.java`) |
+
 ## 규칙 밖 명세 동작
 
-R1~R7에 직접 속하지 않지만 명세에 정한 동작이다. 테스트 이름에 규칙 번호를 붙이지 않는다.
+R1~R8에 직접 속하지 않지만 명세에 정한 동작이다. 테스트 이름에 규칙 번호를 붙이지 않는다.
 
 | 동작 | 테스트 | 계층 | 상태 |
 |---|---|---|---|
-| 로그인(6.1) | 로그인에 성공하면 200과 accessToken, expiresIn 3600을 주고, 토큰의 sub는 사용자 id, exp는 발급 시각 + 1시간이다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/api/LoginApiTest.java`) |
+| 로그인(6.1) | 로그인에 성공하면 200과 accessToken, expiresIn 3600, 그 계정의 nickname을 주고, 토큰의 sub는 사용자 id, exp는 발급 시각 + 1시간이다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/api/LoginApiTest.java`) |
 | 로그인(6.1) | 없는 아이디와 틀린 비밀번호는 모두 401 INVALID_CREDENTIALS다(설명도 같다) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/api/LoginApiTest.java`) |
-| 로그인(6.1) | 아이디 대소문자나 앞뒤 공백이 다르면 다른 아이디로 보고, 비밀번호가 BCrypt 한도(72바이트)를 넘어도 500이 아니라 401 INVALID_CREDENTIALS다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/api/LoginApiTest.java`) |
+| 로그인(6.1) | 아이디 대소문자나 앞뒤 공백이 다르면 다른 아이디로 보고, 비밀번호가 BCrypt 한도(72바이트)를 넘어도(한글 30자 = 90바이트 포함) 500이 아니라 401 INVALID_CREDENTIALS다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/api/LoginApiTest.java`) |
 | 로그인(6.1) | 아이디나 비밀번호가 없거나 비었거나 공백뿐이면, 또는 본문이 없거나 JSON이 아니면 400 INVALID_INPUT이다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/api/LoginApiTest.java`) |
+| 회원가입(6.11) | 아이디는 영문 소문자로 시작하고 영문 소문자·숫자·-·_로 4자(최소)~20자(최대)면 받고, 3자·21자이거나 대문자·공백·그 밖의 문자가 있거나 첫 글자가 영문 소문자가 아니면 거절한다 | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/auth/domain/NewAccountTest.java`) |
+| 회원가입(6.11) | 비밀번호는 공백을 뺀 ASCII 출력 문자로 8자(최소)~64자(최대)면 받고 조합은 보지 않으며, 7자·65자이거나 공백·한글·ASCII 밖 문자·제어 문자가 있으면 거절한다. 아이디와 같은 비밀번호는 거절한다 | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/auth/domain/NewAccountTest.java`) |
+| 회원가입(6.11) | 닉네임은 완성형 한글·영문 대소문자·숫자로 2자(최소)~10자(최대)면 받고 대소문자는 그대로 두며, 1자·11자이거나 공백·자음이나 모음만 있는 글자·특수문자가 있으면 거절한다. 글자 수는 NFC로 바꾼 뒤 센다. 항목이 없으면 거절한다 | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/auth/domain/NewAccountTest.java`) |
+| 회원가입(6.11) | 가입하면 201과 로그인 응답과 같은 모양(accessToken, expiresIn 3600, nickname)을 주고, 계정은 해시한 비밀번호와 닉네임으로 생긴다(토큰의 sub는 새 사용자 id) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/api/SignupApiTest.java`) |
+| 회원가입(6.11, R6) | 가입 응답으로 받은 토큰으로 곧바로 인증이 필요한 API(내 예매)를 부를 수 있고, 가입한 계정으로 로그인하면 응답에 입력한 대소문자 그대로의 닉네임이 있다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/api/SignupApiTest.java`) |
+| 회원가입(6.11) | 규칙의 경계값(아이디 4·20자, 비밀번호 8·64자, 닉네임 2·10자)은 201이고, 규칙에 맞지 않는 값·항목 없음·null·문자열이 아닌 값·깨진 JSON은 400 INVALID_INPUT이며 계정이 생기지 않는다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/api/SignupApiTest.java`) |
+| 회원가입(6.11) | 입력 검증(400)이 중복 검사(409)보다 먼저다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/api/SignupApiTest.java`) |
+| 사용자 스키마(2.1) | 아이디는 DB에서 유일하고, 닉네임이 다르면 넣을 수 있으며 대소문자 그대로 남고, 10자까지 저장된다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/domain/UserSchemaTest.java`) |
 | 공연(6.2, 6.3) | 공연 목록은 시작 시각 오름차순(같으면 id 순)이고, 없는 공연의 상세는 404 NOT_FOUND다(0·음수, `-0`·`+0`·`00`, long 범위 끝 포함) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/PerformanceApiTest.java`) |
 | 공연(6.2) | 공연이 없으면 공연 목록은 빈 목록이다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/PerformanceApiTest.java`) |
-| 공연(5, 6.2) | 공연 목록 항목은 PerformanceSummary(id, title, venue, startsAt, price)이고 venue는 공연장 이름이다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/PerformanceApiTest.java`) |
-| 공연(5, 6.3) | 공연 상세는 PerformanceSummary에 seats를 더하고, 좌석은 id·row·number·gridRow·gridColumn·status다. 좌석은 row, number 오름차순(number는 숫자 순)이고 그 공연의 좌석만 나온다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/PerformanceApiTest.java`) |
+| 공연(5, 6.2) | 공연 목록 항목은 PerformanceSummary(id, title, venue, startsAt, price, posterUrl)이고 venue는 공연장 이름, posterUrl은 포스터의 같은 출처 경로다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/PerformanceApiTest.java`) |
+| 공연(5, 6.3) | 공연 상세는 PerformanceSummary(posterUrl 포함)에 seats를 더하고, 좌석은 id·row·number·gridRow·gridColumn·status다. 좌석은 row, number 오름차순(number는 숫자 순)이고 그 공연의 좌석만 나온다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/PerformanceApiTest.java`) |
+| 공연(5, 6.2, 6.3) | 포스터가 없는 공연은 공연 목록과 공연 상세에서 posterUrl이 null이다(항목은 빠지지 않는다) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/PerformanceApiTest.java`) |
+| 공연 스키마(2.1, 5) | 포스터 주소는 같은 출처의 경로면 저장되고, 다른 출처(`https://`, `//`, `/\`)·상대 경로·빈 값·공백·쿼리는 DB가 막으며, 없어도(NULL) 저장된다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/domain/PerformanceSchemaTest.java`) |
 | 공연(6.3) | 좌석 status는 API 상태다: AVAILABLE·SOLD는 저장 상태 그대로이고 HELD는 실제 선점으로 만든다. 선점 전 단계(#35)의 저장 상태 테스트를 지우지 않고 R3 행('공연 상세는 만료 시각 1초 전까지 HELD, 만료 시각부터 AVAILABLE')의 테스트로 바꿨다(#41) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/PerformanceApiTest.java`) |
 | 공연(6.3) | performanceId가 정수가 아니면(long 범위 밖 포함) 400 INVALID_INPUT이다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/PerformanceApiTest.java`) |
 | 공연(6.3) | performanceId가 ASCII 10진 정수 표기가 아니면(공백, 16진수 `0x`·`0X`·`#`, ASCII가 아닌 숫자) 있는 공연을 가리키는 값이라도 400 INVALID_INPUT이다(결정 0090) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/PerformanceApiTest.java`) |
@@ -274,7 +312,7 @@ R1~R7에 직접 속하지 않지만 명세에 정한 동작이다. 테스트 이
 | 좌석(2.3) | 선점이 잡은 좌석을 해제하면 AVAILABLE이 되고 holdId를 비우며, HELD가 아닌 좌석은 해제할 수 없다 | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/performance/domain/SeatTest.java`) |
 | 좌석(2.3) | 결제가 승인되면 선점이 잡은 좌석은 SOLD가 되고 holdId를 비우며, 결제하는 선점이 잡지 않은 좌석(다른 선점의 좌석, AVAILABLE, 이미 SOLD)은 팔 수 없다 | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/performance/domain/SeatTest.java`) |
 | 선점(2.3, 6.7) | 결제하면 저장 상태가 PAID가 되어 만료 시각 전이라도 유효하지 않고, ACTIVE가 아닌 선점은 결제할 수 없다. 조회·해제·결제할 수 있는 선점은 요청한 사용자의 ACTIVE 선점이다. 결제 금액은 가격 × 좌석 수다 | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/hold/domain/HoldTest.java`) |
-| 선점(6.4) | 선점에 성공하면 201 Hold다: status ACTIVE, performance는 PerformanceSummary, seats는 row·number 오름차순의 SeatRef, amount는 가격 × 좌석 수, expiresAt은 요청 시각 + 5분 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/hold/api/HoldApiTest.java`) |
+| 선점(6.4) | 선점에 성공하면 201 Hold다: status ACTIVE, performance는 PerformanceSummary(posterUrl 포함), seats는 row·number 오름차순의 SeatRef, amount는 가격 × 좌석 수, expiresAt은 요청 시각 + 5분 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/hold/api/HoldApiTest.java`) |
 | 선점(6.4) | 없는 공연이나 그 공연에 없는 좌석으로 선점하면 404 NOT_FOUND이고 아무 좌석도 선점되지 않는다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/hold/api/HoldApiTest.java`) |
 | 선점(6.4) | performanceId·seatIds가 없거나, 비었거나, 양수가 아니거나, 정수가 아니거나(소수·숫자 문자열, 결정 0072), seatIds에 중복이 있으면 400 INVALID_INPUT이고 아무 좌석도 선점되지 않는다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/hold/api/HoldApiTest.java`) |
 | 선점(6.4) | 선점 오류는 6.4 표의 순서로 처음 걸린 하나만 돌려준다(401 → 400 → 404 → 409 HOLD_LIMIT_EXCEEDED → 409 SEAT_ALREADY_HELD) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/hold/api/HoldApiTest.java`) |
@@ -304,7 +342,7 @@ R1~R7에 직접 속하지 않지만 명세에 정한 동작이다. 테스트 이
 | 결제(2.4) | 같은 선점에 결제와 해제가 동시에 오면 하나씩 처리된다. 결제가 먼저 승인되면 해제는 404 NOT_FOUND, 결제가 먼저 거절되면 해제는 204다 | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/payment/PaymentConcurrencyTest.java`) |
 | 결제(2.4) | 결제와 다른 사용자의 같은 좌석 선점(반대 순서)이 동시에 와도 결제는 201, 선점은 409 SEAT_ALREADY_HELD이고 교착 상태로 500이 나지 않는다(50회 반복, 결제를 0~10ms 늦게 보내 순서를 섞음, 결정 0143) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/payment/PaymentConcurrencyTest.java`) |
 | 내 예매(6.8) | 내 예매만 최신순(reservedAt 내림차순, 같으면 id 내림차순)으로 돌려준다(다른 사용자의 예매, 거절된 결제, 해제한 선점 제외) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationApiTest.java`) |
-| 내 예매(5, 6.8) | 내 예매의 모양은 Reservation이다: performance는 PerformanceSummary, seats는 row·number 오름차순의 SeatRef, amount, reservedAt | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationApiTest.java`) |
+| 내 예매(5, 6.8) | 내 예매의 모양은 Reservation이다: performance는 PerformanceSummary(posterUrl 포함), seats는 row·number 오름차순의 SeatRef, amount, reservedAt | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationApiTest.java`) |
 | 내 예매(6.8) | 예매가 없으면 []다(유효한 선점만 있어도 예매가 아니다) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationApiTest.java`) |
 | 예매·결제(2.1) | 한 선점으로 예매는 하나, 한 좌석은 예매 하나에만 들어가고, 결제는 SUCCEEDED일 때만 예매가 있으며 상태는 SUCCEEDED·FAILED만이다(DB 제약, 결정 0140) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/domain/ReservationSchemaTest.java`) |
 | 멱등 기록(2.1, 6.7.1) | 저장한 응답은 상태와 본문이 함께 있거나 함께 없고, 상태는 201·402·404·409만이다. 선점은 없는 선점 id여도 저장하고(404 저장), 사용자는 있는 사용자여야 한다(DB 제약, 결정 0150) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/payment/domain/IdempotencyRecordSchemaTest.java`) |
@@ -328,23 +366,26 @@ R1~R7에 직접 속하지 않지만 명세에 정한 동작이다. 테스트 이
 | E2E 지원(6.9) | 초기화 뒤에도 시드 계정(demo, e2e-user1, e2e-user2)으로 로그인할 수 있고(초기화 전에 비밀번호를 바꿔 둠), 시드 조건(2.5)을 만족한다(초기화 전에 빈 좌석을 모두 없앰) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/testsupport/TestDataResetApiTest.java`) |
 | E2E 지원(6.9) | e2e가 아닌 프로필에서 POST /api/test-support/reset은 토큰 없이 401 AUTH_REQUIRED, 유효한 토큰이면 404 NOT_FOUND다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/AuthenticationTest.java`) |
 | E2E 지원(6.9) | prod 프로필의 실제 컨텍스트에는 reset 컨트롤러와 서비스가 등록되지 않는다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/ProdProfileTest.java`) |
-| 시드(2.5) | 시드 계정(시연용 demo, E2E용 e2e-user1·e2e-user2)으로 로그인할 수 있다(시드 파일을 실제 스키마에서 실행) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/E2eProfileAuthTest.java`) |
+| 시드(2.5) | 시드 계정(시연용 demo, E2E용 e2e-user1·e2e-user2)으로 로그인할 수 있고 응답의 닉네임은 가입 규칙에 맞으며, 모든 시드 계정에 닉네임이 있고 서로 겹치지 않는다(시드 파일을 실제 스키마에서 실행) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/E2eProfileAuthTest.java`) |
 | 시드(2.5) | 공연장·공연 시드(시드 파일 + 공연 주기 생성, #73)를 실제 스키마에서 실행하면 공연이 2개 이상이고 공연 상세마다 빈 좌석이 5석 이상이며, 공연 좌석은 그 공연장 배치와 같고, 배치가 다른 공연장과 통로·빈자리가 있는 배치가 있다(값이 아닌 성질만 확인) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/PerformanceSeedTest.java`) |
+| 시드(2.5) | 시드의 모든 공연(시드 파일의 고정 일시 공연과 공연 주기 생성이 만든 공연)에 작품의 포스터 경로가 있다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/PerformanceSeedTest.java`) |
+| 공연 주기 생성(2.5) | 작품마다 정한 포스터 경로를 쓰고('작은 방의 햄릿'은 /posters/small-room-hamlet.svg, '다락방의 갈매기'는 /posters/attic-seagull.svg), 만든 공연에 그 경로가 들어간다 | 백엔드 단위·통합 | 작성(`backend/src/test/java/com/curtaincall/performance/domain/PerformanceScheduleTest.java`, `backend/src/test/java/com/curtaincall/performance/application/PerformanceGeneratorTest.java`) |
 | 공연 주기 생성(2.5) | 공연장마다 한국 시간 내일부터 7일 동안 하루 한 회차를 정하고(오늘은 만들지 않음), 모두 지금보다 뒤이며 제목은 비어 있지 않고 가격은 0 이상이다(값이 아닌 성질만 확인) | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/performance/domain/PerformanceScheduleTest.java`) |
 | 공연 주기 생성(2.5) | 날짜는 한국 시간으로 센다(한국 시간 23:59:59와 자정), 같은 날이면 같은 일정, 다음 날이면 하루씩 밀린다, 앞의 두 공연장은 작품이 다르다, 공연장이 없으면 만들 공연이 없다 | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/performance/domain/PerformanceScheduleTest.java`) |
 | 공연 주기 생성(2.5) | 고정한 시계로 돌리면 공연장마다 내일부터 7일의 공연이 하루 하나씩 생기고 만든 수를 돌려준다. 공연 좌석은 공연장 배치와 같고 모두 AVAILABLE이다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/application/PerformanceGeneratorTest.java`) |
 | 공연 주기 생성(2.5) | 같은 날 다시 돌려도 공연·좌석이 늘지 않고(중복 없음), 다음 날 돌리면 새 마지막 날만 더한다. 같은 공연장·시작 시각의 공연이 이미 있으면 그 공연(제목, 좌석 상태)을 건드리지 않고 건너뛴다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/application/PerformanceGeneratorTest.java`) |
 | 공연 주기 생성(2.5) | 나중에 더한 공연장도 다음 실행에서 공연이 생기고, 만든 공연은 공연 목록·상세에 나오며, 공연장이 없으면 아무것도 만들지 않는다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/application/PerformanceGeneratorTest.java`) |
 | 공연 주기 생성(2.5) | test가 아닌 프로필(local, e2e, prod, 프로필 없음)에서는 스케줄러를 등록하고 컨텍스트가 뜰 때 한 번 만들며, test에서는 등록하지 않는다. 매일 한국 시간 00:05에 다시 돈다(DB 없이) | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/performance/infra/PerformanceGenerationSchedulerTest.java`) |
-| 공연 주기 생성(2.5) | prod로 뜨면 따로 설정하지 않아도 공연 주기 생성이 돌아, 공연장마다 시작 전 공연이 있고 공연 좌석은 공연장 배치와 같다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/ProdProfileTest.java`) |
+| 공연 주기 생성(2.5) | prod로 뜨면 따로 설정하지 않아도 공연 주기 생성이 돌아, 공연장마다 시작 전 공연이 있고 공연 좌석은 공연장 배치와 같으며 모든 공연에 포스터가 있다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/ProdProfileTest.java`) |
 | 공연(2.1) | 같은 공연장에 시작 시각이 같은 공연은 저장할 수 없고(DB 유니크 제약), 다른 공연장이거나 다른 시각(1초 차이)이면 저장할 수 있다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/domain/PerformanceSchemaTest.java`) |
 | 상태 확인(6.10) | `GET /actuator/health`는 200 `{"status":"UP"}`이다(다른 속성 없음) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/HealthCheckTest.java`) |
 | 상태 확인(6.10) | prod 프로필로 환경변수(DB_URL 등)의 DB에 붙어 뜨고, `GET /actuator/health`는 200 `{"status":"UP"}`이다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/ProdProfileTest.java`) |
-| 운영 시연 데이터(#71) | 운영 시연 계정 demo1~demo5는 비밀번호 demo1234로 로그인된다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/ProdProfileTest.java`) |
+| 운영 시연 데이터(#71, #83) | 운영 시연 계정 demo1~demo5는 비밀번호 demo1234로 로그인되고, 응답의 닉네임은 가입 규칙에 맞으며 서로 겹치지 않는다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/ProdProfileTest.java`) |
 | 운영 시연 데이터(#71) | 운영에는 E2E 계정(e2e-user1, e2e-user2)과 로컬 시드의 demo가 없어 401 INVALID_CREDENTIALS이고, 계정은 시연 계정 다섯 개뿐이다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/ProdProfileTest.java`) |
 | 운영 시연 데이터(#71) | 운영 DB에는 배치가 다른 공연장 2곳 이상과 통로·빈자리가 있는 배치가 있고, 시연 데이터 스크립트는 공연과 공연 좌석을 넣지 않는다(#73에서 'DB에 공연이 없다'를 바꿈. 공연은 공연 주기 생성이 만든다) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/ProdProfileTest.java`) |
 | 운영 시연 데이터(#71) | 시연 데이터 스크립트를 이미 들어간 DB에 다시 실행해도 계정·공연장·배치가 늘거나 바뀌지 않는다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/ProdProfileTest.java`) |
 | 운영 시연 데이터(#71) | 시연 데이터가 들어간 운영 DB에도 나중에 더한 스키마 마이그레이션(지금 가장 큰 버전 + 1)이 out-of-order 없이 적용된다(초기화하지 않는 배포 서버, 결정 0213) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/ProdMigrationOrderTest.java`) |
+| 운영 시연 데이터(#83) | 배포 서버에 이미 있는 시연 계정과 공연에도 닉네임과 포스터가 채워지고(포스터를 정하지 않은 제목은 NULL), 계정의 닉네임은 빈 DB에 처음 배포할 때와 같다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/ProdMigrationOrderTest.java`) |
 | 결제 화면(7.3) | 화면 제목 '결제' 아래에 공연 제목, 일시(한국 시간)·장소, 좌석, 금액, 제한 시간 안내와 '결제하기'·'뒤로 가기'를 보여 주고, 남은 시간은 보여 주지 않는다 | 프론트 | 작성(`frontend/src/pages/payment/PaymentPage.test.tsx`) |
 | 결제 화면(7.3) | 결제는 POST /api/payments(holdId)를 보내고, 승인되면 제목을 '예매 완료'로 바꾸고 완료 문구(`role="status"`), 공연·좌석·금액, '내 예매' 링크를 보여 주며 결제 버튼·'뒤로 가기'·제한 안내를 지운다 | 프론트 | 작성(`frontend/src/pages/payment/PaymentPage.test.tsx`) |
 | 결제 화면(7.3) | 402면 안내 문구와 함께 다시 결제할 수 있고, 다시 누르면 이전 문구를 지운다 | 프론트 | 작성(`frontend/src/pages/payment/PaymentPage.test.tsx`) |

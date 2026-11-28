@@ -140,7 +140,7 @@
 | [0233](0233-r7-impl.md) | R7 구현: 판정은 Performance.hasStartedAt 한 곳, 목록은 쿼리(startsAt > now)로 거르고, 한 요청 안에서는 같은 현재 시각으로 판정한다 | 에이전트 결정 |
 | [0234](0234-performance-generation-impl.md) | 공연 주기 생성 구현: 백엔드 안의 스케줄러가 시작할 때와 매일 00:05(한국 시간)에 내일부터 7일의 공연을 채운다. 공연장·시작 시각 유니크 제약으로 건너뛴다 | 에이전트 결정 |
 | [0235](0235-seed-with-performance-generation.md) | local·e2e 시드는 시드 파일과 공연 주기 생성을 합친 것이다. E2E 초기화도 시드 파일 뒤에 생성기를 부르고, 고정 일시 시드 파일은 그대로 둔다 | 에이전트 결정 |
-| [0236](0236-pit-targets-r7.md) | 뮤테이션 측정 대상(개정): R1~R7을 판정하거나 규칙의 오류 코드를 내는 17개 클래스. R7의 Performance와 PerformanceQueryService를 더하고 기준 93%는 그대로 | 에이전트 결정 |
+| [0236](0236-pit-targets-r7.md) | 뮤테이션 측정 대상(개정): R1~R7을 판정하거나 규칙의 오류 코드를 내는 17개 클래스. R7의 Performance와 PerformanceQueryService를 더하고 기준 93%는 그대로 | 대체됨(→0274) |
 | [0240](0240-deploy-pipeline-adopted.md) | 배포 파이프라인 정책: verify를 통과한 main 커밋만 Lightsail VM 한 대에 Docker Compose(Caddy)로 배포하고 배포 뒤 상태 확인. 서버·도메인·GitHub 비밀값은 사람이 준비 | 채택 |
 | [0241](0241-deploy-downtime-allowed.md) | 배포 중 끊김: 우선 컨테이너를 바꾸는 동안의 짧은 끊김을 허용하고, 이후 무중단 배포로 전환한다 | 채택 |
 | [0242](0242-image-transfer-over-ssh.md) | 이미지 전달: 보관소 없이 Actions에서 만든 이미지를 SSH로 서버에 보낸다(docker save/load). 워크플로 토큰은 contents: read 그대로 | 에이전트 결정 |
@@ -151,3 +151,8 @@
 | [0260](0260-split-ci-cd-adopted.md) | CI와 CD를 다른 워크플로로: PR 검증은 CI(ci.yml), main push의 전체 검증과 배포는 CD(cd.yml). PR checks에는 verify만, workflow_run은 쓰지 않는다 | 채택 |
 | [0261](0261-deploy-job-in-cd.md) | 배포 구현(개정): 배포 잡은 CD 워크플로(cd.yml)에서 같은 워크플로의 verify를 기다리는 두 번째 잡이다. 나머지는 0244 그대로(0244 대체) | 에이전트 결정 |
 | [0262](0262-ci-cd-verify-job-sync.md) | CI·CD 구성: 두 워크플로의 verify 잡은 주석까지 똑같이 두고 하네스가 비교한다. 검증 범위는 이벤트로 가르고, 동시 실행은 CI만 PR마다 묶는다 | 에이전트 결정 |
+| [0270](0270-signup-nickname-poster-adopted.md) | 회원가입(아이디·비밀번호·닉네임 규칙, POST /api/auth/signup, 409 USERNAME_TAKEN·NICKNAME_TAKEN, R8)과 로그인 응답의 nickname, 공연 포스터 주소(posterUrl) | 채택 |
+| [0271](0271-signup-impl.md) | 회원가입 구현: 입력 규칙은 NewAccount 한곳, 중복은 DB 유니크 제약(아이디, lower(닉네임))과 INSERT … ON CONFLICT DO NOTHING으로 판정하고 막혔을 때만 어느 쪽인지 조회한다 | 에이전트 결정 |
+| [0272](0272-seed-nicknames.md) | 기존 계정의 닉네임: 로컬 시드는 시연관객·E2E관객1·E2E관객2, 운영 시연 계정은 시연관객1~5. 배포 서버에 이미 있는 행은 V7이, 빈 DB는 시드·R__가 같은 값을 넣는다 | 에이전트 결정 |
+| [0273](0273-poster-url-storage.md) | 포스터 주소 저장: 공연 행의 poster_url(같은 출처 경로만 받는 CHECK), 공연 주기 생성은 작품의 경로를 함께 넣고, 이미 있는 공연은 V8이 제목으로 채운다 | 에이전트 결정 |
+| [0274](0274-pit-targets-r8.md) | 뮤테이션 측정 대상(개정): R1~R8을 판정하거나 규칙의 오류 코드를 내는 19개 클래스. R8의 SignupService와 NewAccount를 더하고 기준 93%는 그대로 | 에이전트 결정 |
