@@ -5,6 +5,8 @@ import { errorMessage } from '../../api/errorMessages';
 import { ApiError, type ApiErrorCode } from '../../api/errors';
 import { noticeOf, returnPathOf } from '../../auth/loginRedirect';
 import { saveAccessToken } from '../../auth/tokenStorage';
+import { Button } from '../../components/Button';
+import { TextField } from '../../components/TextField';
 import styles from './LoginPage.module.css';
 
 /**
@@ -15,8 +17,7 @@ import styles from './LoginPage.module.css';
 export function LoginPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const usernameId = useId();
-  const passwordId = useId();
+  const titleId = useId();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -54,21 +55,19 @@ export function LoginPage() {
   }
 
   return (
-    <section className={styles.page} aria-labelledby={`${usernameId}-title`}>
-      <h1 id={`${usernameId}-title`}>로그인</h1>
+    <section className={styles.page} aria-labelledby={titleId}>
+      <h1 id={titleId}>로그인</h1>
       <form className={styles.form} onSubmit={(event) => void handleSubmit(event)}>
-        <label htmlFor={usernameId}>아이디</label>
-        <input
-          id={usernameId}
+        <TextField
+          label="아이디"
           type="text"
           name="username"
           autoComplete="username"
           value={username}
           onChange={(event) => setUsername(event.target.value)}
         />
-        <label htmlFor={passwordId}>비밀번호</label>
-        <input
-          id={passwordId}
+        <TextField
+          label="비밀번호"
           type="password"
           name="password"
           autoComplete="current-password"
@@ -80,9 +79,9 @@ export function LoginPage() {
             {errorMessage(code)}
           </p>
         )}
-        <button type="submit" disabled={submitting}>
+        <Button type="submit" variant="primary" size="lg" block className={styles.submit} disabled={submitting}>
           로그인
-        </button>
+        </Button>
       </form>
     </section>
   );
