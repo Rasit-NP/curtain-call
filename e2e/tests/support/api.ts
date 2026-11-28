@@ -90,6 +90,12 @@ export async function holdSeats(
   expect(response.status(), `${account.username}의 POST /api/holds`).toBe(201);
 }
 
+/** 회원가입 API(spec 6.11)로 새 계정을 만든다. 화면으로 가입하는 시나리오가 아니라 테스트 준비(예: 긴 닉네임의 계정)에 쓴다. */
+export async function signUp(request: APIRequestContext, account: Account & { nickname: string }): Promise<void> {
+  const response = await request.post('/api/auth/signup', { data: account });
+  expect(response.status(), `${account.username}의 POST /api/auth/signup`).toBe(201);
+}
+
 /** 로그인 API(spec 6.1)로 액세스 토큰을 받는다. */
 async function logIn(request: APIRequestContext, account: Account): Promise<string> {
   const response = await request.post('/api/auth/login', { data: account });

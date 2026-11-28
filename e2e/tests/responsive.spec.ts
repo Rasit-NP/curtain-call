@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { USER } from './support/accounts';
-import { listPerformances, resetData, type Seat } from './support/api';
+import { listPerformances, resetData, signUp, type Seat } from './support/api';
 import { logIn, screenRegion, seatButton } from './support/ui';
 
 // 시나리오 5(대응표 'E2E 시나리오 대응'): 휴대폰 폭(360px)의 반응형(Issue #84, 결정 0281·0285)
@@ -35,12 +35,21 @@ async function expectNoHorizontalScroll(page: Page, screen: string): Promise<voi
   expect(await horizontalOverflow(page), `${screen}: 가로 스크롤`).toEqual([]);
 }
 
+/**
+ * 헤더의 항목. '로그아웃'은 버튼, "OO님"은 글자(마우스를 올리면 보이는 전체 닉네임이 title이다, 결정 0291), 나머지는 링크다.
+ */
+function headerItem(nav: Locator, name: string): Locator {
+  if (name === '로그아웃') return nav.getByRole('button', { name, exact: true });
+  if (name.endsWith('님')) return nav.getByTitle(name, { exact: true });
+  return nav.getByRole('link', { name, exact: true });
+}
+
 /** 헤더의 항목(브랜드, 메뉴)이 한 줄에 있다: 세로 가운데가 모두 같다(결정 0281). */
 async function expectHeaderInOneRow(page: Page, items: string[]): Promise<void> {
   const nav = page.getByRole('navigation', { name: '주 메뉴' });
   const centers: number[] = [];
   for (const name of items) {
-    const box = await nav.getByRole(name === '로그아웃' ? 'button' : 'link', { name, exact: true }).boundingBox();
+    const box = await headerItem(nav, name).boundingBox();
     expect(box, `헤더의 '${name}'`).not.toBeNull();
     centers.push(box!.y + box!.height / 2);
   }
@@ -103,4 +112,47 @@ test('360px 폭: 모든 화면(공연장마다의 좌석 배치도 포함)에 �
   await page.goto('/no-such-page');
   await expect(page.getByRole('region', { name: '시연 안내' })).toBeVisible();
   await expectNoHorizontalScroll(page, '없는 경로');
+});
+
+/** 글자가 상자보다 길어 잘렸는지('…'으로 줄었는지). 배치를 재는 것이라 page.evaluate처럼 요소의 크기를 직접 본다. */
+async function isTruncated(text: Locator): Promise<boolean> {
+  return text.evaluate((element) => element.scrollWidth > element.clientWidth);
+}
+
+test('360px 폭: 회원가입 화면에 가로 스크롤이 없고, 10자 닉네임으로 로그인한 헤더도 한 줄이며 닉네임만 줄어든다(Issue #87)', async ({
+  page,
+  request,
+}) => {
+  // 회원가입 화면: 처음, 그리고 모든 칸에 문구가 뜬 뒤(가장 긴 문구까지)
+  await page.goto('/signup');
+  const signupScreen = screenRegion(page, '회원가입');
+  await expect(signupScreen.getByLabel('아이디', { exact: true })).toBeVisible();
+  await expectHeaderInOneRow(page, ['커튼콜', '내 예매', '로그인', '회원가입']);
+  await expectNoHorizontalScroll(page, '회원가입');
+
+  await signupScreen.getByLabel('아이디', { exact: true }).fill('Curtain');
+  await signupScreen.getByLabel('비밀번호', { exact: true }).fill('ㅔㅁㄴㄴㅈㅐㄱㅇ');
+  await signupScreen.getByRole('button', { name: '가입하기', exact: true }).click();
+  await expect(signupScreen.getByText('비밀번호에 한글이 들어 있습니다. 한/영 전환을 확인해 주세요.')).toBeVisible();
+  await expectNoHorizontalScroll(page, '회원가입(칸 아래 문구)');
+
+  // 닉네임이 가장 긴(10자, 한글) 계정으로 로그인한 헤더
+  const nickname = '커튼콜을사랑하는관객';
+  const account = { username: 'long-nickname', password: 'long-pass1', nickname };
+  await signUp(request, account);
+  await logIn(page, account);
+  await expectHeaderInOneRow(page, ['커튼콜', '내 예매', `${nickname}님`, '로그아웃']);
+  await expectNoHorizontalScroll(page, '10자 닉네임으로 로그인한 공연 목록');
+  const nav = page.getByRole('navigation', { name: '주 메뉴' });
+  const shownName = nav.getByTitle(`${nickname}님`, { exact: true });
+  const visibleNickname = shownName.getByText(nickname, { exact: true });
+  expect(await isTruncated(visibleNickname), '360px에서 닉네임이 줄어듦').toBe(true);
+  // '님'은 줄이지 않고 남긴다(예: '커튼콜을사랑…님').
+  await expect(shownName.getByText('님', { exact: true })).toBeVisible();
+  expect(await isTruncated(shownName.getByText('님', { exact: true })), "'님'은 줄지 않음").toBe(false);
+
+  // 넓은 화면에서는 줄이지 않는다.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expectHeaderInOneRow(page, ['커튼콜', '내 예매', `${nickname}님`, '로그아웃']);
+  expect(await isTruncated(visibleNickname), '1280px에서 닉네임이 줄지 않음').toBe(false);
 });
