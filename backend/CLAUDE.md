@@ -14,7 +14,7 @@
 - 통합 테스트: `./gradlew integrationTest` (`@Tag("integration")` 테스트만)
 - 클래스 하나: `./gradlew test --tests '*HoldServiceTest'` / 메서드 하나: `--tests '*HoldServiceTest.methodName'`
 - 빌드와 커버리지: `./gradlew assemble jacocoTestReport`
-- 뮤테이션 테스트: `./gradlew pitest`(보통은 루트에서 `./scripts/verify.sh mutation`). 규칙 코드 17개 클래스에 단위·통합 테스트를 모두 돌린다. Docker가 필요하고 3분 남짓 걸린다.
+- 뮤테이션 테스트: `./gradlew pitest`(보통은 루트에서 `./scripts/verify.sh mutation`). 규칙 코드 19개 클래스에 단위·통합 테스트를 모두 돌린다. Docker가 필요하고 3분 남짓 걸린다.
 - 로컬 실행: 루트에서 `docker compose up -d db` 후 `./gradlew bootRun`
 - E2E용 실행: `./gradlew bootE2eRun --args='--server.address=127.0.0.1 --server.port=<포트>'`(e2e 프로필, 실행마다 새 PostgreSQL 컨테이너).
   보통은 E2E(`e2e/playwright.config.ts`)가 띄운다.
@@ -42,6 +42,8 @@
 - 현재 시각은 주입한 `Clock`으로 얻고 `Instant`로 다룬다. `Instant.now()`, `LocalDateTime.now()`를 직접 부르지 않는다.
 - 결제는 `PaymentGateway` 인터페이스 뒤에 둔다. `FakePaymentGateway`가 성공과 실패를 흉내 내고, 테스트에서 결과를 지정할 수 있어야 한다.
 - R5는 `Idempotency-Key`에 대한 DB 유니크 제약으로 보장한다.
+- R8은 아이디와 `lower(nickname)`의 DB 유니크 제약으로 보장한다. 미리 조회하지 않고 `INSERT … ON CONFLICT DO NOTHING`으로 넣은 뒤,
+  넣지 못했을 때만 어느 쪽이 겹쳤는지 조회한다(아이디 먼저). 닉네임은 NFC로 바꿔 저장하고 비교한다(결정 0271).
 
 ## API
 
@@ -68,14 +70,16 @@
 - 액세스 토큰만 쓴다. HS256 서명, 유효 시간 1시간, 갱신 토큰은 만들지 않는다.
 - 인증 필터를 직접 만들지 않는다. Spring Security OAuth2 Resource Server의 JWT 지원을 쓰고,
   검증은 `NimbusJwtDecoder.withSecretKey(...)`, 발급은 `NimbusJwtEncoder`로 한다.
-- `POST /api/auth/login`: 아이디와 비밀번호를 받아 `{accessToken, expiresIn}`을 돌려준다. 실패하면 `401 INVALID_CREDENTIALS`.
+- `POST /api/auth/login`: 아이디와 비밀번호를 받아 `{accessToken, expiresIn, nickname}`을 돌려준다. 실패하면 `401 INVALID_CREDENTIALS`.
+- `POST /api/auth/signup`: 아이디·비밀번호·닉네임을 받아 계정을 만들고 로그인 응답과 같은 모양을 `201`로 돌려준다(spec 6.11, R8).
+  입력 규칙은 `auth.domain.NewAccount` 한곳에서 검사하고, 비밀번호 해시는 DB 트랜잭션 밖에서 만든다.
 - 토큰이 없거나 잘못되면 `401 AUTH_REQUIRED`를 `ProblemDetail`로 돌려준다(인증 진입점을 바꿔 JSON으로 응답).
 - 세션을 만들지 않고(`STATELESS`) CSRF 보호는 끈다. 쿠키로 인증하지 않기 때문이다.
-- 인증 없이 열리는 경로: `POST /api/auth/login`, `GET /api/performances/**`, `GET /actuator/health`. 나머지는 인증이 필요하다.
+- 인증 없이 열리는 경로: `POST /api/auth/login`, `POST /api/auth/signup`, `GET /api/performances/**`, `GET /actuator/health`. 나머지는 인증이 필요하다.
 - 서명 키: `local`, `e2e`, `test`는 저장소에 둔 개발 전용 키(이름에 `dev` 포함, 32바이트 이상)를 쓴다.
   `prod`는 환경변수 `JWT_SECRET`만 쓰고, 값이 없으면 애플리케이션이 시작되지 않게 한다.
 - 비밀번호는 `PasswordEncoderFactories.createDelegatingPasswordEncoder()`로 해시해서 저장한다.
-- 테스트 계정은 시드 데이터로 넣는다. 시연용(README 안내)과 E2E용 계정을 따로 둔다.
+- 테스트 계정은 시드 데이터로 넣는다. 시연용(README 안내)과 E2E용 계정을 따로 둔다. 모든 계정에 닉네임이 있다(시드 `V1003`, 결정 0272).
   운영(prod)에는 시연 계정 `demo1`~`demo5`(비밀번호 `demo1234`)만 넣고 E2E 계정은 넣지 않는다(결정 0211).
 - 인증이 필요한 API 테스트는 `spring-security-test`의 `jwt()`로 요청을 만든다.
   로그인부터 토큰 사용까지의 실제 흐름은 별도 통합 테스트로 검증한다.
