@@ -58,6 +58,7 @@
 | 409 | `SEAT_ALREADY_HELD` | 이미 선점되거나 판매된 좌석 (R1) |
 | 409 | `HOLD_LIMIT_EXCEEDED` | 4석 초과 (R2) |
 | 409 | `HOLD_EXPIRED` | 만료된 선점으로 결제 (R4) |
+| 409 | `PERFORMANCE_STARTED` | 이미 시작한 공연의 좌석 조회, 선점, 결제 (R7) |
 | 500 | `INTERNAL_ERROR` | 예상하지 못한 오류 |
 
 새 코드가 필요하면 이 표에 먼저 추가하고 PR 본문에 적는다.

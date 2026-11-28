@@ -26,6 +26,14 @@ export function SeatSelectRoute() {
   return <SeatSelectPage key={performanceId} performanceId={performanceId} />;
 }
 
+/**
+ * '공연 목록' 링크를 함께 보여 줄 code. 이 공연은 더 볼 것이 없으니 다른 공연을 고르러 가게 한다(spec 7.2).
+ * NOT_FOUND: 공연이나 좌석이 없음. PERFORMANCE_STARTED: 이미 시작한 공연이라 예매할 수 없음(R7).
+ */
+function leadsToList(code: ApiErrorCode): boolean {
+  return code === 'NOT_FOUND' || code === 'PERFORMANCE_STARTED';
+}
+
 /** 화면 아래의 안내 문구(spec 7.6). codes를 차례로 보여 준다. id가 바뀌면 같은 문구라도 새로 그려 화면 읽기 프로그램이 다시 읽는다. */
 interface Notice {
   id: number;
@@ -36,6 +44,7 @@ interface Notice {
  * 좌석을 1~4석 고르고 '좌석 선택 완료'로 한 번에 선점한다(spec 1·7.2, 결정 0080·0081).
  * - 고르는 동안에는 서버에 아무것도 잡지 않는다. 공연 상세는 공개 API라 토큰을 붙이지 않고, 선점 요청에는 붙인다(R6).
  * - 선점 요청은 멱등하지 않아 자동으로 다시 보내지 않는다. 요청과 그 뒤 다시 불러오기가 끝날 때까지 좌석과 완료 버튼을 막는다.
+ * - 서버가 이미 시작한 공연이라고 알리면(409 PERFORMANCE_STARTED, R7) 고른 좌석을 비우고 모든 좌석을 '선택 불가'로 막는다.
  * - 401 AUTH_REQUIRED는 따로 처리하지 않고 공통 처리에 맡긴다(결정 0043).
  */
 function SeatSelectPage({ performanceId }: { performanceId: string }) {
@@ -47,6 +56,8 @@ function SeatSelectPage({ performanceId }: { performanceId: string }) {
   const [reloaded, setReloaded] = useState<PerformanceDetail | null>(null);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(() => new Set());
   const [busy, setBusy] = useState(false);
+  // 서버가 이미 시작한 공연이라고 알렸다(R7). 그 뒤로는 좌석을 고를 수 없다.
+  const [started, setStarted] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const noticeCount = useRef(0);
   // 버튼이 막히기 전(다시 그리기 전)에 들어온 두 번째 클릭을 막는다.
@@ -99,7 +110,10 @@ function SeatSelectPage({ performanceId }: { performanceId: string }) {
         return;
       }
       // 격자는 그대로 두고, 좌석이 잡혔다는 문구 아래에 다시 불러오지 못한 이유를 함께 보여 준다.
-      if (mounted.current) showNotice(['SEAT_ALREADY_HELD', error.code]);
+      if (!mounted.current) return;
+      // 그 사이 공연이 시작했으면 남은 좌석도 고를 수 없다(R7).
+      if (error.code === 'PERFORMANCE_STARTED') setStarted(true);
+      showNotice(['SEAT_ALREADY_HELD', error.code]);
     }
   }
 
@@ -130,6 +144,11 @@ function SeatSelectPage({ performanceId }: { performanceId: string }) {
         setSelectedIds(new Set());
         showNotice(['SEAT_ALREADY_HELD']);
         await reloadSeats();
+      } else if (error.code === 'PERFORMANCE_STARTED') {
+        // 다시 눌러도 같은 거절이므로 모든 좌석을 '선택 불가'로 막는다(R7). 고를 수 없는 좌석은 고른 좌석에 넣지 않으므로
+        // 고른 좌석도 비어 보인다. 다시 불러오지 않는다.
+        setStarted(true);
+        showNotice(['PERFORMANCE_STARTED']);
       } else {
         // 한도 초과(R2), 404, 그 밖의 오류와 응답 없음: 고른 좌석은 그대로 두고 문구만 보여 준다.
         showNotice([error.code]);
@@ -145,7 +164,7 @@ function SeatSelectPage({ performanceId }: { performanceId: string }) {
     <section className={styles.page} aria-labelledby={titleId}>
       <h1 id={titleId}>좌석 선택</h1>
       <LoadStatus state={state} />
-      {state.status === 'error' && state.code === 'NOT_FOUND' && <Link to={HOME_PATH}>공연 목록</Link>}
+      {state.status === 'error' && leadsToList(state.code) && <Link to={HOME_PATH}>공연 목록</Link>}
       {performance !== null && (
         <>
           <div className={styles.info}>
@@ -162,6 +181,7 @@ function SeatSelectPage({ performanceId }: { performanceId: string }) {
               performance={performance}
               selectedIds={selectedIds}
               busy={busy}
+              started={started}
               notice={notice}
               onToggle={toggle}
               onSubmit={(seatIds) => void submit(performance, seatIds)}
@@ -177,16 +197,19 @@ interface SeatSelectionProps {
   performance: PerformanceDetail;
   selectedIds: ReadonlySet<number>;
   busy: boolean;
+  /** 이미 시작한 공연(R7). 모든 좌석이 '선택 불가'다. */
+  started: boolean;
   notice: Notice | null;
   onToggle: (seat: Seat) => void;
   onSubmit: (seatIds: number[]) => void;
 }
 
 /** 무대, 좌석 격자, 범례, 고른 좌석과 합계, 안내 문구, 완료 버튼 */
-function SeatSelection({ performance, selectedIds, busy, notice, onToggle, onSubmit }: SeatSelectionProps) {
+function SeatSelection({ performance, selectedIds, busy, started, notice, onToggle, onSubmit }: SeatSelectionProps) {
   const { seats } = performance;
+  const selectable = (seat: Seat) => !started && isSelectable(seat);
   // 좌석 목록은 row, number 오름차순(spec 5)이라, 고른 좌석도 고른 순서가 아니라 좌석 순서가 된다.
-  const selectedSeats = seats.filter((seat) => isSelectable(seat) && selectedIds.has(seat.id));
+  const selectedSeats = seats.filter((seat) => selectable(seat) && selectedIds.has(seat.id));
   // 격자 크기는 좌석 위치의 최댓값이다. 1번째 줄이 무대 쪽이다(spec 2.1, 결정 0051).
   const rows = Math.max(...seats.map((seat) => seat.gridRow));
   const columns = Math.max(...seats.map((seat) => seat.gridColumn));
@@ -209,6 +232,7 @@ function SeatSelection({ performance, selectedIds, busy, notice, onToggle, onSub
               <SeatButton
                 key={seat.id}
                 seat={seat}
+                selectable={selectable(seat)}
                 selected={selectedIds.has(seat.id)}
                 busy={busy}
                 onToggle={() => onToggle(seat)}
@@ -238,7 +262,7 @@ function SeatSelection({ performance, selectedIds, busy, notice, onToggle, onSub
           ))}
         </div>
       )}
-      {notice?.codes.includes('NOT_FOUND') && <Link to={HOME_PATH}>공연 목록</Link>}
+      {notice?.codes.some(leadsToList) && <Link to={HOME_PATH}>공연 목록</Link>}
       <div>
         <button
           type="button"
@@ -255,17 +279,18 @@ function SeatSelection({ performance, selectedIds, busy, notice, onToggle, onSub
 
 interface SeatButtonProps {
   seat: Seat;
+  /** 고를 수 있는 좌석인지. 선점됨·판매됨(R1)이거나 이미 시작한 공연(R7)이면 false다. */
+  selectable: boolean;
   selected: boolean;
   busy: boolean;
   onToggle: () => void;
 }
 
 /**
- * 좌석 버튼. 접근성 이름은 '{표시 이름} {상태}'이고(spec 7.2), 선점됨·판매됨은 같은 '선택 불가'로 보이며 누를 수 없다(R1).
- * 격자 위치는 gridRow·gridColumn을 grid-row·grid-column에 그대로 넣는다.
+ * 좌석 버튼. 접근성 이름은 '{표시 이름} {상태}'이고(spec 7.2), 선점됨·판매됨과 시작한 공연의 좌석은 같은 '선택 불가'로 보이며
+ * 누를 수 없다(R1, R7). 격자 위치는 gridRow·gridColumn을 grid-row·grid-column에 그대로 넣는다.
  */
-function SeatButton({ seat, selected, busy, onToggle }: SeatButtonProps) {
-  const selectable = isSelectable(seat);
+function SeatButton({ seat, selectable, selected, busy, onToggle }: SeatButtonProps) {
   const label = !selectable ? '선택 불가' : selected ? '선택됨' : '선택 가능';
   const look = !selectable ? styles.unavailable : selected ? styles.selected : styles.available;
   return (

@@ -54,6 +54,7 @@ const approved = aPaymentResult({
 const LIMIT_NOTICE = '선택한 좌석은 5분 동안 잡아 둡니다. 5분 안에 결제해 주세요.';
 const MESSAGE = {
   HOLD_EXPIRED: '좌석 선점 시간(5분)이 지났습니다. 좌석을 다시 선택해 주세요.',
+  PERFORMANCE_STARTED: '이미 시작된 공연이라 예매할 수 없습니다.',
   PAYMENT_FAILED: '결제가 승인되지 않았습니다. 다시 시도해 주세요.',
   NOT_FOUND: '요청한 정보를 찾을 수 없습니다.',
   INVALID_INPUT: '입력한 내용을 확인해 주세요.',
@@ -272,6 +273,44 @@ describe('결제 화면: 만료(R3·R4)', () => {
     expect(await page().findByRole('alert')).toHaveTextContent(MESSAGE.HOLD_EXPIRED);
     expect(payButton()).toBeDisabled();
     expect(backButton()).toBeEnabled();
+  });
+});
+
+describe('결제 화면: 시작한 공연(R7)', () => {
+  it('R7: 결제 응답이 409 PERFORMANCE_STARTED면 안내 문구와 "공연 목록" 링크를 보여 주고, "결제하기"는 남기되 누를 수 없으며 "뒤로 가기"는 누를 수 있다', async () => {
+    const { user } = await openPage();
+    payments(() => problem(409, 'PERFORMANCE_STARTED'));
+
+    await user.click(payButton());
+
+    expect(await page().findByRole('alert')).toHaveTextContent(MESSAGE.PERFORMANCE_STARTED);
+    expect(page().getByRole('link', { name: '공연 목록' })).toHaveAttribute('href', '/');
+    expect(payButton()).toBeDisabled();
+    expect(backButton()).toBeEnabled();
+  });
+
+  it('R7: 409 PERFORMANCE_STARTED 뒤 "공연 목록" 링크를 누르면 해제 요청을 보낸 뒤 공연 목록으로 간다', async () => {
+    const { router, user } = await openPage();
+    payments(() => problem(409, 'PERFORMANCE_STARTED'));
+    server.use(performancesHandler([]));
+    const released = releases();
+    await user.click(payButton());
+
+    await user.click(await page().findByRole('link', { name: '공연 목록' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: '공연 목록' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/');
+    expect(released).toEqual(['31']);
+  });
+
+  it('R7: 409 PERFORMANCE_STARTED가 아닌 결제 오류에는 "공연 목록" 링크를 보여 주지 않는다', async () => {
+    const { user } = await openPage();
+    payments(() => problem(409, 'HOLD_EXPIRED'));
+
+    await user.click(payButton());
+
+    expect(await page().findByRole('alert')).toHaveTextContent(MESSAGE.HOLD_EXPIRED);
+    expect(page().queryByRole('link', { name: '공연 목록' })).not.toBeInTheDocument();
   });
 });
 
