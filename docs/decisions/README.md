@@ -146,3 +146,5 @@
 | [0242](0242-image-transfer-over-ssh.md) | 이미지 전달: 보관소 없이 Actions에서 만든 이미지를 SSH로 서버에 보낸다(docker save/load). 워크플로 토큰은 contents: read 그대로 | 에이전트 결정 |
 | [0243](0243-deploy-server-access.md) | 서버 접속 보안: 키 로그인만, 배포 전용 사용자 deploy와 restrict 키, 비밀값은 main 전용 production 환경, 호스트 키 고정, DB 비밀번호·JWT 키는 서버 안에서 만듦 | 에이전트 결정 |
 | [0244](0244-deploy-pipeline-impl.md) | 배포 구현: CI의 deploy 잡이 deploy/deploy.sh를 부르고, 태그는 폴더 트리 해시, 서버는 :live 태그와 compose up --wait, 실패하면 직전 배포로 되돌림 | 에이전트 결정 |
+| [0250](0250-shell-vars-and-rule-range-adopted.md) | 셸 변수 표기 실수를 환경 개선 chore로 고치고, 루트 CLAUDE.md는 규칙 번호 범위(R1~R6)를 적지 않고 '비즈니스 규칙'을 가리킨다 | 채택 |
+| [0251](0251-shell-vars-check-impl.md) | 셸 변수 규칙과 하네스 검사: 모든 셸 스크립트(.sh)에서 '$이름' 바로 뒤에 ASCII 밖 문자가 붙은 줄을 찾는다(주석 줄 제외). 규칙은 루트 CLAUDE.md '구성'에 한 줄 | 에이전트 결정 |
