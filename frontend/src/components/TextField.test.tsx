@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { createRef, useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { TextField } from './TextField';
 
@@ -68,5 +68,14 @@ describe('TextField(라벨 붙은 입력)', () => {
 
     expect(screen.getByLabelText('아이디')).toHaveValue('a');
     expect(screen.getByLabelText('비밀번호')).toHaveValue('b');
+  });
+
+  it('ref는 입력 요소를 가리켜, 화면이 그 칸으로 커서를 옮길 수 있다', () => {
+    const ref = createRef<HTMLInputElement>();
+    render(<TextField label="아이디" ref={ref} />);
+
+    ref.current?.focus();
+
+    expect(screen.getByLabelText('아이디')).toHaveFocus();
   });
 });
