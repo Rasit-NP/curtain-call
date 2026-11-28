@@ -161,7 +161,7 @@ expect_contains "HTTP는 HTTPS로 보냄" \
 
 echo
 if [[ "$failures" -gt 0 ]]; then
-  echo "실패 $failures건"
+  echo "실패 ${failures}건"
   exit 1
 fi
 echo "모두 통과"

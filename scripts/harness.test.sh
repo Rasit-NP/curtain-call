@@ -2,7 +2,7 @@
 # 하네스 테스트: scripts/verify.sh, Stop 훅(.claude/hooks/stop-verify.sh),
 # 메인 체크아웃 수정 차단 훅(.claude/hooks/guard-main-checkout.sh), .gitignore, 문서 목차(scripts/check-docs-index.sh),
 # CI·배포 워크플로, 운영 Compose(deploy/compose.prod.yaml), 배포 스크립트(deploy/deploy.sh, deploy/server-deploy.sh)가
-# 문서대로 동작하는지 확인한다.
+# 문서대로 동작하는지 확인한다. 저장소의 모든 셸 스크립트(*.sh)가 macOS bash 3.2에서 깨지는 변수 표기를 쓰지 않는지도 본다.
 #
 # 사용법: bash scripts/harness.test.sh   (./scripts/verify.sh harness 와 전체 검증에서도 실행된다)
 #
@@ -501,6 +501,78 @@ test_docs_index_detects_mismatch() {
   assert_contains "$out" "0002-second.md" || return 1
 }
 
+# ---------- 셸 스크립트 ----------
+
+# bare_var_before_nonascii <파일...>: '$이름' 바로 뒤에 ASCII 밖 문자(한글, ·, — 등)가 붙은 줄을 '파일:줄 번호:내용'으로 출력한다.
+# macOS 기본 bash(3.2)는 UTF-8 로캘에서 그 문자의 첫 바이트를 변수 이름의 일부로 읽는다. set -u면 'unbound variable'로 멈추고,
+# 아니면 빈 값이 된다(#74, #79). Ubuntu bash 5.2와 C 로캘에서는 드러나지 않는다. '${이름}'으로 감싸면 된다.
+# - 위치·특수 매개변수('$1', '$?', '$#')는 한 글자로 끝나 괜찮으므로 이름이 글자나 _로 시작하는 것만 본다.
+# - 바이트로 보려고 C 로캘에서 찾는다. C 로캘의 [^[:cntrl:][:print:]]는 0x80~0xFF 바이트다.
+# - 줄 전체가 주석인 줄은 실행하지 않으므로 뺀다(결함을 설명하는 주석).
+bare_var_before_nonascii() {
+  LC_ALL=C grep -nHE '\$[A-Za-z_][A-Za-z0-9_]*[^[:cntrl:][:print:]]' "$@" | LC_ALL=C grep -vE '^[^:]*:[0-9]+:[[:space:]]*#'
+}
+
+# shell_files <저장소>: 저장소의 셸 스크립트(*.sh)를 저장소 기준 경로로 출력한다.
+# 아직 git에 더하지 않은 새 파일도 본다(.gitignore에 있는 것은 빼고, 지운 파일은 뺀다).
+shell_files() {
+  git -C "$1" ls-files -z --cached --others --exclude-standard -- '*.sh' |
+    while IFS= read -r -d '' f; do
+      if [ -f "$1/$f" ]; then printf '%s\n' "$f"; fi
+    done
+}
+
+test_shell_vars_before_nonascii_wrapped() {
+  local files f bad
+  files="$(shell_files "$REPO")"
+  # 파일 목록을 못 얻어 아무것도 보지 않고 통과하는 것을 막는다.
+  for f in scripts/verify.sh deploy/deploy.sh frontend/scripts/check-image.sh; do
+    printf '%s\n' "$files" | grep -qxF "$f" || fail "검사할 셸 스크립트 목록에 ${f}가 없음" || return 1
+  done
+  bad="$(cd "$REPO" && printf '%s\n' "$files" | while IFS= read -r f; do bare_var_before_nonascii "$f"; done)"
+  [ -z "$bad" ] ||
+    fail "한글 등 ASCII 밖 문자 바로 앞의 변수를 \${...}로 감싸지 않음(macOS bash 3.2가 그 문자를 변수 이름으로 읽는다):
+$bad"
+}
+
+test_shell_vars_check_detects_bare_vars() {
+  local file="$WORK/shell-vars.sh" got
+  # 결함이 있는 줄은 '$' 대신 '@'로 적고 바꿔 쓴다. 그대로 적으면 이 파일이 위 검사에 걸린다.
+  sed 's/@/$/g' > "$file" <<'EOF'
+echo "실패 @failures건"
+log "주의: @key가 없다"
+echo "@left·$right"
+echo "끝 @name— 다음"
+cat > out.sh <<END
+echo "\@generated가"
+END
+echo "실패 ${failures}건"
+echo "$1가 $?가 $#개 $$의"
+echo "$name 가" "$name"가 "$name:가" '${name}가'
+# 주석: $name가는 실행하지 않는다
+  # 들여 쓴 주석: $name가
+EOF
+  # 앞의 여섯 줄 중 결함이 있는 다섯 줄(1~4, 6번째 줄)만 잡아야 한다.
+  # 사람의 터미널처럼 UTF-8 로캘에서 불러도 검사가 바이트로 봐야 한다(UTF-8 로캘의 grep은 한글을 출력 가능한 문자로 본다).
+  got="$(export LC_ALL=C.UTF-8; bare_var_before_nonascii "$file" | cut -d: -f2 | tr '\n' ' ')"
+  [ "$got" = "1 2 3 4 6 " ] || fail "잡은 줄이 1 2 3 4 6이 아님: '$got'
+$(bare_var_before_nonascii "$file")"
+}
+
+test_shell_files_lists_tracked_and_new_scripts() {
+  local dir got
+  dir="$(new_scope_repo shell-files)" || return 1
+  mkdir -p "$dir/scripts/sub" "$dir/ignored"
+  touch "$dir/scripts/tracked.sh" "$dir/scripts/deleted.sh" "$dir/scripts/not-shell.txt"
+  echo 'ignored/' > "$dir/.gitignore"
+  scope_commit "$dir" scripts >/dev/null 2>&1 || return 1
+  rm "$dir/scripts/deleted.sh"
+  touch "$dir/scripts/sub/new.sh" "$dir/scripts/한글 이름.sh" "$dir/ignored/skip.sh"
+  # 추적 중인 것과 아직 더하지 않은 새 파일(하위 폴더, 한글·공백 이름 포함)은 보고, 무시 목록·지운 파일·다른 확장자는 보지 않는다.
+  got="$(shell_files "$dir" | LC_ALL=C sort | tr '\n' '|')"
+  [ "$got" = "scripts/sub/new.sh|scripts/tracked.sh|scripts/한글 이름.sh|" ] || fail "셸 스크립트 목록이 다름: '$got'"
+}
+
 # ---------- CI 워크플로 ----------
 
 WORKFLOW="$REPO/.github/workflows/ci.yml"
@@ -853,6 +925,7 @@ EOF
 # run_deploy <폴더> [환경변수=값 ...]: 가짜 도구로 deploy/deploy.sh를 실행한다(러너에서 워크플로가 하듯).
 # 로캘은 C.UTF-8(macOS·Linux 모두 있음)로 둔다. macOS 기본 bash(3.2)는 UTF-8 로캘에서 '$deployed가'의 한글 바이트를
 # 변수 이름의 일부로 읽어 set -u에서 멈춘다(#74에서 겪음, 사람의 터미널은 보통 UTF-8). 한글 앞의 변수는 ${deployed}처럼 감싼다.
+# 이 로캘은 실행한 줄만 본다. 실행하지 않는 줄(실패할 때만 도는 줄 등)까지 모든 *.sh는 test_shell_vars_before_nonascii_wrapped가 본다(#79).
 run_deploy() {
   local dir="$1"
   shift
@@ -1069,6 +1142,9 @@ run_test "메인 체크아웃 훅: jq가 없어도 판단한다" test_guard_work
 run_test ".gitignore: 생성 파일과 비밀값은 제외하고, 설정·스크립트·.env.example은 남긴다" test_gitignore_rules
 run_test "문서 목차: docs/decisions와 docs/history의 목차가 실제 파일과 맞다" test_docs_index_matches_repo
 run_test "문서 목차: 목차에 없는 파일과 파일이 없는 목차 항목을 찾아 실패한다" test_docs_index_detects_mismatch
+run_test "셸 스크립트: 한글 등 ASCII 밖 문자 바로 앞의 변수는 \${...}로 감싼다(macOS bash 3.2)" test_shell_vars_before_nonascii_wrapped
+run_test "셸 스크립트: 변수 검사는 '\$이름' 바로 뒤의 ASCII 밖 문자를 잡고, \${...}·위치 매개변수·주석 줄은 잡지 않는다" test_shell_vars_check_detects_bare_vars
+run_test "셸 스크립트: 검사할 목록에 추적 중인 *.sh와 아직 git에 더하지 않은 새 *.sh가 있고, 무시 목록·지운 파일은 없다" test_shell_files_lists_tracked_and_new_scripts
 run_test "CI 워크플로: ./scripts/verify.sh를 부르고 검증 명령을 직접 늘어놓지 않는다" test_ci_workflow_calls_verify_only
 run_test "CI 워크플로: GitHub 공식 actions/*만 커밋 SHA와 버전 주석으로 고정해 쓴다" test_ci_workflows_pin_official_actions
 run_test "CI 워크플로: 토큰은 contents: read만, 위험한 트리거 없음, checkout은 토큰을 남기지 않는다" test_ci_workflows_least_privilege
