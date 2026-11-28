@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { errorMessage, isShownOnScreen } from '../../api/errorMessages';
 import { ApiError, type ApiErrorCode } from '../../api/errors';
 import { createHold, releaseHoldOnLeave } from '../../api/holds';
 import { getPerformance } from '../../api/performances';
 import type { PerformanceDetail, Seat } from '../../api/types';
+import { Button } from '../../components/Button';
 import { LoadStatus } from '../../components/LoadStatus';
 import { useLoad } from '../../components/useLoad';
 import { formatDateTime, formatPrice, formatSeats, seatName } from '../../format';
@@ -13,9 +14,6 @@ import styles from './SeatSelectPage.module.css';
 
 /** 한 번에 고를 수 있는 좌석 수(R2). 화면은 이번에 고른 좌석만 센다. 이미 가진 좌석까지 합친 한도는 서버가 막는다(spec 7.2). */
 const MAX_SEATS = 4;
-
-/** 격자 한 칸의 크기 */
-const CELL_SIZE = '2.75rem';
 
 /**
  * 좌석 선택 화면 라우트(/performances/:performanceId, 로그인 필요, spec 7.2). 가드(RequireAuth) 아래에 둔다(R6).
@@ -223,10 +221,14 @@ function SeatSelection({ performance, selectedIds, busy, started, notice, onTogg
             role="group"
             aria-label="좌석"
             className={styles.grid}
-            style={{
-              gridTemplateRows: `repeat(${rows}, ${CELL_SIZE})`,
-              gridTemplateColumns: `repeat(${columns}, ${CELL_SIZE})`,
-            }}
+            // 칸 크기(--seat-cell)는 CSS가 배치도 폭과 칸 수(--seat-columns)로 정한다. 좁은 화면에서는 칸이 줄어든다(결정 0285).
+            style={
+              {
+                '--seat-columns': columns,
+                gridTemplateRows: `repeat(${rows}, var(--seat-cell))`,
+                gridTemplateColumns: `repeat(${columns}, var(--seat-cell))`,
+              } as CSSProperties
+            }
           >
             {seats.map((seat) => (
               <SeatButton
@@ -264,14 +266,15 @@ function SeatSelection({ performance, selectedIds, busy, started, notice, onTogg
       )}
       {notice?.codes.some(leadsToList) && <Link to={HOME_PATH}>공연 목록</Link>}
       <div>
-        <button
-          type="button"
-          className={styles.submit}
+        <Button
+          variant="primary"
+          size="lg"
+          block
           disabled={busy || selectedSeats.length === 0}
           onClick={() => onSubmit(selectedSeats.map((seat) => seat.id))}
         >
           좌석 선택 완료
-        </button>
+        </Button>
       </div>
     </>
   );

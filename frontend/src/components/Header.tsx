@@ -28,23 +28,39 @@ export function Header() {
     void navigate(HOME_PATH);
   }
 
+  // 휴대폰 폭(360px)에서도 메뉴를 접지 않고 한 줄에 둔다(결정 0281).
   return (
     <header className={styles.header}>
       <nav className={styles.nav} aria-label="주 메뉴">
         <Link className={styles.brand} to={HOME_PATH}>
+          <BrandMark />
           커튼콜
         </Link>
-        <NavLink to={RESERVATIONS_PATH}>내 예매</NavLink>
+        <NavLink className={styles.link} to={RESERVATIONS_PATH}>
+          내 예매
+        </NavLink>
         {token === null ? (
-          <NavLink to={LOGIN_PATH} state={loginState}>
+          <NavLink className={styles.link} to={LOGIN_PATH} state={loginState}>
             로그인
           </NavLink>
         ) : (
-          <button type="button" onClick={() => void logout()}>
+          <button type="button" className={styles.link} onClick={() => void logout()}>
             로그아웃
           </button>
         )}
       </nav>
     </header>
+  );
+}
+
+/** '커튼콜' 앞의 표식(양쪽으로 걷힌 막). 꾸밈 그림이라 화면 읽기 프로그램에는 숨긴다. 링크 이름은 '커튼콜' 그대로다. */
+function BrandMark() {
+  return (
+    <svg className={styles.mark} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <rect width="24" height="24" rx="6" className={styles.markBack} />
+      <rect x="4" y="4.5" width="16" height="2.5" rx="1.25" className={styles.markCurtain} />
+      <path d="M4.5 7.5h5.5c-.3 3.8-1.5 7.8-3.6 12H4.5z" className={styles.markCurtain} />
+      <path d="M19.5 7.5h-5.5c.3 3.8 1.5 7.8 3.6 12h1.9z" className={styles.markCurtain} />
+    </svg>
   );
 }

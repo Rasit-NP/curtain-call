@@ -1,0 +1,6 @@
+/* 화면 본문 틀: 전체 폭은 헤더와 같고, 좌우 여백은 휴대폰 16px·태블릿 이상 24px다. 화면마다의 폭은 각 화면이 정한다. */
+.main {
+  max-width: var(--layout-max-width);
+  margin: 0 auto;
+  padding: 0 var(--layout-gutter) var(--space-16);
+}

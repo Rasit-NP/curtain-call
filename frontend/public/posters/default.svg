@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800" role="img" aria-labelledby="title">
+  <title id="title">커튼콜 기본 포스터: 버건디 막이 양쪽으로 걷힌 빈 무대와 조명</title>
+  <defs>
+    <linearGradient id="drape" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5e121e"/>
+      <stop offset="0.45" stop-color="#8a1c2b"/>
+      <stop offset="1" stop-color="#6e1622"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff0d2" stop-opacity="0.4"/>
+      <stop offset="1" stop-color="#fff0d2" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="spot" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff0d2" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#fff0d2" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- 무대 안쪽과 바닥 -->
+  <rect width="600" height="800" fill="#1a1416"/>
+  <rect y="560" width="600" height="80" fill="#3a2a26"/>
+  <rect y="556" width="600" height="6" fill="#4d3830"/>
+
+  <!-- 위에서 내려오는 조명과 바닥의 빛 -->
+  <polygon points="262,90 338,90 470,600 130,600" fill="url(#beam)"/>
+  <ellipse cx="300" cy="598" rx="180" ry="30" fill="url(#spot)"/>
+
+  <!-- 양쪽으로 걷힌 막(오른쪽은 왼쪽을 뒤집은 것) -->
+  <g id="left-drape">
+    <path d="M0 0 H240 C222 170 190 330 172 470 C164 530 150 600 112 640 H0 Z" fill="url(#drape)"/>
+    <g fill="none" stroke="#4a0e17" stroke-width="5" stroke-linecap="round" opacity="0.55">
+      <path d="M48 60 C46 250 40 450 30 640"/>
+      <path d="M100 60 C98 260 90 450 74 640"/>
+      <path d="M152 60 C146 250 132 440 104 620"/>
+      <path d="M200 60 C190 220 170 380 150 520"/>
+    </g>
+    <path d="M150 470 C172 476 186 492 182 512 C164 506 150 494 146 476 Z" fill="#c9a54a"/>
+  </g>
+  <use href="#left-drape" transform="translate(600 0) scale(-1 1)"/>
+
+  <!-- 위 막(물결 가장자리와 금색 장식) -->
+  <path d="M0 0 H600 V64 Q570 104 540 64 Q510 104 480 64 Q450 104 420 64 Q390 104 360 64 Q330 104 300 64 Q270 104 240 64 Q210 104 180 64 Q150 104 120 64 Q90 104 60 64 Q30 104 0 64 Z" fill="#6e1622"/>
+  <path d="M0 64 Q30 104 60 64 Q90 104 120 64 Q150 104 180 64 Q210 104 240 64 Q270 104 300 64 Q330 104 360 64 Q390 104 420 64 Q450 104 480 64 Q510 104 540 64 Q570 104 600 64" fill="none" stroke="#c9a54a" stroke-width="4"/>
+
+  <!-- 제목 띠 -->
+  <rect y="640" width="600" height="160" fill="#120e10"/>
+  <rect x="270" y="668" width="60" height="3" fill="#c9a54a"/>
+  <text x="305" y="738" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="46" letter-spacing="10" fill="#efe2cf">CURTAIN CALL</text>
+  <rect x="16" y="16" width="568" height="768" fill="none" stroke="#efe2cf" stroke-opacity="0.18" stroke-width="2"/>
+</svg>

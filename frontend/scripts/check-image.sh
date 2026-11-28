@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 운영 웹 이미지 확인(결정 0222, frontend/CLAUDE.md '운영 이미지').
 # frontend/Dockerfile로 이미지를 만들고 흉내 백엔드와 함께 빈 포트에 띄워 아래를 확인한 뒤, 만든 컨테이너·네트워크·이미지를 모두 내린다.
-# - 모든 화면 경로(새로 고침 포함)에 index.html을 주고, 빌드 산출물(/assets)은 파일 그대로 준다
+# - 모든 화면 경로(새로 고침 포함)에 index.html을 주고, 빌드 산출물(/assets, Pretendard 글꼴 조각 포함)과 공연 포스터(/posters)는 파일 그대로 준다(없으면 404)
 # - /api 요청을 경로·쿼리·메서드·헤더·본문 그대로 백엔드(기본값 backend:8080)로 넘기고, /api 밖(/actuator)은 넘기지 않는다
 # - 보안 헤더 두 가지(값 하나씩), 캐시 헤더, 백엔드가 꺼지면 code 없는 502(화면은 '응답 없음'으로 본다, 결정 0133)
 # - 사이트 주소(CURTAINCALL_SITE_ADDRESS)를 주면 HTTPS로 응답하고 HTTP는 HTTPS로 보낸다(로컬은 localhost와 Caddy 내부 인증서로 확인)
@@ -122,6 +122,28 @@ else
   expect_equal "GET $asset gzip 압축" "$(header_values Content-Encoding -H 'Accept-Encoding: gzip' "$base$asset")" "gzip"
 fi
 expect_equal "없는 산출물은 404" "$(curl -s -o /dev/null -w '%{http_code}' "$base/assets/no-such-file.js")" 404
+
+echo "== 글꼴(Pretendard 조각, /assets의 woff2)"
+css="$(curl -s "$base/" | grep -oE '/assets/[^"]+\.css' | head -n 1)"
+font="$(curl -s "$base$css" | grep -oE '/assets/PretendardVariable[^)"]+\.woff2' | head -n 1)"
+if [[ -z "$font" ]]; then
+  fail "CSS($css)에서 Pretendard woff2를 찾지 못함"
+else
+  expect_equal "GET $font 상태" "$(curl -s -o /dev/null -w '%{http_code}' "$base$font")" 200
+  expect_equal "GET $font Content-Type" "$(header_values Content-Type "$base$font")" "font/woff2"
+  expect_equal "GET $font Cache-Control" "$(header_values Cache-Control "$base$font")" "public, max-age=31536000, immutable"
+fi
+
+echo "== 공연 포스터(/posters, 결정 0286)"
+for path in /posters/small-room-hamlet.svg /posters/attic-seagull.svg /posters/default.svg; do
+  expect_equal "GET $path 상태" "$(curl -s -o /dev/null -w '%{http_code}' "$base$path")" 200
+  expect_equal "GET $path Content-Type" "$(header_values Content-Type "$base$path")" "image/svg+xml"
+  expect_contains "GET $path 는 SVG" "$(curl -s "$base$path")" '<svg xmlns="http://www.w3.org/2000/svg"'
+  expect_equal "GET $path Cache-Control" "$(header_values Cache-Control "$base$path")" "no-cache"
+  expect_equal "GET $path nosniff" "$(header_values X-Content-Type-Options "$base$path")" "nosniff"
+done
+expect_equal "없는 포스터는 index.html로 대체하지 않고 404(화면이 기본 이미지로 바꾼다)" \
+  "$(curl -s -o /dev/null -w '%{http_code}' "$base/posters/no-such-poster.svg")" 404
 
 echo "== /api 프록시"
 body="$(curl -s "$base/api/performances?from=1")"

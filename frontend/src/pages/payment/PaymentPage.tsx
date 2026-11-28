@@ -6,6 +6,7 @@ import { getHold, releaseHoldOnLeave } from '../../api/holds';
 import { createPayment } from '../../api/payments';
 import type { Hold, PaymentResult, PerformanceSummary, SeatRef } from '../../api/types';
 import { getAccessToken } from '../../auth/tokenStorage';
+import { Button } from '../../components/Button';
 import { LoadStatus } from '../../components/LoadStatus';
 import { useLoad } from '../../components/useLoad';
 import { formatDateTime, formatPrice, formatSeats } from '../../format';
@@ -199,18 +200,18 @@ function PaymentPage({ holdId }: { holdId: string }) {
           {/* 이 공연은 다시 골라도 예매할 수 없으므로 다른 공연을 고르러 가게 한다(R7). 떠날 때 선점 해제는 다른 이동과 같다. */}
           {started && <Link to={HOME_PATH}>공연 목록</Link>}
           <div className={styles.actions}>
-            <button type="button" disabled={paying || leaving} onClick={() => goBack(hold)}>
+            <Button size="lg" disabled={paying || leaving} onClick={() => goBack(hold)}>
               뒤로 가기
-            </button>
+            </Button>
             {!gone && (
-              <button
-                type="button"
-                className={styles.pay}
+              <Button
+                variant="primary"
+                size="lg"
                 disabled={expired || started || paying || leaving}
                 onClick={() => void pay(hold)}
               >
                 결제하기
-              </button>
+              </Button>
             )}
           </div>
         </>

@@ -1,0 +1,9 @@
+/* 3:4 세로. 폭은 놓는 곳이 정하고 높이는 비율로 정해진다. 불러오는 동안에는 옅은 바탕이 자리를 잡는다. */
+.poster {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}

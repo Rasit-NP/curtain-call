@@ -50,3 +50,4 @@
 | [0079](0079-shell-hangul-vars.md) | 환경 개선: 셸 스크립트에서 한글 바로 앞 변수는 ${...}로 감싸기(macOS bash 3.2), 하네스 검사, 루트 CLAUDE.md의 R1~R6 표기 | 진행 중 |
 | [0081](0081-split-ci-cd.md) | CI와 CD 분리: PR 검증(ci.yml)과 main 배포(cd.yml)를 다른 워크플로로 | 진행 중 |
 | [0083](0083-signup-nickname-poster.md) | 회원가입 API와 닉네임(R8), 공연 포스터 주소(posterUrl) | 진행 중 |
+| [0084](0084-ui-foundation.md) | UI 기반: 디자인 토큰, 공통 컴포넌트, 헤더·레이아웃 반응형, 공연 포스터 이미지 | 진행 중 |
