@@ -1,6 +1,7 @@
 package com.curtaincall.auth.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -35,17 +36,19 @@ class LoginApiTest extends IntegrationTest {
 
     @BeforeEach
     void createUser() {
-        userId = testUsers.create("alice", PASSWORD);
+        userId = testUsers.create("alice", PASSWORD, "앨리스");
     }
 
     @Test
-    @DisplayName("로그인에 성공하면 200과 accessToken, expiresIn 3600을 준다")
+    @DisplayName("로그인에 성공하면 200과 accessToken, expiresIn 3600, 그 계정의 nickname을 준다")
     void loginSucceeds() throws Exception {
         String body = login("{\"username\":\"alice\",\"password\":\"" + PASSWORD + "\"}")
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.*", hasSize(3)))
                 .andExpect(jsonPath("$.accessToken").isString())
                 .andExpect(jsonPath("$.expiresIn").value(3600))
+                .andExpect(jsonPath("$.nickname").value("앨리스"))
                 .andReturn().getResponse().getContentAsString();
 
         // spec 3.2: sub는 사용자 id(문자열), exp는 발급 시각(주입한 시계) + 1시간.
@@ -75,12 +78,16 @@ class LoginApiTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("비밀번호가 BCrypt 한도(72바이트)를 넘어도 500이 아니라 401 INVALID_CREDENTIALS다")
+    @DisplayName("비밀번호가 BCrypt 한도(72바이트)를 넘어도 500이 아니라 401 INVALID_CREDENTIALS다(한글 30자처럼 글자 수는 적어도 72바이트를 넘는 경우 포함)")
     void overlongPasswordIsInvalidCredentials() throws Exception {
         String longPassword = PASSWORD + "x".repeat(100);
+        // UTF-8로 한 글자 3바이트라 30자가 90바이트다. 가입 규칙은 한글 비밀번호를 받지 않지만 로그인은 받은 값을 그대로 비교한다.
+        String multibytePassword = "가".repeat(30);
 
-        expectProblem(login("{\"username\":\"alice\",\"password\":\"" + longPassword + "\"}"), 401, "INVALID_CREDENTIALS");
-        expectProblem(login("{\"username\":\"nobody\",\"password\":\"" + longPassword + "\"}"), 401, "INVALID_CREDENTIALS");
+        for (String overlong : new String[] {longPassword, multibytePassword}) {
+            expectProblem(login("{\"username\":\"alice\",\"password\":\"" + overlong + "\"}"), 401, "INVALID_CREDENTIALS");
+            expectProblem(login("{\"username\":\"nobody\",\"password\":\"" + overlong + "\"}"), 401, "INVALID_CREDENTIALS");
+        }
     }
 
     @ParameterizedTest

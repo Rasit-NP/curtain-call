@@ -18,7 +18,7 @@ import com.curtaincall.common.api.ApiException;
 import com.curtaincall.common.api.ErrorCode;
 
 /**
- * 로그인(spec 6.1). 아이디·비밀번호를 확인하고 액세스 토큰을 발급한다.
+ * 로그인(spec 6.1). 아이디·비밀번호를 확인하고 액세스 토큰을 발급한다. 응답에 그 계정의 닉네임을 함께 준다(화면 헤더의 "OO님").
  *
  * <p>비밀번호 확인은 Spring Security의 DaoAuthenticationProvider에 맡긴다. 없는 아이디도 비밀번호를 비교하는 만큼
  * 시간을 써서(타이밍 공격 방지) 틀린 비밀번호와 구분되지 않고, 둘 다 BadCredentialsException이 된다.
@@ -35,13 +35,14 @@ public class LoginService {
 
     public LoginService(UserRepository userRepository, PasswordEncoder passwordEncoder, AccessTokenIssuer tokenIssuer) {
         this.authenticator = new DaoAuthenticationProvider(username -> userRepository.findByUsername(username)
-                .map(user -> new LoginUser(user.getId(), user.getUsername(), user.getPasswordHash()))
+                .map(user -> new LoginUser(user.getId(), user.getUsername(), user.getPasswordHash(), user.getNickname()))
                 .orElseThrow(() -> new UsernameNotFoundException("없는 아이디")));
         this.authenticator.setPasswordEncoder(passwordEncoder);
         this.tokenIssuer = tokenIssuer;
     }
 
-    public AccessToken login(String username, String password) {
+    /** 토큰과 그 계정의 닉네임(spec 6.1). */
+    public SignedIn login(String username, String password) {
         Authentication authentication;
         try {
             authentication = authenticator.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(username, password));
@@ -49,11 +50,11 @@ public class LoginService {
             throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
         }
         LoginUser user = (LoginUser) authentication.getPrincipal();
-        return tokenIssuer.issue(user.id());
+        return new SignedIn(tokenIssuer.issue(user.id()), user.nickname());
     }
 
     /** 로그인 확인에만 쓰는 사용자 정보. 권한은 쓰지 않는다. */
-    record LoginUser(long id, String username, String password) implements UserDetails {
+    record LoginUser(long id, String username, String password, String nickname) implements UserDetails {
 
         @Override
         public Collection<? extends GrantedAuthority> getAuthorities() {
