@@ -48,3 +48,4 @@
 | [0073](0073-r7-performance-generation.md) | 지난 공연(R7)과 공연 주기 생성: 시작한 공연은 목록에서 숨기고 상세·선점·결제 거절, 앞으로의 공연은 서버가 채운다 | 진행 중 |
 | [0074](0074-deploy-pipeline.md) | 배포 파이프라인: main 병합 → 이미지 빌드·배포 → 상태 확인(Lightsail, Docker Compose) | 진행 중 |
 | [0079](0079-shell-hangul-vars.md) | 환경 개선: 셸 스크립트에서 한글 바로 앞 변수는 ${...}로 감싸기(macOS bash 3.2), 하네스 검사, 루트 CLAUDE.md의 R1~R6 표기 | 진행 중 |
+| [0081](0081-split-ci-cd.md) | CI와 CD 분리: PR 검증(ci.yml)과 main 배포(cd.yml)를 다른 워크플로로 | 진행 중 |
