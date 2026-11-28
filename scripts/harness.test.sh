@@ -254,6 +254,76 @@ EOF
   fi
 }
 
+# new_load_verify_repo <이름>: verify.sh와 가짜 load/run.sh·backend/gradlew·docker를 둔 임시 저장소를 만든다.
+# 가짜 run.sh는 받은 모드를 load/run.calls에 적고 FAKE_LOAD_EXIT(기본 0)로 끝난다. 가짜 gradlew는 늘 통과한다.
+new_load_verify_repo() {
+  local dir
+  dir="$(new_repo "$1")"
+  mkdir -p "$dir/load"
+  cat > "$dir/load/run.sh" <<'EOF'
+#!/usr/bin/env bash
+echo "$1" >> "$(dirname "$0")/run.calls"
+echo "fake load $1"
+exit "${FAKE_LOAD_EXIT:-0}"
+EOF
+  printf '#!/usr/bin/env bash\necho "fake gradle $*"\n' > "$dir/backend/gradlew"
+  cat > "$dir/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+[ "$1" = info ] && { echo "fake docker info"; exit 0; }
+echo "unexpected call: docker $*" >&2
+exit 99
+EOF
+  chmod +x "$dir/load/run.sh" "$dir/backend/gradlew" "$dir/bin/docker"
+  echo "$dir"
+}
+
+test_load_runs_k6_after_docker() {
+  local dir out code
+  dir="$(new_load_verify_repo load)"
+  # load: Docker 확인 뒤 정확성 검사(run.sh check). 실패하면 백엔드 로그 경로를 보여 준다(결정 0311).
+  out="$(run_verify "$dir" load)"; code=$?
+  assert_exit "$code" 0 "$out" &&
+    assert_contains "$out" "PASS  load-docker" &&
+    assert_contains "$out" "PASS  load-check" || return 1
+  [ "$(cat "$dir/load/run.calls")" = "check" ] || fail "load 모드의 run.sh 호출이 check 하나가 아님: $(cat "$dir/load/run.calls")" || return 1
+  out="$(cd "$dir" && FAKE_LOAD_EXIT=99 PATH="$dir/bin:$PATH" bash scripts/verify.sh load 2>&1)"; code=$?
+  assert_exit "$code" 1 "$out" &&
+    assert_contains "$out" "FAIL  load-check" &&
+    assert_contains "$out" "리포트: load/results/check-backend.log" || return 1
+
+  # load-full: 전체 측정(run.sh full). 결과 보고서 경로를 보여 준다(결정 0312).
+  rm -f "$dir/load/run.calls"
+  out="$(cd "$dir" && FAKE_LOAD_EXIT=99 PATH="$dir/bin:$PATH" bash scripts/verify.sh load-full 2>&1)"; code=$?
+  assert_exit "$code" 1 "$out" &&
+    assert_contains "$out" "FAIL  load-full" &&
+    assert_contains "$out" "리포트: load/results/full-report.md" || return 1
+  [ "$(cat "$dir/load/run.calls")" = "full" ] || fail "load-full 모드의 run.sh 호출이 full 하나가 아님: $(cat "$dir/load/run.calls")" || return 1
+
+  # all: E2E 뒤에 정확성 검사(check)만 돌린다. 전체 측정(full)은 넣지 않는다. quick에는 둘 다 없다.
+  rm -f "$dir/load/run.calls"
+  out="$(run_verify "$dir" all)"; code=$?
+  assert_exit "$code" 0 "$out" && assert_contains "$out" "PASS  load-check" || return 1
+  [ "$(cat "$dir/load/run.calls")" = "check" ] || fail "all의 run.sh 호출이 check 하나가 아님: $(cat "$dir/load/run.calls")" || return 1
+  case "$out" in
+    *"SKIP  e2e"*"load-check"*) ;;
+    *) fail "all에서 부하 검사가 E2E 뒤에 오지 않음: $out"; return 1 ;;
+  esac
+  rm -f "$dir/load/run.calls"
+  run_verify "$dir" quick >/dev/null
+  [ ! -f "$dir/load/run.calls" ] || fail "quick이 run.sh를 부름: $(cat "$dir/load/run.calls")" || return 1
+
+  # 앞 단계가 실패하면 all은 부하 검사를 건너뛴다.
+  printf '#!/usr/bin/env bash\nexit 1\n' > "$dir/backend/gradlew"
+  out="$(run_verify "$dir" all)"; code=$?
+  assert_exit "$code" 1 "$out" && assert_contains "$out" "SKIP  load (앞 단계 실패)" || return 1
+  [ ! -f "$dir/load/run.calls" ] || fail "앞 단계가 실패했는데 run.sh를 부름" || return 1
+
+  # 백엔드가 없으면(표식 파일 없음) 부하 검사는 SKIP이다.
+  rm -f "$dir/backend/gradlew"
+  out="$(run_verify "$dir" load)"; code=$?
+  assert_exit "$code" 0 "$out" && assert_contains "$out" "SKIP  load (backend/gradlew 없음)"
+}
+
 test_all_runs_harness_tests() {
   local dir out code
   dir="$(new_repo harness)"
@@ -261,6 +331,131 @@ test_all_runs_harness_tests() {
   out="$(run_verify "$dir" all)"; code=$?
   assert_exit "$code" 1 "$out" &&
     assert_contains "$out" "FAIL  harness"
+}
+
+# ---------- k6 부하 테스트 실행기(load/run.sh) ----------
+
+# new_load_repo <이름>: load/run.sh와 가짜 backend/gradlew·curl·k6를 둔 임시 저장소를 만든다.
+# - gradlew: 받은 인자를 backend/gradlew.args에 적고 backend/up을 만든 뒤 SIGTERM을 받을 때까지 '서버'로 떠 있다(받으면 up을 지운다).
+#   FAKE_GRADLE_FAIL=1이면 뜨지 못하고 곧바로 실패한다.
+# - curl: /actuator/health는 backend/up이 있을 때만 성공한다. k6 릴리스 주소는 체크섬이 맞지 않는 파일을 받는다.
+# - k6(K6로 넘긴다): 받은 인자를 k6.args에 적고 FAKE_K6_EXIT(기본 0)로 끝난다.
+new_load_repo() {
+  local dir="$WORK/$1"
+  mkdir -p "$dir/load" "$dir/backend" "$dir/bin"
+  cp "$REPO/load/run.sh" "$dir/load/run.sh"
+  cat > "$dir/backend/gradlew" <<'EOF'
+#!/usr/bin/env bash
+here="$(cd "$(dirname "$0")" && pwd)"
+echo "$*" > "$here/gradlew.args"
+if [ "${FAKE_GRADLE_FAIL:-}" = 1 ]; then echo "BUILD FAILED: fake"; exit 1; fi
+trap 'rm -f "$here/up"; exit 0' TERM
+echo $$ > "$here/gradlew.pid"
+touch "$here/up"
+echo "fake backend up"
+while :; do sleep 1 & wait $!; done
+EOF
+  cat > "$dir/bin/curl" <<EOF
+#!/usr/bin/env bash
+out=""
+url=""
+while [ \$# -gt 0 ]; do
+  case "\$1" in
+    -o) out="\$2"; shift 2 ;;
+    --retry|--max-time) shift 2 ;;
+    -*) shift ;;
+    *) url="\$1"; shift ;;
+  esac
+done
+case "\$url" in
+  */actuator/health) [ -f "$dir/backend/up" ] && exit 0; exit 7 ;;
+  https://github.com/grafana/k6/releases/*) echo "not a k6 release" > "\$out"; exit 0 ;;
+esac
+echo "unexpected curl: \$url" >&2
+exit 99
+EOF
+  cat > "$dir/bin/k6" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" > "$(dirname "$0")/../k6.args"
+[ "$1" = version ] && { echo "k6 fake"; exit 0; }
+echo "fake k6 $*"
+exit "${FAKE_K6_EXIT:-0}"
+EOF
+  chmod +x "$dir/backend/gradlew" "$dir/bin/curl" "$dir/bin/k6"
+  echo "$dir"
+}
+
+# run_load <저장소> <모드> [환경변수...]: 가짜 도구를 PATH 앞에 두고 load/run.sh를 실행한다. 백엔드 준비는 10초까지만 기다린다.
+run_load() {
+  local dir="$1" mode="$2"
+  shift 2
+  (cd "$dir" && env PATH="$dir/bin:$PATH" K6_CACHE_DIR="$dir/k6-cache" LOAD_BACKEND_TIMEOUT=10 "$@" bash load/run.sh "$mode" 2>&1)
+}
+
+# backend_stopped <저장소>: 가짜 백엔드가 떠 있지 않다(up 파일 없음). 떠 있으면 실패로 알리고, 테스트가 프로세스를 남기지 않게 끝낸다.
+backend_stopped() {
+  [ -f "$1/backend/up" ] || return 0
+  kill "$(cat "$1/backend/gradlew.pid" 2>/dev/null)" 2>/dev/null
+  fail "끝난 뒤에도 백엔드가 떠 있음"
+}
+
+test_load_runner_starts_backend_and_runs_k6() {
+  local dir out code port
+  dir="$(new_load_repo load-run)"
+  out="$(run_load "$dir" check K6="$dir/bin/k6")"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  # 백엔드는 E2E처럼 bootE2eRun(e2e 프로필, 임시 DB)으로, 127.0.0.1의 빈 포트에만 연다(결정 0161·0162). 8080을 쓰지 않는다.
+  port="$(sed -n 's/.*--server.address=127.0.0.1 --server.port=\([0-9][0-9]*\).*/\1/p' "$dir/backend/gradlew.args")"
+  assert_contains "$(cat "$dir/backend/gradlew.args")" "bootE2eRun" || return 1
+  [ -n "$port" ] && [ "$port" -ge 20000 ] && [ "$port" -lt 32000 ] ||
+    fail "백엔드 포트가 127.0.0.1의 20000~31999가 아님: $(cat "$dir/backend/gradlew.args")" || return 1
+  # k6는 그 백엔드 주소로 정확성 검사 스크립트를 돌리고, 사용 통계를 보내지 않는다.
+  assert_contains "$(cat "$dir/k6.args")" "BASE_URL=http://127.0.0.1:$port" &&
+    assert_contains "$(cat "$dir/k6.args")" "--no-usage-report" &&
+    assert_contains "$(cat "$dir/k6.args")" "load/check.js" || return 1
+  backend_stopped "$dir" || return 1
+
+  # 전체 측정은 full.js, 포트를 주면 그 포트를 쓴다.
+  out="$(run_load "$dir" full K6="$dir/bin/k6" LOAD_BACKEND_PORT=23456)"; code=$?
+  assert_exit "$code" 0 "$out" &&
+    assert_contains "$(cat "$dir/backend/gradlew.args")" "--server.port=23456" &&
+    assert_contains "$(cat "$dir/k6.args")" "load/full.js" || return 1
+  backend_stopped "$dir" || return 1
+
+  out="$(run_load "$dir" nope K6="$dir/bin/k6")"; code=$?
+  assert_exit "$code" 2 "$out"
+}
+
+test_load_runner_returns_k6_exit_and_stops_backend() {
+  local dir out code
+  dir="$(new_load_repo load-k6-fail)"
+  # k6 임계값 실패(99)를 그대로 돌려주고, 그래도 백엔드는 내린다.
+  out="$(run_load "$dir" check K6="$dir/bin/k6" FAKE_K6_EXIT=99)"; code=$?
+  assert_exit "$code" 99 "$out" && assert_contains "$out" "k6 종료 코드: 99" || return 1
+  backend_stopped "$dir"
+}
+
+test_load_runner_fails_fast_when_backend_does_not_start() {
+  local dir out code
+  dir="$(new_load_repo load-no-backend)"
+  # 백엔드가 뜨지 못하면 k6를 돌리지 않고 실패하며, 백엔드 로그 끝을 보여 준다.
+  out="$(run_load "$dir" check K6="$dir/bin/k6" FAKE_GRADLE_FAIL=1)"; code=$?
+  assert_exit "$code" 1 "$out" &&
+    assert_contains "$out" "백엔드가 준비되기 전에 끝났다" &&
+    assert_contains "$out" "BUILD FAILED: fake" || return 1
+  [ ! -f "$dir/k6.args" ] || fail "백엔드가 뜨지 않았는데 k6를 돌림: $(cat "$dir/k6.args")"
+}
+
+test_load_runner_rejects_k6_with_bad_checksum() {
+  local dir out code
+  dir="$(new_load_repo load-checksum)"
+  # K6를 주지 않으면 고정한 판을 받는다. 받은 파일의 SHA-256이 다르면 쓰지 않고, 캐시에 넣지 않으며, 백엔드도 띄우지 않는다.
+  out="$(run_load "$dir" check)"; code=$?
+  assert_exit "$code" 1 "$out" &&
+    assert_contains "$out" "github.com/grafana/k6/releases/download/v" &&
+    assert_contains "$out" "체크섬이 맞지 않아 쓰지 않는다" || return 1
+  [ -z "$(find "$dir/k6-cache" -type f 2>/dev/null)" ] || fail "체크섬이 다른 k6가 캐시에 남음: $(find "$dir/k6-cache" -type f)" || return 1
+  [ ! -f "$dir/backend/gradlew.args" ] || fail "k6를 준비하지 못했는데 백엔드를 띄움"
 }
 
 # ---------- Stop 훅 ----------
@@ -635,7 +830,7 @@ test_ci_workflow_calls_verify_only() {
     code_lines "$f" | grep -q '\./scripts/verify\.sh' || fail "${f#"$REPO"/}: ./scripts/verify.sh를 부르지 않음" || return 1
     # 검증 명령을 워크플로에 따로 늘어놓지 않는다(결정 0001). 도구 설치·캐시는 액션으로 한다.
     # 'cache: gradle', 'cache: npm'처럼 도구 이름만 쓴 설정은 명령이 아니다.
-    direct="$(code_lines "$f" | grep -E '\./gradlew|(^|[^[:alnum:]_./-])gradle[[:space:]]+[[:alnum:]-]|(^|[^[:alnum:]_-])(npx|vitest)([[:space:]]|$)|npm[[:space:]]+(ci|i|install|run|test|exec)([[:space:]]|$)|playwright[[:space:]]+(test|install)')"
+    direct="$(code_lines "$f" | grep -E '\./gradlew|(^|[^[:alnum:]_./-])gradle[[:space:]]+[[:alnum:]-]|(^|[^[:alnum:]_-])(npx|vitest)([[:space:]]|$)|npm[[:space:]]+(ci|i|install|run|test|exec)([[:space:]]|$)|playwright[[:space:]]+(test|install)|(^|[^[:alnum:]_-])k6[[:space:]]+run|load/run\.sh')"
     [ -z "$direct" ] || fail "${f#"$REPO"/}: verify.sh를 거치지 않고 검증 명령을 부름: $direct" || return 1
   done
 }
@@ -791,6 +986,32 @@ test_mutation_workflow_manual_only() {
   code_lines "$MUTATION_WORKFLOW" | grep -q 'backend/build/reports/pitest' || fail "PIT 리포트를 산출물로 올리지 않음"
 }
 
+LOAD_WORKFLOW="$REPO/.github/workflows/load.yml"
+
+test_load_workflow_manual_only() {
+  local direct
+  [ -f "$LOAD_WORKFLOW" ] || fail ".github/workflows/load.yml이 없음" || return 1
+  grep -qE '^name:[[:space:]]*Load[[:space:]]*$' "$LOAD_WORKFLOW" || fail "load.yml의 워크플로 이름이 Load가 아님" || return 1
+  # 전체 측정은 수동 실행(workflow_dispatch)으로만 돌린다. PR·push마다 도는 것은 verify.sh 전체 안의 짧은 정확성 검사다(결정 0312).
+  [ "$(top_keys "$LOAD_WORKFLOW" on | tr '\n' ' ')" = "workflow_dispatch " ] || fail "load.yml의 트리거가 workflow_dispatch 하나가 아님" || return 1
+  # 검증 명령은 verify.sh에만 둔다(결정 0001): k6·Gradle·실행기를 직접 부르지 않는다.
+  code_lines "$LOAD_WORKFLOW" | grep -q '\./scripts/verify\.sh load-full' || fail "./scripts/verify.sh load-full을 부르지 않음" || return 1
+  direct="$(code_lines "$LOAD_WORKFLOW" | grep -E '\./gradlew|(^|[^[:alnum:]_./-])gradle[[:space:]]+[[:alnum:]-]|(^|[^[:alnum:]_-])k6[[:space:]]+run|load/run\.sh')"
+  [ -z "$direct" ] || fail "워크플로가 verify.sh를 거치지 않고 측정 명령을 부름: $direct" || return 1
+  # 측정 결과(보고서, 요약 JSON, 백엔드 로그)는 성공해도 산출물로 남긴다.
+  code_lines "$LOAD_WORKFLOW" | grep -qE '^[[:space:]]+load/results/?[[:space:]]*$' || fail "측정 결과(load/results/)를 산출물로 올리지 않음"
+}
+
+test_ci_failure_artifacts_include_load_results() {
+  local f
+  # PR의 부하 검사가 실패하면 백엔드 로그(load/results/check-backend.log)로 원인을 본다. 두 verify 잡이 같으므로 두 파일 모두 본다.
+  for f in "$CI_WORKFLOW" "$CD_WORKFLOW"; do
+    [ -f "$f" ] || fail "${f#"$REPO"/}이 없음" || return 1
+    yaml_block "$f" 2 verify | code_lines /dev/stdin | grep -qE '^[[:space:]]+load/results/?[[:space:]]*$' ||
+      fail "${f#"$REPO"/}: verify 잡의 실패 산출물에 load/results/가 없음" || return 1
+  done
+}
+
 # new_scope_repo <이름>: docs/a.md, backend/A.java, 루트 CLAUDE.md를 커밋한 git 저장소를 만든다.
 new_scope_repo() {
   local dir="$WORK/$1"
@@ -836,6 +1057,10 @@ test_ci_scope_runs_all_otherwise() {
   echo A2 > "$dir/backend/A.java"
   scope_commit "$dir" mixed >/dev/null 2>&1 || return 1
   expect_scope all "$dir" HEAD^ HEAD "docs/와 코드가 함께 바뀜" || return 1
+
+  mkdir -p "$dir/load" && echo k > "$dir/load/check.js"
+  scope_commit "$dir" load-only >/dev/null 2>&1 || return 1
+  expect_scope all "$dir" HEAD^ HEAD "load/만 바뀜(부하 검사)" || return 1
 
   echo c2 > "$dir/CLAUDE.md"
   scope_commit "$dir" claude-md >/dev/null 2>&1 || return 1
@@ -1261,7 +1486,12 @@ run_test "verify.sh: 실패 상세에 로그 앞쪽의 첫 오류 줄을 줄 번
 run_test "verify.sh: E2E는 개발 DB를 띄우지 않고 Docker 확인·프론트엔드 의존성·타입 검사 뒤 Playwright를 돌리며, 실패하면 리포트 경로를 보여 준다" test_e2e_runs_playwright_without_dev_db
 run_test "verify.sh: 전체 검증은 하네스 테스트를 실행하고, 실패하면 전체를 실패로 본다" test_all_runs_harness_tests
 run_test "verify.sh: mutation은 Docker 확인 뒤 백엔드 PIT만 돌리고 실패하면 리포트 경로를 보여 주며, all·quick에는 PIT가 없다" test_mutation_runs_pit_only
+run_test "verify.sh: load는 Docker 확인 뒤 k6 정확성 검사(run.sh check)를, load-full은 전체 측정(run.sh full)을 돌리고, all은 E2E 뒤에 정확성 검사만 넣으며(앞 단계 실패면 건너뜀) quick에는 없다" test_load_runs_k6_after_docker
 run_test "verify.sh: 색을 켜는 환경(CI, FORCE_COLOR)에서도 단계 명령에 NO_COLOR=1만 넘겨(FORCE_COLOR는 지움) 로그에 색 코드를 남기지 않는다" test_steps_run_without_color
+run_test "부하 실행기: 이 체크아웃의 백엔드를 bootE2eRun으로 127.0.0.1의 빈 포트(또는 준 포트)에 띄우고, 그 주소로 k6(check.js·full.js)를 사용 통계 없이 돌린 뒤 백엔드를 내린다" test_load_runner_starts_backend_and_runs_k6
+run_test "부하 실행기: k6의 종료 코드(임계값 실패 99)를 그대로 돌려주고 백엔드를 내린다" test_load_runner_returns_k6_exit_and_stops_backend
+run_test "부하 실행기: 백엔드가 뜨지 못하면 k6를 돌리지 않고 로그 끝을 보여 주며 실패한다" test_load_runner_fails_fast_when_backend_does_not_start
+run_test "부하 실행기: 받은 k6의 SHA-256이 고정값과 다르면 쓰지 않고 캐시에 넣지 않으며 백엔드도 띄우지 않는다" test_load_runner_rejects_k6_with_bad_checksum
 run_test "Stop 훅: settings.json에 등록돼 있고 훅 스크립트를 실행할 수 있다" test_hook_registered
 run_test "Stop 훅: verify.sh가 통과하면 아무것도 출력하지 않고 멈춤을 허용한다" test_hook_passes_silently
 run_test "Stop 훅: verify.sh가 실패하면 종료 코드 2로 멈춤을 막고 결과를 에이전트에게 준다" test_hook_blocks_on_failure
@@ -1282,13 +1512,15 @@ run_test "CI 워크플로(ci.yml): PR에서만(브랜치·경로 필터 없이) 
 run_test "CD 워크플로(cd.yml): main push에서만(경로 필터 없이) 돌고, 잡은 verify와 deploy다" test_cd_runs_on_main_push_only
 run_test "CI·CD 워크플로: 두 verify 잡은 주석까지 같고, 두 파일 모두 셸을 bash(pipefail)로 둔다" test_ci_cd_verify_jobs_identical
 run_test "CI·CD 워크플로: 검증 범위는 PR(CI)이면 ci-scope.sh로 정하고, push(CD)면 바뀐 파일과 관계없이 전체다" test_verify_scope_by_event
-run_test "CI·CD 워크플로: ./scripts/verify.sh를 부르고 검증 명령을 직접 늘어놓지 않는다" test_ci_workflow_calls_verify_only
+run_test "CI·CD 워크플로: ./scripts/verify.sh를 부르고 검증 명령(k6·부하 실행기 포함)을 직접 늘어놓지 않는다" test_ci_workflow_calls_verify_only
 run_test "모든 워크플로: GitHub 공식 actions/*만 커밋 SHA와 버전 주석으로 고정해 쓴다" test_ci_workflows_pin_official_actions
 run_test "모든 워크플로: 토큰은 contents: read만, 위험한 트리거(pull_request_target·workflow_run) 없음, checkout은 토큰을 남기지 않는다" test_ci_workflows_least_privilege
 run_test "CI·CD 워크플로: verify.sh의 '검증 요약' 줄로 실행 화면 요약을 만든다" test_ci_workflow_summary_marker
 run_test "뮤테이션 워크플로: 수동 실행만 받고 ./scripts/verify.sh mutation을 부르며, PIT 리포트를 산출물로 남긴다" test_mutation_workflow_manual_only
+run_test "부하 워크플로(load.yml): 수동 실행만 받고 ./scripts/verify.sh load-full을 부르며(k6를 직접 부르지 않음), 측정 결과를 산출물로 남긴다" test_load_workflow_manual_only
+run_test "CI·CD 워크플로: verify 잡의 실패 산출물에 부하 검사 결과(load/results/)가 있다" test_ci_failure_artifacts_include_load_results
 run_test "CI 범위: PR이 바꾼 파일이 모두 docs/ 아래면 하네스만 실행한다" test_ci_scope_docs_only_runs_harness
-run_test "CI 범위: docs/ 밖 파일(루트 CLAUDE.md, docs/로 옮긴 코드 포함)이 바뀌었거나 알 수 없으면 전체를 실행한다" test_ci_scope_runs_all_otherwise
+run_test "CI 범위: docs/ 밖 파일(load/, 루트 CLAUDE.md, docs/로 옮긴 코드 포함)이 바뀌었거나 알 수 없으면 전체를 실행한다" test_ci_scope_runs_all_otherwise
 run_test "배포 잡: CD에서 verify가 통과한 main push에서만, production 환경으로 한 번에 하나씩 ./deploy/deploy.sh를 부른다(다른 워크플로는 부르지 않는다)" test_deploy_job_runs_after_verify_on_main_only
 run_test "배포 잡: 비밀값은 CD 워크플로의 deploy 잡에서만 쓴다(검증 잡과 다른 워크플로는 쓰지 않는다)" test_secrets_only_in_deploy_job
 run_test "운영 Compose: 백엔드는 DB 상태 확인(pg_isready)을 기다리고, 모두 재시작 정책이 있으며, 바깥에는 웹(80·443)만 연다" test_prod_compose_waits_for_db_and_opens_only_web
