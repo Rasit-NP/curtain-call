@@ -11,8 +11,8 @@ import { renderApp } from '../../test/renderApp';
 import { server } from '../../test/server';
 
 /**
- * 회차가 넷인 작품. 한국 시간으로 11. 30.(월) 19:30, 12. 1.(화) 14:00·19:30, 12. 3.(목) 00:30이다.
- * 마지막 회차는 UTC로는 12월 2일이라, 한국 날짜로 묶는지 본다. 모든 회차가 대학로 커튼홀·30,000원이다.
+ * 회차가 다섯인 작품. 한국 시간으로 11. 30.(월) 19:30, 12. 1.(화) 14:00·19:30, 12. 3.(목) 00:30·19:30이다.
+ * 12. 3.의 두 회차는 UTC로는 12월 2일과 3일이라, UTC가 아니라 한국 날짜로 하루로 묶는지 본다. 모든 회차가 대학로 커튼홀·30,000원이다.
  */
 const HAMLET: WorkSummary = aWork({
   id: 1,
@@ -23,6 +23,7 @@ const HAMLET: WorkSummary = aWork({
     aWorkPerformance({ id: 11, startsAt: '2026-12-01T05:00:00Z' }),
     aWorkPerformance({ id: 12, startsAt: '2026-12-01T10:30:00Z' }),
     aWorkPerformance({ id: 13, startsAt: '2026-12-02T15:30:00Z' }),
+    aWorkPerformance({ id: 14, startsAt: '2026-12-03T10:30:00Z' }),
   ],
 });
 
@@ -80,7 +81,7 @@ describe('작품 화면(회차 선택)', () => {
     renderApp('/works/1');
 
     const dates = await findDateButtons();
-    // 12. 2.에는 한국 시간 회차가 없다(UTC 12월 2일 15:30은 한국 시간 12월 3일 00:30).
+    // 12. 2.에는 한국 시간 회차가 없다(UTC 12월 2일 15:30은 한국 시간 12월 3일 00:30). 12. 3.의 두 회차는 날짜 버튼 하나다.
     expect(dates.map((date) => date.getAttribute('aria-label'))).toEqual(['11. 30.(월)', '12. 1.(화)', '12. 3.(목)']);
     expect(dates.map((date) => date.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
   });
@@ -116,7 +117,11 @@ describe('작품 화면(회차 선택)', () => {
 
     await user.click(dates[2]);
 
-    expect(timeLinks().map((link) => [link.textContent, link.getAttribute('href')])).toEqual([['00:30', '/performances/13']]);
+    expect(screenRegion().getByRole('heading', { name: '12. 3.(목)' })).toBeInTheDocument();
+    expect(timeLinks().map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['00:30', '/performances/13'],
+      ['19:30', '/performances/14'],
+    ]);
   });
 
   it('시간 버튼의 이름은 날짜와 시간이라, 화면 읽기 프로그램이 어느 날의 회차인지 알 수 있다', async () => {

@@ -1,6 +1,6 @@
 # 0342. 작품별 공연 목록 구현: getWorks(토큰 없음), 화면 안의 WorkCard·SessionLink, 쓰지 않게 된 getPerformances 삭제, E2E는 작품 카드 이름과 카드 안 회차 위치로 고른다(0163의 '목록 위치로 고른다' 대체)
 
-- 상태: 에이전트 결정
+- 상태: 대체됨(→0345)
 - 날짜: 2026-11-29
 - 결정한 사람: 에이전트(Issue #97 '에이전트가 정하는 것': 컴포넌트 구조, MSW 응답, E2E가 공연을 고르는 방법, 그리고 바깥에서 보이는 동작을 바꾸지 않는 내부 구현·테스트 방법)
 - 관련: Issue [#97](https://github.com/Rasit-NP/curtain-call/issues/97), 결정 [0163](0163-e2e-test-writing.md)(E2E 작성), [0302](0302-screen-redesign-impl.md)(포스터 테스트 방법),

@@ -1,6 +1,6 @@
 # 0340. 작품별 공연 목록 화면: 작품마다 카드 하나, 카드 안의 회차 버튼이 곧바로 좌석 선택으로, 연도를 뺀 일시, 장소·가격은 같으면 카드에 한 번·다르면 회차마다
 
-- 상태: 채택
+- 상태: 대체됨(→0343)
 - 날짜: 2026-11-29
 - 결정한 사람: 사람(2026-11-29 메인 세션. Issue #97 '이미 정한 정책'과 '화면', 사람이 Issue 본문 초안을 그대로 승인함)
 - 관련: Issue [#97](https://github.com/Rasit-NP/curtain-call/issues/97)(프론트엔드), [#96](https://github.com/Rasit-NP/curtain-call/issues/96)(백엔드, `GET /api/works`), 로드맵 2 [#64](https://github.com/Rasit-NP/curtain-call/issues/64),
