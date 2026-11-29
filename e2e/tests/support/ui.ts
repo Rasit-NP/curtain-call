@@ -103,3 +103,13 @@ export function mainMenu(page: Page): Locator {
 export function headerUserName(page: Page, nickname: string): Locator {
   return mainMenu(page).getByTitle(`${nickname}님`, { exact: true });
 }
+
+/** 금액 표기(spec 7.5): `30,000원`. 세 자리마다 쉼표를 찍고 '원'을 붙인다. */
+export function won(amount: number): string {
+  return `${amount.toLocaleString('ko-KR')}원`;
+}
+
+/** 앱 안의 창(role="dialog", 이름은 창 제목, 결정 0380). 화면 영역 밖(body 끝)에 그려지므로 화면 전체에서 찾는다. */
+export function appDialog(page: Page, title: string): Locator {
+  return page.getByRole('dialog', { name: title, exact: true });
+}

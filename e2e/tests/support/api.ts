@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext } from '@playwright/test';
 import type { Account, NewAccount } from './accounts';
 
@@ -26,6 +27,8 @@ export interface ChosenPerformance {
   dateIndex: number;
   /** 그날 시간 버튼 중 이 회차의 위치(0부터) */
   timeIndex: number;
+  /** 좌석 한 석의 가격(원). 예매 금액은 가격 × 좌석 수다(spec 2.1). */
+  price: number;
   /** 빈 좌석(AVAILABLE). 좌석 순서(row, number)다. */
   availableSeats: Seat[];
 }
@@ -48,7 +51,7 @@ export async function findPerformance(request: APIRequestContext, minAvailable: 
         const detail = await getJson<{ seats: Seat[] }>(request, `/api/performances/${performance.id}`);
         const availableSeats = detail.seats.filter((seat) => seat.status === 'AVAILABLE');
         if (availableSeats.length >= minAvailable) {
-          return { id: performance.id, title: work.title, dateIndex, timeIndex, availableSeats };
+          return { id: performance.id, title: work.title, dateIndex, timeIndex, price: performance.price, availableSeats };
         }
       }
     }
@@ -126,19 +129,78 @@ export async function seatStatus(request: APIRequestContext, performanceId: numb
   return seat.status;
 }
 
-/** account로 좌석 묶음을 선점한다(spec 6.4). 다른 사용자의 행동을 브라우저를 더 띄우지 않고 만든다(e2e/CLAUDE.md). */
+/**
+ * account로 좌석 묶음을 선점하고(spec 6.4) 선점 id를 준다. 201이어야 한다.
+ * 다른 사용자의 행동을 브라우저를 더 띄우지 않고 만든다(e2e/CLAUDE.md).
+ */
 export async function holdSeats(
   request: APIRequestContext,
   account: Account,
   performanceId: number,
   seatIds: number[],
-): Promise<void> {
+): Promise<number> {
   const token = await logIn(request, account);
+  return hold(request, account, token, performanceId, seatIds);
+}
+
+/**
+ * account로 좌석 묶음을 선점하고 결제해(spec 6.4, 6.7) 예매 id를 준다. 화면으로 예매하는 것이 시나리오가 아닌 테스트의 준비에 쓴다
+ * (예: 360px 검사에서 공연장마다 예매 상세를 열 예매).
+ */
+export async function reserveSeats(
+  request: APIRequestContext,
+  account: Account,
+  performanceId: number,
+  seatIds: number[],
+): Promise<number> {
+  const token = await logIn(request, account);
+  const holdId = await hold(request, account, token, performanceId, seatIds);
+  const response = await request.post('/api/payments', {
+    headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() },
+    data: { holdId },
+  });
+  expect(response.status(), `${account.username}의 POST /api/payments`).toBe(201);
+  const body = (await response.json()) as { reservation: { id: number } };
+  return body.reservation.id;
+}
+
+/** 내 예매 상세(spec 5 ReservationDetail) 중 테스트가 보는 항목 */
+export interface ReservationDetail {
+  id: number;
+  reservationNumber: string;
+  performance: { id: number; title: string; venue: string; startsAt: string; price: number };
+  /** 예매한 좌석. 좌석 순서(row, number)다. */
+  seats: { id: number; row: string; number: number }[];
+  amount: number;
+  cancellation: 'AVAILABLE' | 'ON_SITE' | 'CLOSED';
+  /** 그 공연의 모든 좌석 위치(상태 없음) */
+  seatMap: { id: number; row: string; number: number; gridRow: number; gridColumn: number }[];
+}
+
+/** account의 예매 상세 API(spec 6.14). 화면이 보여 준 예매번호·금액·배치도를 실제 서버의 값과 맞춰 볼 때 쓴다. */
+export async function getReservationDetail(
+  request: APIRequestContext,
+  account: Account,
+  reservationId: number,
+): Promise<ReservationDetail> {
+  const token = await logIn(request, account);
+  return getJson<ReservationDetail>(request, `/api/reservations/${reservationId}`, token);
+}
+
+async function hold(
+  request: APIRequestContext,
+  account: Account,
+  token: string,
+  performanceId: number,
+  seatIds: number[],
+): Promise<number> {
   const response = await request.post('/api/holds', {
     headers: { Authorization: `Bearer ${token}` },
     data: { performanceId, seatIds },
   });
   expect(response.status(), `${account.username}의 POST /api/holds`).toBe(201);
+  const body = (await response.json()) as { id: number };
+  return body.id;
 }
 
 /**
@@ -175,8 +237,8 @@ async function logIn(request: APIRequestContext, account: Account): Promise<stri
   return body.accessToken;
 }
 
-async function getJson<T>(request: APIRequestContext, path: string): Promise<T> {
-  const response = await request.get(path);
+async function getJson<T>(request: APIRequestContext, path: string, token?: string): Promise<T> {
+  const response = await request.get(path, token === undefined ? undefined : { headers: { Authorization: `Bearer ${token}` } });
   expect(response.status(), `GET ${path}`).toBe(200);
   return (await response.json()) as T;
 }
