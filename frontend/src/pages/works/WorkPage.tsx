@@ -1,21 +1,22 @@
-import { useId, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useId } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { errorMessage } from '../../api/errorMessages';
 import type { WorkPerformance, WorkSummary } from '../../api/types';
 import { getWorks } from '../../api/works';
 import { LoadStatus } from '../../components/LoadStatus';
-import { Poster } from '../../components/Poster';
 import { useLoad } from '../../components/useLoad';
 import { formatPrice, formatShortDate, formatTime, koreaDate, type KoreaDate } from '../../format';
-import { HOME_PATH, performancePath } from '../../paths';
+import { HOME_PATH, performancePath, WORK_DATE_PARAM, workPath } from '../../paths';
 import styles from './WorkPage.module.css';
+import { WorkSwitcher } from './WorkSwitcher';
 
 /**
- * 작품 화면 라우트(/works/:workId, 로그인 필요 없음, spec 7.11). 작품이 바뀌면 고른 날짜가 남지 않도록 작품마다 화면을 새로 만든다.
+ * 작품 화면 라우트(/works/:workId?date=2026-12-02, 로그인 필요 없음, spec 7.11).
+ * 위쪽 포스터 줄로 작품을 바꿔도 화면을 새로 만들지 않는다. 작품 목록을 다시 불러오지 않고, 누른 포스터에 키보드 초점이 남는다(결정 0352).
  */
 export function WorkRoute() {
   const { workId = '' } = useParams();
-  return <WorkPage key={workId} workId={workId} />;
+  return <WorkPage workId={workId} />;
 }
 
 /** 날짜 띠의 하루: 한국 날짜와 그날의 회차(서버 순서 = 시작 시각순) */
@@ -25,13 +26,16 @@ interface Day {
 }
 
 /**
- * 작품 화면(회차 선택, 결정 0343). 작품 목록 API(GET /api/works)에서 주소의 작품을 찾아 그린다. 공개 API라 토큰을 붙이지 않는다(R6).
- * 날짜 띠(위에 요일 또는 '오늘', 아래에 두 자리 일, 달이 바뀌는 날은 '12.1')에서 날짜를 고르면 그날의 시간 버튼이 나오고, 시간 버튼은 그 회차의 좌석 선택 화면 링크다(로그인은 그 화면의 가드가 맡는다).
+ * 작품 화면(회차 선택, 결정 0343·0350). 작품 목록 API(GET /api/works)에서 주소의 작품을 찾아 그린다. 공개 API라 토큰을 붙이지 않는다(R6).
+ * 위쪽 포스터 줄에서 다른 작품을 고르고, 날짜 띠(위에 요일 또는 '오늘', 아래에 두 자리 일, 달이 바뀌는 날은 '12.1')에서 날짜를 고르면 그날의 시간 버튼이 나온다.
+ * 시간 버튼은 그 회차의 좌석 선택 화면 링크다(로그인은 그 화면의 가드가 맡는다).
+ * 고른 날짜는 주소(?date=)에 담는다. 날짜를 고르면 지금 기록을 바꾸고(뒤로가기가 날짜를 되돌리지 않음), 작품을 바꾸면 기록에 쌓인다.
  * 없는 작품이거나 회차가 모두 시작해 목록에 없는 작품(R7)이면 '요청한 정보를 찾을 수 없습니다.'와 '공연 목록' 링크를 보여 준다.
  */
 function WorkPage({ workId }: { workId: string }) {
   const titleId = useId();
   const state = useLoad(getWorks);
+  const [searchParams, setSearchParams] = useSearchParams();
   const work = state.status === 'success' ? (state.data.find((candidate) => String(candidate.id) === workId) ?? null) : null;
 
   return (
@@ -49,36 +53,49 @@ function WorkPage({ workId }: { workId: string }) {
             </Link>
           </>
         ) : (
-          <WorkSessions work={work} />
+          <WorkSessions
+            works={state.data}
+            work={work}
+            dateKey={searchParams.get(WORK_DATE_PARAM)}
+            onSelectDate={(key) => setSearchParams({ [WORK_DATE_PARAM]: key }, { replace: true })}
+          />
         ))}
     </section>
   );
 }
 
-/** 작품 정보(작은 포스터, 제목, 모두 같으면 장소·가격), 날짜 띠, 고른 날의 시간 버튼 */
-function WorkSessions({ work }: { work: WorkSummary }) {
+interface WorkSessionsProps {
+  /** 모든 작품(서버 순서). 위쪽 포스터 줄에 놓는다. */
+  works: WorkSummary[];
+  /** 주소의 작품 */
+  work: WorkSummary;
+  /** 주소의 날짜(?date=, 한국 날짜 `2026-12-02`). 없거나 그날 회차가 없으면 가장 이른 날을 고른다. */
+  dateKey: string | null;
+  /** 날짜 버튼을 누르면 그 날짜(한국 날짜)를 주소에 담는다. */
+  onSelectDate: (key: string) => void;
+}
+
+/** 위쪽 포스터 줄, 작품 정보(제목, 모두 같으면 장소·가격), 날짜 띠, 고른 날의 시간 버튼 */
+function WorkSessions({ works, work, dateKey, onSelectDate }: WorkSessionsProps) {
   const days = groupByKoreaDate(work.performances);
   const shared = sharedVenueAndPrice(work.performances);
-  // 처음에는 가장 이른 날을 고른다(서버가 시작 시각순으로 준다).
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const selected = days.find((day) => day.date.key === selectedKey) ?? days[0];
+  // 주소의 날짜가 없거나 잘못됐거나 그날 회차가 없으면 가장 이른 날을 고른다(서버가 시작 시각순으로 준다). 오류로 보지 않는다.
+  const selected = days.find((day) => day.date.key === dateKey) ?? days[0];
   // 오늘(한국 날짜)인 날짜 버튼은 요일 대신 '오늘'을 쓴다. 기기 시계로 화면을 그릴 때 정한다.
   const todayKey = koreaDate(new Date().toISOString()).key;
 
   return (
     <>
+      {/* 다른 작품의 포스터는 지금 고른 날짜를 넘긴다. 그 작품에 같은 날짜의 회차가 없으면 그 작품의 가장 이른 날이다(결정 0350). */}
+      <WorkSwitcher works={works} currentId={work.id} pathFor={(other) => workPath(other.id, dateKeyFor(other, selected?.date.key))} />
       <div className={styles.info}>
-        {/* 작품 제목이 글자로 옆에 있어 대체 글을 비운 꾸밈 그림이다(결정 0300). */}
-        <Poster src={work.posterUrl} alt="" />
-        <div className={styles.infoText}>
-          <h2 className={styles.title}>{work.title}</h2>
-          {shared && (
-            <>
-              <p className={styles.detail}>{shared.venue}</p>
-              <p className={styles.price}>{formatPrice(shared.price)}</p>
-            </>
-          )}
-        </div>
+        <h2 className={styles.title}>{work.title}</h2>
+        {shared && (
+          <>
+            <p className={styles.detail}>{shared.venue}</p>
+            <p className={styles.price}>{formatPrice(shared.price)}</p>
+          </>
+        )}
       </div>
       {selected !== undefined && (
         <>
@@ -94,7 +111,7 @@ function WorkSessions({ work }: { work: WorkSummary }) {
                   className={styles.date}
                   aria-label={isToday ? `${date} 오늘` : date}
                   aria-pressed={day === selected}
-                  onClick={() => setSelectedKey(day.date.key)}
+                  onClick={() => onSelectDate(day.date.key)}
                 >
                   <span className={styles.dateWeekday}>{isToday ? '오늘' : day.date.weekday}</span>
                   <span className={styles.dateDay}>{monthChanged ? `${day.date.month}.${day.date.day}` : day.date.day.padStart(2, '0')}</span>
@@ -151,6 +168,15 @@ function groupByKoreaDate(performances: WorkPerformance[]): Day[] {
     }
   }
   return days;
+}
+
+/**
+ * 작품을 바꿀 때 그 작품에서 고를 날짜(한국 날짜). preferred(지금 고른 날짜)에 그 작품의 회차가 있으면 그 날짜, 없으면 그 작품의 가장 이른 날이다.
+ * 회차가 없는 작품(서버가 주지 않는다)이면 날짜 없이 간다.
+ */
+function dateKeyFor(work: WorkSummary, preferred: string | undefined): string | undefined {
+  const keys = work.performances.map((performance) => koreaDate(performance.startsAt).key);
+  return keys.find((key) => key === preferred) ?? keys[0];
 }
 
 /** 회차가 모두 같은 장소·가격이면 그 장소·가격, 하나라도 다르면(또는 회차가 없으면) null */

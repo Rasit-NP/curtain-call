@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkSummary } from '../../api/types';
@@ -28,6 +28,32 @@ const HAMLET: WorkSummary = aWork({
 });
 
 /**
+ * 작품 바꾸기(#100)용 작품. 한국 시간으로 11. 30.(월) 19:00, 12. 3.(목) 15:00, 12. 4.(금) 19:00이다.
+ * HAMLET과 11. 30.·12. 3.이 겹치고, 12. 1.이 없다. 가장 이른 날(11. 30.)이 아닌 겹치는 날(12. 3.)로 날짜 유지를 본다.
+ */
+const SEAGULL: WorkSummary = aWork({
+  id: 2,
+  title: '다락방의 갈매기',
+  posterUrl: '/posters/attic-seagull.svg',
+  performances: [
+    aWorkPerformance({ id: 20, startsAt: '2026-11-30T10:00:00Z', venue: '혜화 다락극장', price: 25000 }),
+    aWorkPerformance({ id: 21, startsAt: '2026-12-03T06:00:00Z', venue: '혜화 다락극장', price: 25000 }),
+    aWorkPerformance({ id: 22, startsAt: '2026-12-04T10:00:00Z', venue: '혜화 다락극장', price: 25000 }),
+  ],
+});
+
+/** 작품 바꾸기(#100)용 작품. 한국 시간으로 12. 5.(토) 15:00, 12. 6.(일) 15:00이다. HAMLET·SEAGULL과 겹치는 날이 없다. */
+const SISTERS: WorkSummary = aWork({
+  id: 3,
+  title: '옥상의 세 자매',
+  posterUrl: '/posters/rooftop-three-sisters.svg',
+  performances: [
+    aWorkPerformance({ id: 30, startsAt: '2026-12-05T06:00:00Z', venue: '낙산 옥상극장', price: 20000 }),
+    aWorkPerformance({ id: 31, startsAt: '2026-12-06T06:00:00Z', venue: '낙산 옥상극장', price: 20000 }),
+  ],
+});
+
+/**
  * 기기 시각을 고정한다. 날짜 띠는 오늘 날짜에 '오늘'을 쓰므로, 테스트를 돌리는 날에 따라 글자가 바뀌지 않게 한다.
  * Date만 가짜로 바꾸고 실제 시간만큼 흐르게 해(shouldAdvanceTime) MSW·user-event의 타이머는 그대로 둔다. 테스트가 끝나면 lifecycle이 되돌린다.
  */
@@ -50,6 +76,26 @@ async function findDateButtons() {
 /** 고른 날짜의 시간 버튼(좌석 선택 화면 링크)들 */
 function timeLinks() {
   return within(screen.getByRole('list', { name: '시간' })).getAllByRole('link');
+}
+
+/** 날짜 띠에서 골라진(눌린) 날짜 버튼 */
+function pressedDate() {
+  return within(screen.getByRole('group', { name: '날짜' })).getByRole('button', { pressed: true });
+}
+
+/** 위쪽 포스터 줄(이름이 '작품'인 navigation, #100) */
+function workStrip() {
+  return screen.getByRole('navigation', { name: '작품' });
+}
+
+/** 포스터 줄의 작품 링크들(이름 = 작품 제목) */
+function workLinks() {
+  return within(workStrip()).getAllByRole('link');
+}
+
+/** 포스터 줄에서 지금 작품의 링크(aria-current="page") */
+function currentWorkLink() {
+  return within(workStrip()).getByRole('link', { current: 'page' });
 }
 
 /** 응답을 테스트가 풀 때까지 붙잡아 두는 핸들러. 로딩 상태를 검사한다. */
@@ -80,7 +126,8 @@ describe('작품 화면(회차 선택)', () => {
     expect(screen.getByRole('heading', { level: 1, name: '회차 선택' })).toBeInTheDocument();
     expect(screenRegion().getByRole('heading', { level: 2, name: '작은 방의 햄릿' })).toBeInTheDocument();
     expect(screenRegion().queryByText('다락방의 갈매기')).not.toBeInTheDocument();
-    expectDecorativePoster(screen.getByRole('region', { name: '회차 선택' }), '/posters/small-room-hamlet.svg');
+    // 작품의 포스터는 위쪽 포스터 줄의 지금 작품 링크 안에 있다(#100에서 작은 포스터 자리를 포스터 줄이 대신함, 결정 0350).
+    expectDecorativePoster(currentWorkLink(), '/posters/small-room-hamlet.svg');
     expect(screenRegion().getAllByText('대학로 커튼홀')).toHaveLength(1);
     expect(screenRegion().getAllByText('30,000원')).toHaveLength(1);
     for (const link of timeLinks()) {
@@ -271,13 +318,14 @@ describe('작품 화면(회차 선택)', () => {
     server.use(worksHandler([{ ...HAMLET, posterUrl: null }, aWork({ id: 2, title: '다락방의 갈매기', posterUrl: '/posters/no-such-file.svg' })]));
     const { router } = renderApp('/works/1');
     await findDateButtons();
-    expectDecorativePoster(screen.getByRole('region', { name: '회차 선택' }), DEFAULT_POSTER_URL);
+    // 작품의 포스터는 위쪽 포스터 줄의 지금 작품 링크 안에 있다(#100, 결정 0350).
+    expectDecorativePoster(currentWorkLink(), DEFAULT_POSTER_URL);
 
     await router.navigate('/works/2');
     await waitFor(() => expect(screenRegion().getByRole('heading', { level: 2, name: '다락방의 갈매기' })).toBeInTheDocument());
-    fireEvent.error(posterIn(screen.getByRole('region', { name: '회차 선택' })));
+    fireEvent.error(posterIn(currentWorkLink()));
 
-    expectDecorativePoster(screen.getByRole('region', { name: '회차 선택' }), DEFAULT_POSTER_URL);
+    expectDecorativePoster(currentWorkLink(), DEFAULT_POSTER_URL);
   });
 
   it.each([
@@ -321,5 +369,251 @@ describe('작품 화면(회차 선택)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
     expect(screen.queryByRole('group', { name: '날짜' })).not.toBeInTheDocument();
     expect(screenRegion().queryByRole('link', { name: '공연 목록' })).not.toBeInTheDocument();
+  });
+});
+
+/**
+ * 포스터 줄이 넘치는 것처럼 요소의 크기를 흉내 낸다. jsdom은 배치를 계산하지 않아 모든 요소의 내용 폭·보이는 폭이 0이다.
+ * 모든 요소에 같은 값을 주지만 넘침을 읽는 것은 포스터 줄뿐이다. restoreMocks(vite.config.ts)가 테스트마다 되돌린다.
+ * 스크롤 위치(scrollLeft)는 jsdom이 넣은 값을 그대로 기억한다.
+ */
+function fakeOverflowingStrip(scrollWidth: number, clientWidth: number) {
+  vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(scrollWidth);
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(clientWidth);
+}
+
+describe('작품 화면: 위쪽 포스터 줄에서 다른 작품 고르기(#100)', () => {
+  beforeEach(() => {
+    // 한국 시간 2026. 11. 29.(일) 12:00. 세 작품의 회차는 모두 다음 날부터다.
+    setNow('2026-11-29T03:00:00Z');
+  });
+
+  it('포스터 줄에는 모든 작품이 서버가 준 순서 그대로 작품 제목을 이름으로 있고, 지금 작품만 골라져 있다(aria-current)', async () => {
+    // 서버 순서를 id나 날짜 순서와 다르게 준다. 화면은 다시 정렬하지 않는다.
+    server.use(worksHandler([SISTERS, HAMLET, SEAGULL]));
+
+    renderApp('/works/1');
+
+    await findDateButtons();
+    const links = workLinks();
+    expect(links).toHaveLength(3);
+    for (const [index, work] of [SISTERS, HAMLET, SEAGULL].entries()) {
+      expect(links[index]).toHaveAccessibleName(work.title);
+      expectDecorativePoster(links[index], work.posterUrl!);
+    }
+    expect(links.map((link) => link.getAttribute('aria-current'))).toEqual([null, 'page', null]);
+    expect(currentWorkLink()).toHaveAccessibleName('작은 방의 햄릿');
+    // 다른 작품의 제목은 글자로 보이지 않는다(포스터만 있고, 이름은 화면 읽기 프로그램용이다).
+    expect(screenRegion().queryByText('옥상의 세 자매')).not.toBeInTheDocument();
+  });
+
+  it('다른 작품의 포스터를 누르면 주소가 그 작품으로 바뀌고, 제목·장소·날짜 띠·시간이 그 작품의 것이 되며, 고른 날짜가 그 작품에도 있으면 그 날짜를 유지한다', async () => {
+    server.use(worksHandler([HAMLET, SEAGULL, SISTERS]));
+    const { router, user } = renderApp('/works/1');
+    const dates = await findDateButtons();
+    await user.click(dates[2]);
+    expect(pressedDate()).toHaveAccessibleName('12. 3.(목)');
+
+    await user.click(within(workStrip()).getByRole('link', { name: '다락방의 갈매기' }));
+
+    expect(router.state.location.pathname).toBe('/works/2');
+    expect(router.state.location.search).toBe('?date=2026-12-03');
+    expect(screenRegion().getByRole('heading', { level: 2, name: '다락방의 갈매기' })).toBeInTheDocument();
+    expect(screenRegion().queryByRole('heading', { level: 2, name: '작은 방의 햄릿' })).not.toBeInTheDocument();
+    expect(screenRegion().getByText('혜화 다락극장')).toBeInTheDocument();
+    expect(screenRegion().getByText('25,000원')).toBeInTheDocument();
+    expect((await findDateButtons()).map((date) => date.getAttribute('aria-label'))).toEqual(['11. 30.(월)', '12. 3.(목)', '12. 4.(금)']);
+    // 가장 이른 날(11. 30.)이 아니라 고른 날짜(12. 3.)가 그대로 골라져 있다.
+    expect(pressedDate()).toHaveAccessibleName('12. 3.(목)');
+    expect(screenRegion().getByRole('heading', { level: 3, name: '12. 3.(목)' })).toBeInTheDocument();
+    expect(timeLinks().map((link) => [link.textContent, link.getAttribute('href')])).toEqual([['15:00', '/performances/21']]);
+    expect(currentWorkLink()).toHaveAccessibleName('다락방의 갈매기');
+  });
+
+  it.each([
+    ['고른 날짜(12. 1.)가 바꾼 작품에 없으면 그 작품의 가장 이른 날을 고른다', '/works/1', 1, '옥상의 세 자매', '/works/3', '2026-12-05', '12. 5.(토)', '/performances/30'],
+    ['바꾼 작품과 겹치는 날이 없는 날짜(12. 5.)에서 돌아와도 가장 이른 날이다', '/works/3', 0, '작은 방의 햄릿', '/works/1', '2026-11-30', '11. 30.(월)', '/performances/10'],
+  ])('%s', async (_name, start, dateIndex, target, targetPath, expectedKey, expectedDate, expectedHref) => {
+    server.use(worksHandler([HAMLET, SEAGULL, SISTERS]));
+    const { router, user } = renderApp(start);
+    await user.click((await findDateButtons())[dateIndex]);
+
+    await user.click(within(workStrip()).getByRole('link', { name: target }));
+
+    expect(router.state.location.pathname).toBe(targetPath);
+    // 주소에도 화면에 골라진 날짜(그 작품의 가장 이른 날)가 담긴다. 뒤로·앞으로가기로 돌아와도 같은 날짜다.
+    expect(router.state.location.search).toBe(`?date=${expectedKey}`);
+    expect(screenRegion().getByRole('heading', { level: 2, name: target })).toBeInTheDocument();
+    expect(pressedDate()).toHaveAccessibleName(expectedDate);
+    expect(timeLinks()[0]).toHaveAttribute('href', expectedHref);
+    // 오류가 아니므로 안내 문구는 없다.
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('주소의 날짜(?date=)가 있으면 그 날짜를 고른 채로 보여 준다', async () => {
+    server.use(worksHandler([HAMLET]));
+
+    renderApp('/works/1?date=2026-12-03');
+
+    await findDateButtons();
+    expect(pressedDate()).toHaveAccessibleName('12. 3.(목)');
+    expect(timeLinks().map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['00:30', '/performances/13'],
+      ['19:30', '/performances/14'],
+    ]);
+  });
+
+  it.each([
+    ['그날 회차가 없는 날짜', '?date=2026-12-02'],
+    ['지난 날짜', '?date=2026-11-01'],
+    ['형식이 다른 날짜', '?date=2026-12-3'],
+    ['날짜가 아닌 값', '?date=abc'],
+    ['빈 값', '?date='],
+  ])('주소의 날짜가 %s면 오류 문구 없이 가장 이른 날을 고른다', async (_name, search) => {
+    server.use(worksHandler([HAMLET]));
+
+    renderApp(`/works/1${search}`);
+
+    await findDateButtons();
+    expect(pressedDate()).toHaveAccessibleName('11. 30.(월)');
+    expect(timeLinks()[0]).toHaveAttribute('href', '/performances/10');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('날짜를 고르면 주소에 담기지만 방문 기록에는 쌓이지 않아, 뒤로가기는 날짜를 되돌리지 않고 앞 화면(공연 목록)으로 간다', async () => {
+    server.use(worksHandler([HAMLET, SEAGULL]));
+    const { router, user } = renderApp(['/', '/works/1']);
+    const dates = await findDateButtons();
+
+    await user.click(dates[1]);
+    expect(router.state.location.search).toBe('?date=2026-12-01');
+    await user.click(dates[2]);
+    expect(router.state.location.search).toBe('?date=2026-12-03');
+
+    await act(() => router.navigate(-1));
+
+    expect(router.state.location.pathname).toBe('/');
+    expect(await screen.findByRole('heading', { level: 1, name: '공연 목록' })).toBeInTheDocument();
+  });
+
+  it('작품을 바꾸면 방문 기록에 쌓여, 뒤로가기는 이전 작품과 그때 고른 날짜로, 앞으로가기는 바꾼 작품과 그 날짜로 간다', async () => {
+    server.use(worksHandler([HAMLET, SEAGULL, SISTERS]));
+    const { router, user } = renderApp('/works/1');
+    await user.click((await findDateButtons())[2]);
+    await user.click(within(workStrip()).getByRole('link', { name: '다락방의 갈매기' }));
+    await user.click((await findDateButtons())[2]);
+    expect(pressedDate()).toHaveAccessibleName('12. 4.(금)');
+
+    await act(() => router.navigate(-1));
+
+    expect(router.state.location.pathname).toBe('/works/1');
+    expect(screenRegion().getByRole('heading', { level: 2, name: '작은 방의 햄릿' })).toBeInTheDocument();
+    expect(currentWorkLink()).toHaveAccessibleName('작은 방의 햄릿');
+    expect(pressedDate()).toHaveAccessibleName('12. 3.(목)');
+
+    await act(() => router.navigate(1));
+
+    expect(router.state.location.pathname).toBe('/works/2');
+    expect(screenRegion().getByRole('heading', { level: 2, name: '다락방의 갈매기' })).toBeInTheDocument();
+    expect(pressedDate()).toHaveAccessibleName('12. 4.(금)');
+  });
+
+  it('포스터 줄에서 지금 작품을 다시 눌러도 방문 기록은 쌓이지 않는다', async () => {
+    server.use(worksHandler([HAMLET, SEAGULL]));
+    const { router, user } = renderApp(['/', '/works/1']);
+    await findDateButtons();
+
+    await user.click(currentWorkLink());
+    await act(() => router.navigate(-1));
+
+    expect(router.state.location.pathname).toBe('/');
+  });
+
+  it('시간을 눌러 좌석 선택 화면에 갔다가 뒤로 돌아오면 고른 날짜가 그대로다', async () => {
+    saveAccessToken('token-1');
+    server.use(worksHandler([HAMLET]), performanceDetailHandler(aPerformanceDetail({ id: 14, title: '작은 방의 햄릿' })));
+    const { router, user } = renderApp('/works/1');
+    await user.click((await findDateButtons())[2]);
+    await user.click(timeLinks()[1]);
+    expect(await screen.findByRole('heading', { level: 1, name: '좌석 선택' })).toBeInTheDocument();
+
+    await act(() => router.navigate(-1));
+
+    expect(router.state.location.pathname).toBe('/works/1');
+    expect(await findDateButtons()).toHaveLength(3);
+    expect(pressedDate()).toHaveAccessibleName('12. 3.(목)');
+    expect(timeLinks().map((link) => link.getAttribute('href'))).toEqual(['/performances/13', '/performances/14']);
+  });
+
+  it('작품을 바꿔도 작품 목록을 다시 불러오지 않고("불러오는 중입니다." 없음), 누른 포스터에 초점이 남는다', async () => {
+    let requests = 0;
+    server.use(
+      http.get(WORKS_PATH, () => {
+        requests += 1;
+        return HttpResponse.json([HAMLET, SEAGULL]);
+      }),
+    );
+    const { user } = renderApp('/works/1');
+    await findDateButtons();
+
+    const seagull = within(workStrip()).getByRole('link', { name: '다락방의 갈매기' });
+    await user.click(seagull);
+
+    expect(screenRegion().getByRole('heading', { level: 2, name: '다락방의 갈매기' })).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(requests).toBe(1);
+    expect(currentWorkLink()).toHaveFocus();
+  });
+
+  it('포스터 줄이 넘치면 화살표(이전 작품 보기·다음 작품 보기)가 보이고, 끝에 닿은 쪽은 누를 수 없으며, 누르면 그쪽으로 넘긴다', async () => {
+    // 포스터 줄의 내용 폭 1000px, 보이는 폭 400px: 600px만큼 넘길 수 있다.
+    fakeOverflowingStrip(1000, 400);
+    server.use(worksHandler([HAMLET, SEAGULL, SISTERS]));
+    const { user } = renderApp('/works/1');
+    await findDateButtons();
+    const strip = within(workStrip()).getByRole('list');
+    const previous = within(workStrip()).getByRole('button', { name: '이전 작품 보기' });
+    const next = within(workStrip()).getByRole('button', { name: '다음 작품 보기' });
+
+    // 처음에는 맨 앞이라 앞으로는 넘길 수 없다.
+    expect(previous).toBeDisabled();
+    expect(next).toBeEnabled();
+
+    await user.click(next);
+    expect(strip.scrollLeft).toBeGreaterThan(0);
+    expect(previous).toBeEnabled();
+
+    // 끝까지 넘기면 더 넘길 수 없다. 끝에서 막히지 않는 결함에도 테스트가 멈추지 않도록 누르는 횟수에 상한을 둔다.
+    for (let clicks = 0; clicks < 10 && !(next as HTMLButtonElement).disabled; clicks += 1) await user.click(next);
+    expect(next).toBeDisabled();
+    expect(strip.scrollLeft).toBe(600);
+    expect(previous).toBeEnabled();
+
+    for (let clicks = 0; clicks < 10 && !(previous as HTMLButtonElement).disabled; clicks += 1) await user.click(previous);
+    expect(previous).toBeDisabled();
+    expect(strip.scrollLeft).toBe(0);
+    expect(next).toBeEnabled();
+  });
+
+  it('포스터 줄이 넘치지 않으면 화살표를 두지 않는다', async () => {
+    server.use(worksHandler([HAMLET, SEAGULL, SISTERS]));
+
+    renderApp('/works/1');
+
+    await findDateButtons();
+    expect(workLinks()).toHaveLength(3);
+    expect(within(workStrip()).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['없는 작품 번호', () => worksHandler([HAMLET, SEAGULL]), '/works/99'],
+    ['오류 응답', () => http.get(WORKS_PATH, () => problem(500, 'INTERNAL_ERROR')), '/works/1'],
+  ])('%s면 포스터 줄을 보여 주지 않는다(안내 문구만)', async (_name, handler, path) => {
+    server.use(handler());
+
+    renderApp(path);
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: '작품' })).not.toBeInTheDocument();
   });
 });

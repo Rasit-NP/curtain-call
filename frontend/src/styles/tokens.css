@@ -107,6 +107,9 @@
   /* 크기: 회차 선택 화면의 날짜 버튼 최소 폭(360px에서 한 줄에 7개), 시간 버튼 최소 폭(장소 이름이 한 줄에 들어감, 결정 0344) */
   --size-date-min: 2.5rem;
   --size-time-min: 8.5rem;
+  /* 크기: 작품 화면 위쪽 포스터 줄의 포스터 폭. 다른 작품은 작게, 지금 작품은 크게(결정 0351) */
+  --size-switch-poster: 5rem;
+  --size-switch-poster-current: 7rem;
 
   /* 배치: 전체 폭, 화면 본문 폭, 좌우 여백 */
   --layout-max-width: 64rem;
@@ -126,6 +129,8 @@
     --size-header: 4rem;
     --size-seat-gap: var(--space-2);
     --size-poster-thumb: 6rem;
+    --size-switch-poster: 6rem;
+    --size-switch-poster-current: 8.5rem;
     --layout-gutter: var(--space-6);
   }
 }
