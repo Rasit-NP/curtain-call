@@ -44,7 +44,7 @@ public class ReservationQueryService {
             return List.of();
         }
         Set<Long> performanceIds = reservations.stream().map(Reservation::getPerformanceId).collect(Collectors.toSet());
-        Map<Long, Performance> performances = performanceRepository.findAllWithVenueByIdIn(performanceIds).stream()
+        Map<Long, Performance> performances = performanceRepository.findAllWithVenueAndWorkByIdIn(performanceIds).stream()
                 .collect(Collectors.toMap(Performance::getId, Function.identity()));
         Set<Long> seatIds = reservations.stream().flatMap(r -> r.getSeatIds().stream()).collect(Collectors.toSet());
         Map<Long, Seat> seats = seatRepository.findAllById(seatIds).stream()

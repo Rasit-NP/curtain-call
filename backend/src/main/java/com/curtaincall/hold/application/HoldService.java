@@ -70,7 +70,7 @@ public class HoldService {
         // 선점을 저장할 때 외래 키가 막아 500 INTERNAL_ERROR가 된다.
         userRepository.lockById(userId);
 
-        Performance performance = performanceRepository.findWithVenueById(performanceId)
+        Performance performance = performanceRepository.findWithVenueAndWorkById(performanceId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "공연을 찾을 수 없습니다."));
         if (seatRepository.countByPerformanceIdAndIdIn(performanceId, seatIds.toArray(Long[]::new)) != seatIds.size()) {
             throw new ApiException(ErrorCode.NOT_FOUND, "공연에 없는 좌석이 있습니다.");
@@ -112,7 +112,7 @@ public class HoldService {
         Hold hold = holdRepository.findWithSeatIdsById(holdId)
                 .filter(found -> found.isOpenFor(userId))
                 .orElseThrow(HoldService::holdNotFound);
-        Performance performance = performanceRepository.findWithVenueById(hold.getPerformanceId()).orElseThrow();
+        Performance performance = performanceRepository.findWithVenueAndWorkById(hold.getPerformanceId()).orElseThrow();
         List<Seat> seats = seatRepository.findAllById(hold.getSeatIds()).stream().sorted(SeatOrder.BY_ROW_AND_NUMBER).toList();
         return new HoldDetail(hold, performance, seats, hold.isValidAt(clock.instant()));
     }

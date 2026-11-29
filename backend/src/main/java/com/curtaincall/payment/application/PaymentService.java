@@ -132,7 +132,7 @@ public class PaymentService {
 
         // 시작한 공연(R7)은 공연 단위 조건이라 선점 만료보다 먼저 본다(결정 0231). 같은 현재 시각으로 둘 다 판정한다.
         Instant now = clock.instant();
-        Performance performance = performanceRepository.findWithVenueById(hold.getPerformanceId()).orElseThrow();
+        Performance performance = performanceRepository.findWithVenueAndWorkById(hold.getPerformanceId()).orElseThrow();
         if (performance.hasStartedAt(now)) {
             return Rejected.of(ErrorCode.PERFORMANCE_STARTED);
         }

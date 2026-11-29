@@ -15,6 +15,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.flywaydb.core.Flyway;
+import org.jspecify.annotations.Nullable;
 import org.flywaydb.core.api.output.MigrateResult;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -46,6 +47,8 @@ class ProdMigrationOrderTest {
     private static final String PROBE_TABLE = "later_schema_change_probe";
     /** #83(닉네임·포스터) 전에 배포 서버에 적용된 마지막 스키마 마이그레이션. */
     private static final String BEFORE_ISSUE_83 = "6";
+    /** #96(작품) 전에 배포 서버에 적용된 마지막 스키마 마이그레이션. */
+    private static final String BEFORE_ISSUE_96 = "8";
 
     @Test
     @DisplayName("시연 데이터가 들어간 운영 DB에도 나중에 더한 스키마 마이그레이션이 적용된다(prod는 out-of-order를 끈 채로)")
@@ -116,6 +119,70 @@ class ProdMigrationOrderTest {
         FreshDatabases.Database fresh = FreshDatabases.create("prod_fresh_data");
         flyway(fresh, locations, outOfOrder).migrate();
         assertThat(nicknamesByUsername(new JdbcTemplate(dataSource(fresh)))).isEqualTo(existingNicknames);
+    }
+
+    /**
+     * 배포 서버의 DB는 초기화하지 않는다(결정 0211). #96 전 스키마(V8까지)의 공연 행은 제목·포스터를 직접 가진다. 다음 배포에서 지금 코드의 마이그레이션을
+     * prod 설정 그대로 적용하면, 이미 있는 회차가 같은 제목·포스터의 작품을 가리킨다. 제목이 같은 회차는 작품 하나에 모이고, 공연 행(id, 공연장, 시각, 가격)은 그대로다.
+     */
+    @Test
+    @DisplayName("배포 서버에 이미 있는 회차는 같은 제목·포스터의 작품을 가리키게 옮겨지고, 제목이 같은 회차는 작품 하나에 모인다(Issue #96)")
+    void existingPerformancesMoveToWorks() {
+        StandardEnvironment prod = prodEnvironment();
+        List<String> locations = Binder.get(prod).bind("spring.flyway.locations", Bindable.listOf(String.class)).get();
+        boolean outOfOrder = prod.getProperty("spring.flyway.out-of-order", Boolean.class, false);
+
+        // 지금 배포 서버: #96 전 스키마(V8까지). 공연 주기 생성이 만든 두 작품의 회차와, 포스터가 없거나 회차마다 다른 제목이 있다고 본다.
+        FreshDatabases.Database existing = FreshDatabases.create("prod_existing_works");
+        Flyway.configure()
+                .dataSource(existing.jdbcUrl(), existing.username(), existing.password())
+                .locations("classpath:db/migration")
+                .target(BEFORE_ISSUE_96)
+                .load()
+                .migrate();
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource(existing));
+        long hall = jdbc.queryForObject("INSERT INTO venues (name) VALUES ('기존 커튼홀') RETURNING id", Long.class);
+        long attic = jdbc.queryForObject("INSERT INTO venues (name) VALUES ('기존 다락극장') RETURNING id", Long.class);
+        insertPerformance(jdbc, "작은 방의 햄릿", hall, "2026-12-01T10:30:00Z", 30000, "/posters/small-room-hamlet.svg");
+        insertPerformance(jdbc, "다락방의 갈매기", attic, "2026-12-01T10:30:00Z", 25000, "/posters/attic-seagull.svg");
+        insertPerformance(jdbc, "작은 방의 햄릿", hall, "2026-12-02T10:30:00Z", 30000, "/posters/small-room-hamlet.svg");
+        insertPerformance(jdbc, "다락방의 갈매기", attic, "2026-12-02T10:30:00Z", 25000, "/posters/attic-seagull.svg");
+        insertPerformance(jdbc, "포스터를 정하지 않은 작품", hall, "2026-12-03T10:30:00Z", 10000, null);
+        // 같은 제목인데 앞 회차에는 포스터가 없고 뒤 회차에는 있다: 작품은 포스터가 있는 가장 최근 회차의 포스터를 갖는다.
+        insertPerformance(jdbc, "포스터가 나중에 생긴 작품", attic, "2026-12-03T10:30:00Z", 20000, null);
+        insertPerformance(jdbc, "포스터가 나중에 생긴 작품", attic, "2026-12-04T10:30:00Z", 20000, "/posters/later.svg");
+        List<Map<String, Object>> performancesBefore = jdbc.queryForList(
+                "SELECT id, venue_id, starts_at, price FROM performances ORDER BY id");
+
+        // 다음 배포: 지금 코드의 마이그레이션과 시연 데이터를 prod 설정 그대로 적용한다.
+        MigrateResult result = flyway(existing, locations, outOfOrder).migrate();
+
+        assertThat(result.success).isTrue();
+        // 작품은 제목마다 하나이고, 작품 id는 그 제목의 첫 회차(id) 순서다.
+        assertThat(jdbc.queryForList("SELECT title || ' ' || coalesce(poster_url, 'NULL') FROM works ORDER BY id", String.class))
+                .containsExactly(
+                        "작은 방의 햄릿 /posters/small-room-hamlet.svg",
+                        "다락방의 갈매기 /posters/attic-seagull.svg",
+                        "포스터를 정하지 않은 작품 NULL",
+                        "포스터가 나중에 생긴 작품 /posters/later.svg");
+        assertThat(jdbc.queryForList("""
+                SELECT p.id || ' ' || w.title FROM performances p JOIN works w ON w.id = p.work_id ORDER BY p.id""", String.class))
+                .containsExactly(
+                        performancesBefore.get(0).get("id") + " 작은 방의 햄릿",
+                        performancesBefore.get(1).get("id") + " 다락방의 갈매기",
+                        performancesBefore.get(2).get("id") + " 작은 방의 햄릿",
+                        performancesBefore.get(3).get("id") + " 다락방의 갈매기",
+                        performancesBefore.get(4).get("id") + " 포스터를 정하지 않은 작품",
+                        performancesBefore.get(5).get("id") + " 포스터가 나중에 생긴 작품",
+                        performancesBefore.get(6).get("id") + " 포스터가 나중에 생긴 작품");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM performances WHERE work_id IS NULL", Integer.class)).isZero();
+        assertThat(jdbc.queryForList("SELECT id, venue_id, starts_at, price FROM performances ORDER BY id")).isEqualTo(performancesBefore);
+    }
+
+    private static void insertPerformance(JdbcTemplate jdbc, String title, long venueId, String startsAt, int price,
+            @Nullable String posterUrl) {
+        jdbc.update("INSERT INTO performances (title, venue_id, starts_at, price, poster_url) VALUES (?, ?, ?::timestamptz, ?, ?)",
+                title, venueId, startsAt, price, posterUrl);
     }
 
     private static void insertPerformance(JdbcTemplate jdbc, String title, long venueId, String startsAt) {

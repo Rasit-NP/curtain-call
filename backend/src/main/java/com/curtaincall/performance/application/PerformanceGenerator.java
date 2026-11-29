@@ -2,7 +2,9 @@ package com.curtaincall.performance.application;
 
 import java.time.Clock;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,8 +21,10 @@ import com.curtaincall.performance.domain.PerformanceSchedule.PlannedPerformance
  *
  * <ul>
  *   <li>공연장은 DB에서 읽는다(운영은 시연 데이터, local·e2e는 시드). 이름이나 id를 가정하지 않는다.</li>
- *   <li>공연은 작품의 제목·가격·포스터 경로와 함께 {@code INSERT ... ON CONFLICT (venue_id, starts_at) DO NOTHING}으로 넣는다.
- *       같은 공연장·시작 시각이 이미 있으면 건너뛰고, 그 공연(제목, 포스터, 좌석)은 건드리지 않는다. 그래서 다시 돌려도, 다른 실행과 겹쳐도 중복이 생기지 않는다(유니크 제약, V6).</li>
+ *   <li>작품은 제목으로 찾고, 없으면 제목·포스터 경로로 만든다({@code INSERT ... ON CONFLICT (title) DO NOTHING} 뒤에 제목으로 읽는다, Issue #96).
+ *       같은 제목의 작품이 이미 있으면(배포 서버에서 옮겨진 작품 등) 그 작품을 쓰고 건드리지 않는다. 다른 실행과 겹쳐도 작품이 둘 생기지 않는다(유니크 제약, V9).</li>
+ *   <li>공연은 작품과 가격을 넣어 {@code INSERT ... ON CONFLICT (venue_id, starts_at) DO NOTHING}으로 넣는다.
+ *       같은 공연장·시작 시각이 이미 있으면 건너뛰고, 그 공연(작품, 좌석)은 건드리지 않는다. 그래서 다시 돌려도, 다른 실행과 겹쳐도 중복이 생기지 않는다(유니크 제약, V6).</li>
  *   <li>새로 넣은 공연에만 좌석을 만든다. 좌석은 그 공연장 배치를 복사하고 모두 AVAILABLE이다(spec 2.1, 결정 0048).</li>
  *   <li>한 트랜잭션이다. E2E 초기화가 부르면 초기화의 트랜잭션에 함께 들어간다.</li>
  *   <li>현재 시각은 주입한 시계로만 얻는다.</li>
@@ -43,14 +47,15 @@ public class PerformanceGenerator {
     @Transactional
     public int generateUpcoming() {
         List<Long> venueIds = jdbcTemplate.queryForList("SELECT id FROM venues ORDER BY id", Long.class);
+        Map<String, Long> workIds = new HashMap<>();
         int created = 0;
         for (PlannedPerformance planned : PerformanceSchedule.plan(clock.instant(), venueIds)) {
+            long workId = workIds.computeIfAbsent(planned.title(), title -> workIdOf(title, planned.posterUrl()));
             List<Long> inserted = jdbcTemplate.queryForList("""
-                    INSERT INTO performances (title, venue_id, starts_at, price, poster_url) VALUES (?, ?, ?, ?, ?)
+                    INSERT INTO performances (work_id, venue_id, starts_at, price) VALUES (?, ?, ?, ?)
                     ON CONFLICT (venue_id, starts_at) DO NOTHING
                     RETURNING id""",
-                    Long.class, planned.title(), planned.venueId(), planned.startsAt().atOffset(ZoneOffset.UTC), planned.price(),
-                    planned.posterUrl());
+                    Long.class, workId, planned.venueId(), planned.startsAt().atOffset(ZoneOffset.UTC), planned.price());
             for (long performanceId : inserted) {
                 jdbcTemplate.update("""
                         INSERT INTO seats (performance_id, seat_row, seat_number, grid_row, grid_column, status)
@@ -62,5 +67,18 @@ public class PerformanceGenerator {
         }
         log.info("공연 주기 생성: 공연장 {}곳, 새로 만든 공연 {}개", venueIds.size(), created);
         return created;
+    }
+
+    /**
+     * 제목이 title인 작품의 id. 없으면 포스터 경로와 함께 만든다. 넣기와 읽기를 한 문장(CTE)으로 하지 않는다: 같은 제목을 넣는 다른 실행이 먼저 커밋하면
+     * 이 문장은 그 행을 기다렸다가 넣지 않는데, 같은 문장 안의 읽기는 시작할 때의 스냅샷이라 그 행을 보지 못한다. 다음 문장의 읽기는 커밋된 행을 본다.
+     */
+    private long workIdOf(String title, String posterUrl) {
+        jdbcTemplate.update("INSERT INTO works (title, poster_url) VALUES (?, ?) ON CONFLICT (title) DO NOTHING", title, posterUrl);
+        Long id = jdbcTemplate.queryForObject("SELECT id FROM works WHERE title = ?", Long.class, title);
+        if (id == null) {
+            throw new IllegalStateException("작품을 찾지 못했다: " + title);
+        }
+        return id;
     }
 }

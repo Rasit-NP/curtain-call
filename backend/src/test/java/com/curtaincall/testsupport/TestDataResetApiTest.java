@@ -38,10 +38,10 @@ import com.jayway.jsonpath.JsonPath;
  * E2E 데이터 초기화 {@code POST /api/test-support/reset}(spec 6.9).
  *
  * <p>test 프로필에 e2e를 더해 띄운다(DB는 Testcontainers). 테스트마다 테이블을 비운 뒤 시드 파일을 직접 실행하고 공연 주기 생성을 불러
- * local·e2e의 처음 상태를 만들고(결정 0036과 같은 방식, 결정 0235), 그때의 시드 내용(계정, 공연장·배치, 공연, 좌석과 저장 상태)을 기억한다. 선점·결제로 데이터를 만들고
+ * local·e2e의 처음 상태를 만들고(결정 0036과 같은 방식, 결정 0235), 그때의 시드 내용(계정, 공연장·배치, 작품, 공연, 좌석과 저장 상태)을 기억한다. 선점·결제로 데이터를 만들고
  * 시드를 바꾼 뒤 초기화해, 시드가 넣지 않는 테이블은 비고 시드 내용은 처음과 같아지는지 본다.
  *
- * <p>시드 내용은 id가 아니라 이름(아이디, 공연장 이름, 공연 제목·일시, 좌석 표시 이름)으로 비교한다. E2E는 초기화 뒤의 id를 가정하지 않는다(spec 6.9).
+ * <p>시드 내용은 id가 아니라 이름(아이디, 공연장 이름, 작품 제목, 공연 일시, 좌석 표시 이름)으로 비교한다. E2E는 초기화 뒤의 id를 가정하지 않는다(spec 6.9).
  * 시드 값(제목, 좌석 수)은 보지 않고 처음 상태와 같은지만 본다(spec 2.5).
  */
 @ActiveProfiles("e2e")
@@ -50,7 +50,7 @@ class TestDataResetApiTest extends IntegrationTest {
     private static final String RESET = "/api/test-support/reset";
 
     /** 시드가 넣는 테이블. 이 밖의 테이블(Flyway 이력 제외)은 초기화 뒤 비어 있어야 한다. */
-    private static final List<String> SEED_TABLES = List.of("users", "venues", "venue_seats", "performances", "seats");
+    private static final List<String> SEED_TABLES = List.of("users", "venues", "venue_seats", "works", "performances", "seats");
 
     /** 선점·결제가 남기는 테이블. 초기화 전에 데이터가 있는지 확인해, '비어 있다'는 확인이 헛돌지 않게 한다. */
     private static final List<String> ACTIVITY_TABLES =
@@ -203,7 +203,7 @@ class TestDataResetApiTest extends IntegrationTest {
         long extra = testPerformances.createPerformance("초기화 확인용 공연", venueId, Instant.parse("2027-02-01T10:00:00Z"), 10000);
         testPerformances.addSeat(extra, "A", 1, 1, 1);
         jdbcTemplate.update("UPDATE users SET password_hash = ?", "{noop}changed-by-test");
-        jdbcTemplate.update("UPDATE performances SET title = title || ' (바뀜)'");
+        jdbcTemplate.update("UPDATE works SET title = title || ' (바뀜)'");
         jdbcTemplate.update("UPDATE seats SET status = 'SOLD' WHERE status = 'AVAILABLE'");
     }
 
@@ -216,14 +216,15 @@ class TestDataResetApiTest extends IntegrationTest {
                 SELECT v.name AS venue, vs.seat_row, vs.seat_number, vs.grid_row, vs.grid_column
                 FROM venue_seats vs JOIN venues v ON v.id = vs.venue_id
                 ORDER BY v.name, vs.seat_row, vs.seat_number"""));
+        contents.put("works", jdbcTemplate.queryForList("SELECT title, poster_url FROM works ORDER BY title"));
         contents.put("performances", jdbcTemplate.queryForList("""
-                SELECT p.title, v.name AS venue, p.starts_at, p.price
-                FROM performances p JOIN venues v ON v.id = p.venue_id
-                ORDER BY p.starts_at, p.title, v.name"""));
+                SELECT w.title, v.name AS venue, p.starts_at, p.price
+                FROM performances p JOIN venues v ON v.id = p.venue_id JOIN works w ON w.id = p.work_id
+                ORDER BY p.starts_at, w.title, v.name"""));
         contents.put("seats", jdbcTemplate.queryForList("""
-                SELECT p.title, p.starts_at, s.seat_row, s.seat_number, s.grid_row, s.grid_column, s.status, s.hold_id
-                FROM seats s JOIN performances p ON p.id = s.performance_id
-                ORDER BY p.starts_at, p.title, s.seat_row, s.seat_number"""));
+                SELECT w.title, p.starts_at, s.seat_row, s.seat_number, s.grid_row, s.grid_column, s.status, s.hold_id
+                FROM seats s JOIN performances p ON p.id = s.performance_id JOIN works w ON w.id = p.work_id
+                ORDER BY p.starts_at, w.title, s.seat_row, s.seat_number"""));
         return contents;
     }
 
