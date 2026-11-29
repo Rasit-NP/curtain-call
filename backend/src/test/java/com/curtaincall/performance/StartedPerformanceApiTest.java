@@ -38,7 +38,7 @@ import com.curtaincall.support.TestPerformances;
 /**
  * R7: 현재 시각이 공연 startsAt과 같거나 이후면 시작한 공연이다. 공연 목록(spec 6.2)에 나오지 않고, 공연 상세와 좌석(6.3)·선점(6.4)·결제(6.7)는
  * {@code 409 PERFORMANCE_STARTED}다. 선점 조회(6.5)·해제(6.6)와 내 예매(6.8)·예매 상세(6.14)는 그대로다. 시작한 공연의 예매 취소(6.13)도
- * {@code 409 PERFORMANCE_STARTED}다(R9의 마감보다 먼저).
+ * {@code 409 PERFORMANCE_STARTED}다(R9의 마감보다 먼저). 시작한 공연의 예매 선물(6.15, R10)도 {@code 409 PERFORMANCE_STARTED}다(REGIFT_NOT_ALLOWED보다 먼저).
  *
  * <p>경계값은 시작 1초 전(된다)과 시작 시각(거절)이다. 오류 검사 순서는 404 다음, 다른 409 앞이다(결정 0231): 선점은 404 → R7 → 4석 한도 → 좌석,
  * 결제는 저장된 응답(멱등 키) → 404 → R7 → 만료 → 결제 거절. 테스트 데이터는 테스트마다 직접 만들고, 시각은 테스트 시계로 옮긴다.
@@ -73,8 +73,8 @@ class StartedPerformanceApiTest extends IntegrationTest {
 
     @BeforeEach
     void createUsersAndSeats() {
-        alice = testUsers.create("alice", "alice-password");
-        bob = testUsers.create("bob", "bob-password");
+        alice = testUsers.create("alice", "alice-password", "Alice");
+        bob = testUsers.create("bob", "bob-password", "Bob");
         venue = performances.createVenue("시작홀");
         performance = performances.createPerformance("시작 공연", venue, STARTS_AT, PRICE);
         a1 = performances.addSeat(performance, "A", 1, 1, 1);
@@ -398,6 +398,44 @@ class StartedPerformanceApiTest extends IntegrationTest {
         assertThat(holds.seatStatus(a1)).isEqualTo("SOLD");
         assertThat(holds.seatStatus(a2)).isEqualTo("SOLD");
         mockMvc.perform(reservations(alice)).andExpect(jsonPath("$[*].id", contains(asInt(reservation))));
+    }
+
+    // ---- 예매 선물(spec 6.15, R10) ----
+
+    @ParameterizedTest(name = "시작 시각 + {0}초")
+    @ValueSource(longs = {0, 1, 86400})
+    @DisplayName("R7: 공연이 시작했으면(0초, 1초, 하루) 예매 선물은 409 PERFORMANCE_STARTED이고 예매는 보낸 사람의 것 그대로다(시작 1초 전은 204)")
+    void giftIsRejectedAtOrAfterStart(long secondsAfterStart) throws Exception {
+        clock.setInstant(STARTS_AT.minusSeconds(3600));
+        long rejected = reserve(alice, a1, a2);
+        long allowed = reserve(alice, a3);
+        clock.setInstant(ONE_SECOND_BEFORE);
+        mockMvc.perform(ReservationRequests.gift(alice, allowed, "Bob")).andExpect(status().isNoContent());
+        clock.setInstant(STARTS_AT.plusSeconds(secondsAfterStart));
+
+        expectProblem(mockMvc.perform(ReservationRequests.gift(alice, rejected, "Bob")), 409, "PERFORMANCE_STARTED");
+
+        assertThat(payments.reservationOwner(rejected)).isEqualTo(alice);
+        assertThat(payments.reservationGiftedBy(rejected)).isNull();
+        assertThat(payments.reservationOwner(allowed)).isEqualTo(bob);
+        mockMvc.perform(reservations(alice)).andExpect(jsonPath("$[*].id", contains(asInt(rejected))));
+        mockMvc.perform(reservations(bob)).andExpect(jsonPath("$[*].id", contains(asInt(allowed))));
+    }
+
+    @Test
+    @DisplayName("R7: 시작한 공연의 선물받은 예매를 받는 사람이 선물하면 REGIFT_NOT_ALLOWED가 아니라 409 PERFORMANCE_STARTED다(R7이 먼저)")
+    void startedBeforeRegift() throws Exception {
+        clock.setInstant(STARTS_AT.minusSeconds(3600));
+        long reservation = reserve(alice, a1, a2);
+        mockMvc.perform(ReservationRequests.gift(alice, reservation, "Bob")).andExpect(status().isNoContent());
+        clock.setInstant(ONE_SECOND_BEFORE);
+        expectProblem(mockMvc.perform(ReservationRequests.gift(bob, reservation, "Alice")), 409, "REGIFT_NOT_ALLOWED");
+        clock.setInstant(STARTS_AT);
+
+        expectProblem(mockMvc.perform(ReservationRequests.gift(bob, reservation, "Alice")), 409, "PERFORMANCE_STARTED");
+
+        assertThat(payments.reservationOwner(reservation)).isEqualTo(bob);
+        assertThat(payments.reservationGiftedBy(reservation)).isEqualTo(alice);
     }
 
     /** 선점하고 결제해 예매를 만들고 예매 id를 돌려준다. */

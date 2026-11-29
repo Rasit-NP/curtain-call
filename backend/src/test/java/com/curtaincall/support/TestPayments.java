@@ -38,11 +38,45 @@ public class TestPayments {
                 "SELECT seat_id FROM reservation_seats WHERE reservation_id = ? ORDER BY seat_id", Long.class, reservationId);
     }
 
-    /** 예매 행 하나(user_id, performance_id, hold_id, amount, reserved_at, status, canceled_at, reservation_number). */
+    /** 예매 행 하나(user_id, performance_id, hold_id, amount, reserved_at, status, canceled_at, reservation_number, gifted_by_user_id, gifted_at). */
     public Map<String, Object> reservation(long reservationId) {
         return jdbcTemplate.queryForMap("""
-                SELECT user_id, performance_id, hold_id, amount, reserved_at, status, canceled_at, reservation_number
+                SELECT user_id, performance_id, hold_id, amount, reserved_at, status, canceled_at, reservation_number, gifted_by_user_id, gifted_at
                 FROM reservations WHERE id = ?""", reservationId);
+    }
+
+    /** 예매를 지금 가진 사용자(user_id, 선물하면 받는 사람, R10). */
+    public long reservationOwner(long reservationId) {
+        Long owner = jdbcTemplate.queryForObject("SELECT user_id FROM reservations WHERE id = ?", Long.class, reservationId);
+        if (owner == null) {
+            throw new IllegalStateException("예매가 없다: " + reservationId);
+        }
+        return owner;
+    }
+
+    /** 예매를 선물한 사용자(R10). 선물하지 않았으면 null. */
+    public @Nullable Long reservationGiftedBy(long reservationId) {
+        return jdbcTemplate.queryForObject("SELECT gifted_by_user_id FROM reservations WHERE id = ?", Long.class, reservationId);
+    }
+
+    /** 예매를 선물한 시각(R10). 선물하지 않았으면 null. */
+    public @Nullable Timestamp reservationGiftedAt(long reservationId) {
+        return jdbcTemplate.queryForObject("SELECT gifted_at FROM reservations WHERE id = ?", Timestamp.class, reservationId);
+    }
+
+    /** 예매 행의 주인·보낸 사람·선물한 시각을 SQL로 직접 바꾼다(스키마 제약 테스트용). */
+    public void updateReservationGift(long reservationId, long userId, @Nullable Long giftedByUserId, @Nullable Instant giftedAt) {
+        jdbcTemplate.update("UPDATE reservations SET user_id = ?, gifted_by_user_id = ?, gifted_at = ? WHERE id = ?",
+                userId, giftedByUserId, giftedAt == null ? null : Timestamp.from(giftedAt), reservationId);
+    }
+
+    /** 예매의 결제를 한 사용자(결제는 선물해도 바뀌지 않는다, R10). */
+    public long paymentUserOfReservation(long reservationId) {
+        Long user = jdbcTemplate.queryForObject("SELECT user_id FROM payments WHERE reservation_id = ?", Long.class, reservationId);
+        if (user == null) {
+            throw new IllegalStateException("예매의 결제가 없다: " + reservationId);
+        }
+        return user;
     }
 
     /** 예매의 상태(CONFIRMED·CANCELED, 응답에 나오지 않는 내부 상태). */

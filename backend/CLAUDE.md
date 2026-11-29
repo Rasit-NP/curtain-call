@@ -14,7 +14,7 @@
 - 통합 테스트: `./gradlew integrationTest` (`@Tag("integration")` 테스트만)
 - 클래스 하나: `./gradlew test --tests '*HoldServiceTest'` / 메서드 하나: `--tests '*HoldServiceTest.methodName'`
 - 빌드와 커버리지: `./gradlew assemble jacocoTestReport`
-- 뮤테이션 테스트: `./gradlew pitest`(보통은 루트에서 `./scripts/verify.sh mutation`). 규칙 코드 21개 클래스에 단위·통합 테스트를 모두 돌린다. Docker가 필요하고 3분 남짓 걸린다.
+- 뮤테이션 테스트: `./gradlew pitest`(보통은 루트에서 `./scripts/verify.sh mutation`). 규칙 코드 24개 클래스에 단위·통합 테스트를 모두 돌린다. Docker가 필요하고 3분 남짓 걸린다.
 - 로컬 실행: 루트에서 `docker compose up -d db` 후 `./gradlew bootRun`
 - E2E용 실행: `./gradlew bootE2eRun --args='--server.address=127.0.0.1 --server.port=<포트>'`(e2e 프로필, 실행마다 새 PostgreSQL 컨테이너).
   보통은 E2E(`e2e/playwright.config.ts`)가 띄운다.
@@ -43,7 +43,9 @@
 - 결제는 `PaymentGateway` 인터페이스 뒤에 둔다. `FakePaymentGateway`가 성공과 실패를 흉내 내고, 테스트에서 결과를 지정할 수 있어야 한다.
 - R5는 `Idempotency-Key`에 대한 DB 유니크 제약으로 보장한다.
 - R8은 아이디와 `lower(nickname)`의 DB 유니크 제약으로 보장한다. 미리 조회하지 않고 `INSERT … ON CONFLICT DO NOTHING`으로 넣은 뒤,
-  넣지 못했을 때만 어느 쪽이 겹쳤는지 조회한다(아이디 먼저). 닉네임은 NFC로 바꿔 저장하고 비교한다(결정 0271).
+  넣지 못했을 때만 어느 쪽이 겹쳤는지 조회한다(아이디 먼저). 닉네임은 NFC로 바꿔 저장하고 비교한다(결정 0271). 닉네임 규칙은 `auth.domain.Nickname` 한 곳이다(가입과 선물의 받는 사람).
+- R10(선물)은 받는 사람의 사용자 행 → 예매 행을 잠그고, 보낸 사람의 사용자 행·선점·좌석은 잠그지 않는다(결정 0401). 보유 좌석 수(R2)는 선점과 선물이 `hold.application.OwnedSeats` 한 곳에서 센다.
+  예매의 `user_id`는 지금 가진 사용자이고(선물하면 받는 사람), 결제한 사용자는 결제에 남아 취소의 환불은 결제의 사용자로 한다(결정 0402).
 
 ## API
 
@@ -53,6 +55,8 @@
 - 오류 코드는 루트 CLAUDE.md의 'API 오류 코드' 표에 있는 것만 쓴다. 예외 처리는 `@RestControllerAdvice` 한곳에 모은다.
   - 예외: 요청이 앱에 닿기 전에 Tomcat이 거부한 오류는 공통 처리기를 부를 수 없어 `ProblemDetailErrorReportValve`가 공통 처리기와 같은 필드로 쓴다(결정 0037). 공통 처리기 밖에서 오류 본문을 만드는 곳은 이 밸브 하나뿐이고, 더 만들지 않는다.
 - 처리하지 못한 예외는 `500 INTERNAL_ERROR`로 응답하고, 스택 트레이스를 응답 본문에 넣지 않는다.
+- 요청 본문의 문자열 항목에 숫자·불리언이 오면 Jackson이 `"123"`·`"true"`로 바꿔 받는다(`allow-coercion-of-scalars: false`는 반대 방향만 막는다).
+  명세가 '문자열이 아니면 400'인 항목에는 `common.api.StrictStringDeserializer`를 붙인다(지금은 예매 선물의 `recipientNickname`, 결정 0412).
 
 ## 프로필
 

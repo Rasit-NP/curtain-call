@@ -12,7 +12,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByUsername(String username);
 
     /**
-     * 사용자 행을 트랜잭션이 끝날 때까지 잠그고 id를 돌려준다. 같은 사용자의 선점 요청을 한 줄로 세울 때 쓴다(R2, spec 2.4).
+     * 사용자 행을 트랜잭션이 끝날 때까지 잠그고 id를 돌려준다. 같은 사용자의 선점·결제 요청과 그 사용자에게 오는 예매 선물을 한 줄로 세울 때 쓴다(R2, R10, spec 2.4).
      *
      * <p>FOR NO KEY UPDATE는 같은 행의 FOR NO KEY UPDATE끼리 기다리게 하고, 다른 테이블이 이 사용자를 외래 키로 참조하며 거는
      * FOR KEY SHARE(예: 선점·예매 행 저장)와는 부딪히지 않는다. 행이 없으면 아무것도 잠그지 않고 빈 값을 돌려준다.
@@ -40,4 +40,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /** 대소문자를 무시하고 같은 닉네임이 있는지(R8). 유니크 인덱스와 같은 식(lower)으로 비교한다. */
     @Query("select count(u) > 0 from User u where lower(u.nickname) = lower(:nickname)")
     boolean existsByNicknameIgnoringCase(String nickname);
+
+    /**
+     * 같은 닉네임(spec 2.2, R8)의 사용자. 닉네임은 NFC로 바꾼 값({@link Nickname#parse})을 넘기고, 대소문자는 유니크 인덱스와 같은 식(lower)으로 무시한다.
+     * 그 인덱스가 있으므로 많아야 한 명이다. 잠그지 않는다(예매 선물이 받는 사람을 찾을 때 쓴다, 결정 0401: 닉네임은 바뀌지 않고 사용자는 지워지지 않는다).
+     */
+    @Query("select u from User u where lower(u.nickname) = lower(:nickname)")
+    Optional<User> findByNicknameIgnoringCase(String nickname);
 }

@@ -88,6 +88,73 @@ class ReservationTest {
                 .isFalse();
     }
 
+    @Test
+    @DisplayName("R10: 예매를 선물하면 주인이 받는 사람으로 바뀌고 보낸 사람·선물한 시각이 남으며, 예매번호·금액·좌석·예매 시각·상태는 그대로다")
+    void giftMovesOwnerAndRemembersSender() throws Exception {
+        Reservation reservation = reservation(31L, List.of(101L, 104L));
+        Instant reservedAt = reservation.getReservedAt();
+        assertThat(reservation.isGifted()).isFalse();
+        assertThat(reservation.getGiftedByUserId()).isNull();
+        assertThat(reservation.getGiftedAt()).isNull();
+        Instant giftedAt = CREATED_AT.plusSeconds(7200);
+
+        reservation.giftTo(8L, giftedAt);
+
+        assertThat(reservation.getUserId()).isEqualTo(8L);
+        assertThat(reservation.getGiftedByUserId()).isEqualTo(7L);
+        assertThat(reservation.getGiftedAt()).isEqualTo(giftedAt);
+        assertThat(reservation.isGifted()).isTrue();
+        assertThat(reservation.getSeatIds()).containsExactlyInAnyOrder(101L, 104L);
+        assertThat(reservation.getAmount()).isEqualTo(60000L);
+        assertThat(reservation.getReservationNumber()).isEqualTo(NUMBER);
+        assertThat(reservation.getReservedAt()).isEqualTo(reservedAt);
+        assertThat(reservation.getHoldId()).isEqualTo(31L);
+        assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.CONFIRMED);
+    }
+
+    @Test
+    @DisplayName("R10: 선물받은 예매는 다시 선물할 수 없고(보낸 사람에게 돌려주기 포함), 바뀐 것이 없다")
+    void giftedReservationCannotBeGiftedAgain() throws Exception {
+        Reservation reservation = reservation(31L, List.of(101L));
+        Instant giftedAt = CREATED_AT.plusSeconds(7200);
+        reservation.giftTo(8L, giftedAt);
+
+        assertThatThrownBy(() -> reservation.giftTo(9L, giftedAt.plusSeconds(1))).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> reservation.giftTo(7L, giftedAt.plusSeconds(1))).isInstanceOf(IllegalStateException.class);
+        assertThat(reservation.getUserId()).isEqualTo(8L);
+        assertThat(reservation.getGiftedByUserId()).isEqualTo(7L);
+        assertThat(reservation.getGiftedAt()).isEqualTo(giftedAt);
+    }
+
+    @Test
+    @DisplayName("R10: 취소한 예매는 선물할 수 없고, 나에게는 선물할 수 없다(바뀐 것이 없다)")
+    void canceledReservationAndSelfCannotBeGifted() throws Exception {
+        Reservation canceled = reservation(31L, List.of(101L));
+        canceled.cancel(CREATED_AT.plusSeconds(600));
+        Reservation mine = reservation(32L, List.of(102L));
+
+        assertThatThrownBy(() -> canceled.giftTo(8L, CREATED_AT.plusSeconds(700))).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> mine.giftTo(7L, CREATED_AT.plusSeconds(700))).isInstanceOf(IllegalStateException.class);
+        assertThat(canceled.getUserId()).isEqualTo(7L);
+        assertThat(canceled.isGifted()).isFalse();
+        assertThat(mine.getUserId()).isEqualTo(7L);
+        assertThat(mine.isGifted()).isFalse();
+        assertThat(mine.getGiftedAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("R9: 선물받은 예매도 받는 사람이 취소할 수 있다(취소 전이는 선물과 상관없다)")
+    void giftedReservationCanBeCanceled() throws Exception {
+        Reservation reservation = reservation(31L, List.of(101L));
+        reservation.giftTo(8L, CREATED_AT.plusSeconds(700));
+
+        reservation.cancel(CREATED_AT.plusSeconds(800));
+
+        assertThat(reservation.isCanceled()).isTrue();
+        assertThat(reservation.getUserId()).isEqualTo(8L);
+        assertThat(reservation.getGiftedByUserId()).isEqualTo(7L);
+    }
+
     /** 결제된 선점(holdId, 좌석)으로 만든 예매(좌석당 30,000원). */
     private static Reservation reservation(long holdId, List<Long> seatIds) throws Exception {
         Hold hold = savedHold(holdId, seatIds);

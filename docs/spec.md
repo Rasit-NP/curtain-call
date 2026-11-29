@@ -781,7 +781,7 @@ Idempotency-Key: 6f1c2e7a-0b5d-4c1e-9a7f-2d3b4c5e6f70
 - `RECIPIENT_NOT_FOUND`는 그 닉네임의 회원이 있는지 드러낸다. 가입(6.11)이 이미 같은 닉네임이 있는지 알려 주므로 받아들인다.
 - 오류 응답의 모양은 다른 엔드포인트와 같다(3.1). 예: `{ "status": 404, "code": "RECIPIENT_NOT_FOUND", "detail": "이 닉네임의 회원을 찾을 수 없습니다." }`
 - 새 오류 코드 세 개(`400 GIFT_TO_SELF`, `404 RECIPIENT_NOT_FOUND`, `409 REGIFT_NOT_ALLOWED`)는 이 명세(Issue #110)에서 정하고, 루트 `CLAUDE.md` 'API 오류 코드' 표,
-  백엔드 `ErrorCode`, 프론트엔드 문구 파일(7.6)에는 백엔드 Issue가 함께 더한다(두 영역의 테스트가 그 표를 읽어, 표만 먼저 바꾸면 실패한다).
+  백엔드 `ErrorCode`, 프론트엔드 문구 파일(7.6)에는 백엔드 Issue #112가 함께 더했다.
 
 ## 7. 화면(프론트엔드)
 
@@ -973,7 +973,7 @@ Idempotency-Key: 6f1c2e7a-0b5d-4c1e-9a7f-2d3b4c5e6f70
 - 예매 상세(7.12)의 취소·선물 응답 `409 PERFORMANCE_STARTED`에는 위 문구('예매할 수 없습니다')를 쓰지 않고 `CLOSED` 안내 '시작한 공연은 취소하거나 선물할 수 없습니다.'를 보여 준다.
   예매 상세 화면에 맞지 않기 때문이다.
 - 선물 창(7.12)의 `409 HOLD_LIMIT_EXCEEDED`에는 위 문구를 쓰지 않고 '받는 분이 이 공연에서 가질 수 있는 좌석(4석)을 넘어 선물할 수 없습니다.'를 보여 준다. 내 한도가 아니라 받는 사람의 한도이기 때문이다.
-- 새 문구 세 개(`REGIFT_NOT_ALLOWED`, `RECIPIENT_NOT_FOUND`, `GIFT_TO_SELF`)는 Issue #110에서 정했고, 프론트엔드 문구 파일에는 백엔드 Issue가 오류 코드 표와 함께 더한다(6.15).
+- 새 문구 세 개(`REGIFT_NOT_ALLOWED`, `RECIPIENT_NOT_FOUND`, `GIFT_TO_SELF`)는 Issue #110에서 정했고, 프론트엔드 문구 파일에는 백엔드 Issue #112가 오류 코드 표와 함께 더했다(6.15).
 
 ### 7.7 공연 목록
 
