@@ -1,7 +1,7 @@
 # #113 예매 선물하기 화면(R10): 두 단계 선물 창, 받은 선물 꼬리표, 받은 예매의 취소 안내
 
 - 기간: 2026-11-30 ~
-- Issue: [#113](https://github.com/Rasit-NP/curtain-call/issues/113), PR: (작성 중)
+- Issue: [#113](https://github.com/Rasit-NP/curtain-call/issues/113), PR: [#115](https://github.com/Rasit-NP/curtain-call/pull/115)
 - 관련 결정: 사람이 정한 [0400](../decisions/0400-gift-adopted.md)(선물 정책·문구, #110 세션의 10·11번 포함), #110의 에이전트 결정 [0402](../decisions/0402-gift-internal-and-api-details.md)(화면 배치·초점)·[0403](../decisions/0403-r10-test-matrix.md)(대응표),
   기존 [0132](../decisions/0132-frontend-late-responses-and-auth-notice.md)(늦게 온 응답), [0280](../decisions/0280-ui-direction-adopted.md)(UI 방향), [0380](../decisions/0380-app-dialog-a11y.md)(앱 안의 창), [0381](../decisions/0381-ticket-card-layout.md)(티켓 카드), [0382](../decisions/0382-reservation-detail-impl.md)(예매 상세 구현)
 
@@ -53,3 +53,5 @@
 12. 되돌림 확인을 다섯 가지 더 했다: AJ. `RECIPIENT_NOT_FOUND`에도 2단계에 머묾(1 실패), AK. `GIFT_TO_SELF`에도(1), AL. `RECIPIENT_NOT_FOUND`에 다른 문구(1),
     AM. `REGIFT_NOT_ALLOWED`에 창을 닫지 않음(2), AN. `REGIFT_NOT_ALLOWED` 뒤 '선물하기'를 막지 않음(2).
     바뀐 코드에서 앞의 35가지와 함께 40가지를 모두 다시 돌려, 모두 노린 테스트가 실패하는 것을 확인했다(A·O·X는 새 테스트가 더해져 실패 수가 늘었다).
+13. `./scripts/verify.sh` 전체(하네스, 백엔드 단위·통합·빌드, 프론트엔드 타입·린트·테스트·빌드, E2E, 부하 검사)가 로컬에서 통과했다. 기존 E2E는 버튼 이름만 보고 바뀐 문구에 기대지 않아 고칠 곳이 없었다.
+    PR [#115](https://github.com/Rasit-NP/curtain-call/pull/115)를 만들었다.
