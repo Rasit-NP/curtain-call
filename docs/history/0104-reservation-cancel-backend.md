@@ -1,7 +1,7 @@
 # #104 예매 취소 API와 예매 상세 API(R9): 모의 환불, 예매번호, 좌석 제약 다시 설계, 새 오류 코드
 
 - 기간: 2026-11-29 ~
-- Issue: [#104](https://github.com/Rasit-NP/curtain-call/issues/104), PR: (만든 뒤 적는다)
+- Issue: [#104](https://github.com/Rasit-NP/curtain-call/issues/104), PR: [#106](https://github.com/Rasit-NP/curtain-call/pull/106)
 - 짝 Issue: [#105](https://github.com/Rasit-NP/curtain-call/issues/105)(예매 상세 화면과 취소, 다른 워크트리 세션에서 동시에 진행. 이 PR이 먼저 병합된다)
 - 관련 결정: 명세 Issue #102의 [0360](../decisions/0360-reservation-cancel-adopted.md)(사람), [0361](../decisions/0361-cancel-locking.md)~[0363](../decisions/0363-r9-test-matrix.md)(에이전트).
   기존 [0100](../decisions/0100-hold-concurrency-v2.md), [0143](../decisions/0143-payment-concurrency-test-latch.md), [0201](../decisions/0201-pit-target-classes.md)·[0274](../decisions/0274-pit-targets-r8.md)를 따른다
@@ -51,6 +51,8 @@
 - 되돌림 확인 9가지 모두 실패를 확인하고 복구했다(결정 0373).
 - 바뀐 API: `POST /api/reservations/{id}/cancel`, `GET /api/reservations/{id}`, `GET /api/reservations`(취소한 예매 빼기). 새 오류 코드 `402 REFUND_FAILED`, `409 CANCEL_DEADLINE_PASSED`.
 - 사용자가 아직 볼 수 없는 것: 예매 상세 화면과 취소 버튼은 #105(프론트엔드)가 만든다. 이 PR만 병합되면 API는 있지만 화면에서는 취소할 수 없다.
+- 리뷰(`/code-review high`): 머지 전에 고칠 결함은 없었다. 지적 4개 중 테스트 도우미의 예매번호가 1만 번째부터 형식을 어기는 것은 고쳤고, V10 뒤 되돌리기의 결제 500과
+  예매번호 동시 충돌은 결정 0370·0371에 적은 대로 받아들였다. PR 템플릿의 'R1~R6' 표기는 이 Issue 밖이라 남겼다.
 
 ## 배운 점
 

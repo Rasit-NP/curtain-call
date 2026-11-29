@@ -121,7 +121,8 @@ public class TestPayments {
      * 좌석은 {@link #insertReservationSeat}로 따로 넣는다.
      */
     public long insertReservation(long userId, long performanceId, long holdId, long amount, Instant reservedAt) {
-        String number = String.format("2026-0101-%04d-%04d", 0, reservationNumberSequence.incrementAndGet());
+        String digits = String.format("%08d", reservationNumberSequence.incrementAndGet());
+        String number = "2026-0101-" + digits.substring(0, 4) + "-" + digits.substring(4);
         return insertReservation(userId, performanceId, holdId, amount, reservedAt, number);
     }
 
