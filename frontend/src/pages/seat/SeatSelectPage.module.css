@@ -37,69 +37,7 @@
   font-size: var(--font-size-400);
 }
 
-/*
- * 좌석 배치도. 칸 크기는 배치도 폭에 맞춰 줄어, 휴대폰 폭(360px)에서도 가로 스크롤 없이 들어간다(결정 0285).
- * 칸이 최소 크기(--size-seat-min)보다 작아져야 할 만큼 칸 수가 많은 배치도만 배치도 안에서 가로로 스크롤한다.
- */
-.hall {
-  container-type: inline-size;
-  overflow-x: auto;
-  padding: var(--space-5) var(--space-3);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-}
-
-.hallInner {
-  display: inline-flex;
-  flex-direction: column;
-  gap: var(--space-5);
-  min-width: 100%;
-}
-
-.stage {
-  padding: var(--space-2);
-  border-top: 3px solid var(--color-accent);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-muted);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-300);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--letter-spacing-wide);
-  text-align: center;
-}
-
-/* 칸 수(--seat-columns)는 화면이 인라인 스타일로 준다. 100cqi는 배치도(.hall)의 안쪽 폭이다. */
-.grid {
-  --seat-cell: var(--size-seat-max);
-
-  display: grid;
-  gap: var(--size-seat-gap);
-  justify-content: center;
-}
-
-@supports (width: 1cqi) {
-  .grid {
-    --seat-cell: clamp(
-      var(--size-seat-min),
-      calc((100cqi - (var(--seat-columns) - 1) * var(--size-seat-gap)) / var(--seat-columns)),
-      var(--size-seat-max)
-    );
-  }
-}
-
-.seat {
-  padding: 0;
-  border: 1px solid;
-  border-radius: var(--radius-md) var(--radius-md) var(--radius-sm) var(--radius-sm);
-  font-size: var(--font-size-100);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-tight);
-  letter-spacing: var(--letter-spacing-base);
-  transition:
-    background-color var(--duration-fast) var(--easing-standard),
-    border-color var(--duration-fast) var(--easing-standard);
-}
-
+/* 좌석 칸의 상태별 모양. 칸의 크기·글자·모서리와 범례는 공통 배치도(components/SeatMap)가 정한다. 범례 견본도 같은 클래스를 쓴다. */
 .available {
   border-color: var(--color-border-strong);
   background: var(--color-bg);
@@ -108,7 +46,7 @@
 
 /* 마우스를 올릴 수 있는 기기에서만. 터치 화면은 누른 뒤에도 :hover가 남아, 고르지 않은 좌석(5번째 좌석 등)이 반쯤 고른 것처럼 보인다. */
 @media (hover: hover) {
-  .seat.available:hover:not(:disabled) {
+  .seatButton.available:hover:not(:disabled) {
     border-color: var(--color-accent);
     background: var(--color-accent-soft);
     color: var(--color-text-accent);
@@ -128,36 +66,9 @@
 }
 
 /* 선점 요청 중에 막힌 좌석은 모양을 바꾸지 않고 흐리게만 한다. */
-.seat.available:disabled,
-.seat.selected:disabled {
+.seatButton.available:disabled,
+.seatButton.selected:disabled {
   opacity: 0.6;
-}
-
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-4);
-  margin: 0;
-  padding: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-300);
-  list-style: none;
-}
-
-.legend li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.swatch {
-  width: var(--space-4);
-  height: var(--space-4);
-  /* border 축약형은 상태 클래스(.available, .unavailable)의 테두리 색을 덮으므로 두께와 모양만 정한다. */
-  border-width: 1px;
-  border-style: solid;
-  border-radius: var(--radius-sm);
 }
 
 /* 배치도(무대·격자·범례)와 요약(고른 좌석·합계·안내 문구·완료 버튼) */
@@ -170,13 +81,6 @@
    * 본문 틀의 아래 여백(RootLayout의 --space-16)만큼 끌어 내려, 끝까지 스크롤했을 때도 바가 화면 맨 아래에 붙게 한다.
    */
   margin-bottom: calc(var(--space-16) * -1);
-}
-
-.map {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  min-width: 0;
 }
 
 /*

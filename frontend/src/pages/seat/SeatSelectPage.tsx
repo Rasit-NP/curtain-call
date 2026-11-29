@@ -8,6 +8,7 @@ import type { PerformanceDetail, Seat } from '../../api/types';
 import { Button } from '../../components/Button';
 import { LoadStatus } from '../../components/LoadStatus';
 import { Poster } from '../../components/Poster';
+import { SeatMap } from '../../components/SeatMap';
 import { useLoad } from '../../components/useLoad';
 import { formatDateTime, formatPrice, formatSeats, seatName } from '../../format';
 import { FROM_SEAT_SELECT_STATE, holdPath, HOME_PATH } from '../../paths';
@@ -216,53 +217,29 @@ function SeatSelection({ performance, selectedIds, busy, started, notice, onTogg
   const selectable = (seat: Seat) => !started && isSelectable(seat);
   // 좌석 목록은 row, number 오름차순(spec 5)이라, 고른 좌석도 고른 순서가 아니라 좌석 순서가 된다.
   const selectedSeats = seats.filter((seat) => selectable(seat) && selectedIds.has(seat.id));
-  // 격자 크기는 좌석 위치의 최댓값이다. 1번째 줄이 무대 쪽이다(spec 2.1, 결정 0051).
-  const rows = Math.max(...seats.map((seat) => seat.gridRow));
-  const columns = Math.max(...seats.map((seat) => seat.gridColumn));
-
   return (
     <div className={styles.layout}>
-      <div className={styles.map}>
-        <div className={styles.hall}>
-          <div className={styles.hallInner}>
-            <div className={styles.stage}>무대</div>
-            <div
-              role="group"
-              aria-label="좌석"
-              className={styles.grid}
-              // 칸 크기(--seat-cell)는 CSS가 배치도 폭과 칸 수(--seat-columns)로 정한다. 좁은 화면에서는 칸이 줄어든다(결정 0285).
-              style={
-                {
-                  '--seat-columns': columns,
-                  gridTemplateRows: `repeat(${rows}, var(--seat-cell))`,
-                  gridTemplateColumns: `repeat(${columns}, var(--seat-cell))`,
-                } as CSSProperties
-              }
-            >
-              {seats.map((seat) => (
-                <SeatButton
-                  key={seat.id}
-                  seat={seat}
-                  selectable={selectable(seat)}
-                  selected={selectedIds.has(seat.id)}
-                  busy={busy}
-                  onToggle={() => onToggle(seat)}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-        <ul className={styles.legend} aria-label="좌석 상태">
-          <li>
-            <span className={`${styles.swatch} ${styles.available}`} aria-hidden="true" />
-            선택 가능
-          </li>
-          <li>
-            <span className={`${styles.swatch} ${styles.unavailable}`} aria-hidden="true" />
-            선택 불가
-          </li>
-        </ul>
-      </div>
+      {/* 1번째 줄이 무대 쪽이다(spec 2.1, 결정 0051). */}
+      <SeatMap
+        seats={seats}
+        legendLabel="좌석 상태"
+        legend={[
+          { label: '선택 가능', swatchClassName: styles.available },
+          { label: '선택 불가', swatchClassName: styles.unavailable },
+        ]}
+        renderSeat={(seat, className, style) => (
+          <SeatButton
+            key={seat.id}
+            seat={seat}
+            className={className}
+            style={style}
+            selectable={selectable(seat)}
+            selected={selectedIds.has(seat.id)}
+            busy={busy}
+            onToggle={() => onToggle(seat)}
+          />
+        )}
+      />
       <div className={styles.panel}>
         <div className={styles.summary}>
           <p className={styles.selectedSeats}>선택한 좌석 {selectedSeats.length === 0 ? '없음' : formatSeats(selectedSeats)}</p>
@@ -296,6 +273,9 @@ function SeatSelection({ performance, selectedIds, busy, started, notice, onTogg
 
 interface SeatButtonProps {
   seat: Seat;
+  /** 배치도가 주는 칸의 기본 모양과 격자 위치 */
+  className: string;
+  style: CSSProperties;
   /** 고를 수 있는 좌석인지. 선점됨·판매됨(R1)이거나 이미 시작한 공연(R7)이면 false다. */
   selectable: boolean;
   selected: boolean;
@@ -305,19 +285,19 @@ interface SeatButtonProps {
 
 /**
  * 좌석 버튼. 접근성 이름은 '{표시 이름} {상태}'이고(spec 7.2), 선점됨·판매됨과 시작한 공연의 좌석은 같은 '선택 불가'로 보이며
- * 누를 수 없다(R1, R7). 격자 위치는 gridRow·gridColumn을 grid-row·grid-column에 그대로 넣는다.
+ * 누를 수 없다(R1, R7). 격자 위치는 배치도(SeatMap)가 gridRow·gridColumn으로 준다.
  */
-function SeatButton({ seat, selectable, selected, busy, onToggle }: SeatButtonProps) {
+function SeatButton({ seat, className, style, selectable, selected, busy, onToggle }: SeatButtonProps) {
   const label = !selectable ? '선택 불가' : selected ? '선택됨' : '선택 가능';
   const look = !selectable ? styles.unavailable : selected ? styles.selected : styles.available;
   return (
     <button
       type="button"
-      className={`${styles.seat} ${look}`}
+      className={`${className} ${styles.seatButton} ${look}`}
       aria-label={`${seatName(seat)} ${label}`}
       disabled={!selectable || busy}
       onClick={onToggle}
-      style={{ gridRow: seat.gridRow, gridColumn: seat.gridColumn }}
+      style={style}
     >
       {seatName(seat)}
     </button>
