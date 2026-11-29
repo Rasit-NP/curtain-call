@@ -1,10 +1,18 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
+import type { Reservation } from '../../api/types';
 import { getAccessToken, saveAccessToken } from '../../auth/tokenStorage';
 import { DEFAULT_POSTER_URL } from '../../components/Poster';
-import { aPerformance, aReservation, aSeatRef } from '../../test/data';
-import { worksHandler, problem, RESERVATIONS_PATH, reservationsHandler } from '../../test/handlers';
+import { aPerformance, aReservation, aReservationDetail, aSeatRef } from '../../test/data';
+import {
+  cancelHandler,
+  problem,
+  reservationDetailHandler,
+  RESERVATIONS_PATH,
+  reservationsHandler,
+  worksHandler,
+} from '../../test/handlers';
 import { expectDecorativePoster, posterIn } from '../../test/poster';
 import { renderApp } from '../../test/renderApp';
 import { server } from '../../test/server';
@@ -70,6 +78,35 @@ describe('내 예매 화면', () => {
     expect(items[1]).toHaveTextContent('2026. 12. 20.(일) 19:00 · 대학로 커튼홀');
     expect(items[1]).toHaveTextContent('좌석 A1, A2');
     expect(items[1]).toHaveTextContent('금액 60,000원');
+  });
+
+  it('예매 카드 전체가 그 예매의 예매 상세(/reservations/{id}) 링크이고, 링크 이름은 카드의 글자(제목, 일시·장소, 좌석, 금액)다', async () => {
+    saveAccessToken('token-1');
+    const reservation = aReservation({
+      id: 4,
+      performance: aPerformance({ title: '작은 방의 햄릿', venue: '대학로 커튼홀', startsAt: '2026-12-20T10:00:00Z' }),
+      seats: [aSeatRef({ id: 101, row: 'A', number: 1 }), aSeatRef({ id: 102, row: 'A', number: 2 })],
+      amount: 60000,
+    });
+    server.use(
+      reservationsHandler([aReservation({ id: 9, performance: aPerformance({ title: '한여름 밤의 꿈' }) }), reservation]),
+      reservationDetailHandler(aReservationDetail({ ...reservation })),
+    );
+    const { router, user } = renderApp('/reservations');
+
+    const items = await page().findAllByRole('listitem');
+    const link = within(items[1]).getByRole('link');
+    expect(link).toHaveAccessibleName('작은 방의 햄릿 2026. 12. 20.(일) 19:00 · 대학로 커튼홀 좌석 A1, A2 금액 60,000원');
+    expect(link).toHaveAttribute('href', '/reservations/4');
+    expect(within(items[0]).getByRole('link')).toHaveAttribute('href', '/reservations/9');
+    // 카드의 글자와 포스터가 모두 링크 안에 있다(카드 전체가 링크).
+    expect(link).toHaveTextContent(items[1].textContent ?? '');
+    expect(link).toContainElement(posterIn(items[1]));
+
+    await user.click(link);
+
+    expect(await page().findByRole('heading', { level: 1, name: '예매 상세' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/reservations/4');
   });
 
   it('예매마다 공연 정보 옆에 posterUrl의 포스터를 대체 글 없이(꾸밈 그림) 보여 주고, posterUrl이 null이면 기본 이미지를 보여 준다', async () => {
@@ -191,5 +228,75 @@ describe('내 예매 화면: AUTH_REQUIRED 문구', () => {
     await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/reservations');
+  });
+});
+
+describe('내 예매 화면: 취소 안내', () => {
+  /** 예매 상세(예매 5, 금액 amount)에서 예매를 취소해 내 예매로 온다. 내 예매는 remaining을 준다. */
+  async function cancelFromDetail(remaining: Reservation[], amount = 60000, options: Parameters<typeof renderApp>[1] = {}) {
+    saveAccessToken('token-1');
+    server.use(
+      reservationDetailHandler(aReservationDetail({ id: 5, amount, performance: aPerformance({ title: '작은 방의 햄릿' }) })),
+      cancelHandler(),
+      reservationsHandler(remaining),
+    );
+    const rendered = renderApp(['/', '/reservations/5'], options);
+    await rendered.user.click(await page().findByRole('button', { name: '예매 취소' }));
+    const dialog = within(await screen.findByRole('dialog', { name: '예매를 취소할까요?' }));
+    await rendered.user.click(dialog.getByRole('button', { name: '예매 취소' }));
+    await page().findByRole('heading', { level: 1, name: '내 예매' });
+    return rendered;
+  }
+
+  it('R9: 예매 상세에서 취소하고 오면 제목 아래에 취소한 예매의 금액으로 "예매를 취소했습니다. 90,000원이 환불됩니다."를 role="status"로 보여 주고 목록을 다시 불러온다', async () => {
+    await cancelFromDetail([aReservation({ id: 9, performance: aPerformance({ title: '한여름 밤의 꿈' }) })], 90000);
+
+    const items = await page().findAllByRole('listitem');
+    expect(page().getByRole('status')).toHaveTextContent('예매를 취소했습니다. 90,000원이 환불됩니다.');
+    expect(items).toHaveLength(1);
+    expect(within(items[0]).getByRole('heading', { name: '한여름 밤의 꿈' })).toBeInTheDocument();
+    expect(page().queryByRole('heading', { name: '작은 방의 햄릿' })).not.toBeInTheDocument();
+    // 안내는 화면 제목 바로 아래(목록 위)에 있다.
+    const notice = page().getByRole('status');
+    expect(notice.compareDocumentPosition(page().getByRole('list')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('R9: 취소하고 남은 예매가 없으면 취소 안내와 "예매 내역이 없습니다."를 함께 보여 준다', async () => {
+    await cancelFromDetail([]);
+
+    await waitFor(() => expect(page().getAllByRole('status')).toHaveLength(2));
+    const [notice, empty] = page().getAllByRole('status');
+    expect(notice).toHaveTextContent('예매를 취소했습니다. 60,000원이 환불됩니다.');
+    expect(empty).toHaveTextContent('예매 내역이 없습니다.');
+    expect(page().getByRole('link', { name: '공연 목록' })).toBeInTheDocument();
+  });
+
+  it('R9: 다른 화면에 갔다가 다시 오면(메뉴로, 뒤로가기로) 취소 안내를 보여 주지 않는다', async () => {
+    const remaining = [aReservation({ id: 9, performance: aPerformance({ title: '한여름 밤의 꿈' }) })];
+    const { router, user } = await cancelFromDetail(remaining);
+    await page().findByRole('heading', { level: 2, name: '한여름 밤의 꿈' });
+    expect(page().getByRole('status')).toHaveTextContent('예매를 취소했습니다.');
+    server.use(worksHandler([]));
+
+    await user.click(within(screen.getByRole('banner')).getByRole('link', { name: '커튼콜' }));
+    expect(await page().findByRole('heading', { level: 1, name: '공연 목록' })).toBeInTheDocument();
+    await act(() => router.navigate(-1));
+
+    expect(await page().findByRole('heading', { level: 2, name: '한여름 밤의 꿈' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/reservations');
+    expect(page().queryByText(/예매를 취소했습니다/)).not.toBeInTheDocument();
+
+    await user.click(within(screen.getByRole('banner')).getByRole('link', { name: '커튼콜' }));
+    await page().findByRole('heading', { level: 1, name: '공연 목록' });
+    await user.click(within(screen.getByRole('banner')).getByRole('link', { name: '내 예매' }));
+
+    expect(await page().findByRole('heading', { level: 2, name: '한여름 밤의 꿈' })).toBeInTheDocument();
+    expect(page().queryByText(/예매를 취소했습니다/)).not.toBeInTheDocument();
+  });
+
+  it('R9: StrictMode로 그려도 취소 안내를 보여 준다', async () => {
+    await cancelFromDetail([], 60000, { strict: true });
+
+    expect(await page().findByText('예매를 취소했습니다. 60,000원이 환불됩니다.')).toBeInTheDocument();
   });
 });

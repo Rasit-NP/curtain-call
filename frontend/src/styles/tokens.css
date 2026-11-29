@@ -41,6 +41,10 @@
   --color-disabled: #ece8e6;
   --color-focus: var(--color-accent);
 
+  /* 색: 앱 안의 창(확인 창 등) 뒤를 덮는 막, 예매 상세의 흐린 포스터 위에 까는 막(글자색이 아니라 대비 검사 대상이 아니다) */
+  --color-backdrop: rgb(36 31 32 / 0.55);
+  --color-scrim: rgb(36 31 32 / 0.35);
+
   /* 글꼴: Pretendard(가변 글꼴, 결정 0283). 받기 전이나 받지 못하면 기기의 한글 글꼴 */
   --font-family-base:
     'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo',
@@ -93,6 +97,13 @@
   --shadow-md: 0 4px 16px rgb(36 31 32 / 0.08);
   /* 화면 아래 고정 바(위쪽으로 드리우는 그림자) */
   --shadow-bar: 0 -4px 16px rgb(36 31 32 / 0.08);
+  /* 앱 안의 창 */
+  --shadow-lg: 0 12px 32px rgb(36 31 32 / 0.24);
+  /* 예매 상세의 티켓 카드(톱니 가장자리를 따라 드리우도록 filter: drop-shadow에 넣는다) */
+  --shadow-ticket: 0 8px 20px rgb(36 31 32 / 0.3);
+
+  /* 흐림: 예매 상세의 포스터 배경 */
+  --blur-backdrop: 1.5rem;
 
   /* 크기: 누르는 요소의 높이(44px 이상, WCAG 2.5.5), 좌석 칸 */
   --size-control-md: 2.75rem;
@@ -110,6 +121,9 @@
   /* 크기: 작품 화면 위쪽 포스터 줄의 포스터 폭. 다른 작품은 작게, 지금 작품은 크게(결정 0351) */
   --size-switch-poster: 5rem;
   --size-switch-poster-current: 7rem;
+  /* 크기: 예매 상세의 티켓 카드 최대 폭과 아래 톱니 하나의 높이(폭은 두 배) */
+  --size-ticket-width: 26rem;
+  --size-ticket-tooth: 0.5rem;
 
   /* 배치: 전체 폭, 화면 본문 폭, 좌우 여백 */
   --layout-max-width: 64rem;
@@ -118,6 +132,10 @@
   --layout-gutter: var(--space-4);
   /* 좌석 선택의 넓은 화면 요약 칸 폭 */
   --layout-panel-width: 20rem;
+  /* 앱 안의 창 폭(확인 창, 배치도를 담는 넓은 창)과 창 둘레 여백 */
+  --layout-dialog-width: 26rem;
+  --layout-dialog-wide-width: 36rem;
+  --layout-dialog-margin: var(--space-2);
 
   /* 움직임 */
   --duration-fast: 120ms;
@@ -132,5 +150,6 @@
     --size-switch-poster: 6rem;
     --size-switch-poster-current: 8.5rem;
     --layout-gutter: var(--space-6);
+    --layout-dialog-margin: var(--space-6);
   }
 }

@@ -4,7 +4,9 @@ import type {
   PerformanceDetail,
   PerformanceSummary,
   Reservation,
+  ReservationDetail,
   Seat,
+  SeatPlace,
   SeatRef,
   WorkPerformance,
   WorkSummary,
@@ -72,6 +74,22 @@ export function aReservation(overrides: Partial<Reservation> = {}): Reservation 
     seats: [aSeatRef()],
     amount: 30000,
     reservedAt: '2026-12-01T03:00:00Z',
+    ...overrides,
+  };
+}
+
+/** 좌석 위치(spec 5 SeatPlace, 상태 없음) */
+export function aSeatPlace(overrides: Partial<SeatPlace> = {}): SeatPlace {
+  return { id: 101, row: 'A', number: 1, gridRow: 1, gridColumn: 1, ...overrides };
+}
+
+/** 내 예매 상세(spec 5 ReservationDetail). 기본은 취소할 수 있는(AVAILABLE) 예매다. */
+export function aReservationDetail(overrides: Partial<ReservationDetail> = {}): ReservationDetail {
+  return {
+    ...aReservation(),
+    reservationNumber: '2026-1201-4839-2071',
+    cancellation: 'AVAILABLE',
+    seatMap: [aSeatPlace()],
     ...overrides,
   };
 }

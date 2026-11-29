@@ -6,6 +6,29 @@ export const HOME_PATH = '/';
 /** 내 예매(로그인 필요) */
 export const RESERVATIONS_PATH = '/reservations';
 
+/** 예매 상세(로그인 필요) 라우트 경로 */
+export const RESERVATION_PATH = '/reservations/:reservationId';
+
+/** 예매 상세(로그인 필요, spec 7.12) */
+export function reservationPath(reservationId: number): string {
+  return `/reservations/${reservationId}`;
+}
+
+/**
+ * 예매 상세가 예매를 취소하고 내 예매로 옮길 때 라우터 기록 state에 담는 값. 내 예매는 이 값으로
+ * '예매를 취소했습니다. 60,000원이 환불됩니다.'를 보여 준다(spec 7.4). amount는 취소한 예매의 금액(원)이다.
+ */
+export function canceledReservationState(amount: number): { canceledAmount: number } {
+  return { canceledAmount: amount };
+}
+
+/** 라우터 기록 state가 예매를 취소하고 왔다는 표시면 그 금액(원), 아니면 null */
+export function canceledAmountOf(state: unknown): number | null {
+  if (typeof state !== 'object' || state === null) return null;
+  const amount = (state as { canceledAmount?: unknown }).canceledAmount;
+  return typeof amount === 'number' ? amount : null;
+}
+
 /** 작품 화면(회차 선택) 라우트 경로 */
 export const WORK_PATH = '/works/:workId';
 
