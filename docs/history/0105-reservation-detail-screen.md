@@ -1,7 +1,7 @@
 # #105 예매 상세 화면과 예매 취소(R9): 내 예매 → 티켓 모양 상세, 취소 확인 창, 좌석 보기, 선물하기 안내
 
 - 기간: 2026-11-29 ~
-- Issue: [#105](https://github.com/Rasit-NP/curtain-call/issues/105), PR: (만들기 전)
+- Issue: [#105](https://github.com/Rasit-NP/curtain-call/issues/105), PR: [#107](https://github.com/Rasit-NP/curtain-call/pull/107)
 - 관련 결정: 이 Issue의 에이전트 결정 [0380](../decisions/0380-app-dialog-a11y.md)(앱 안의 창 접근성), [0381](../decisions/0381-ticket-card-layout.md)(티켓 카드 모양), [0382](../decisions/0382-reservation-detail-impl.md)(구현).
   사람이 정한 [0360](../decisions/0360-reservation-cancel-adopted.md), #102의 화면 세부 [0362](../decisions/0362-cancel-internal-states.md),
   기존 [0132](../decisions/0132-frontend-late-responses-and-auth-notice.md)(늦게 온 응답), [0280](../decisions/0280-ui-direction-adopted.md)(UI 방향), [0285](../decisions/0285-responsive-impl.md)(좌석 칸 줄이기), [0300](../decisions/0300-screen-redesign-adopted.md)(꾸밈 포스터)
@@ -70,3 +70,5 @@
     402는 '그 밖의 오류'와 같은 처리(문구, 다시 취소 가능)이고 #104가 문구를 더해, 이 Issue가 더할 코드가 없기 때문이다.
     `CANCEL_DEADLINE_PASSED`를 ON_SITE로 바꾸고, ON_SITE 안내를 7.6 문구 파일(`errorMessage('CANCEL_DEADLINE_PASSED')`)에서 읽게 했다.
     되돌림 확인 셋을 더했다: U(409 CANCEL_DEADLINE_PASSED를 문구로) → 그 테스트, V(402 뒤 다시 취소할 수 없게) → 402 테스트, W(ON_SITE 안내를 다른 문구로) → ON_SITE·409 테스트.
+14. `./scripts/verify.sh` 전체(하네스, 백엔드 단위·통합·빌드, 프론트엔드 521개·빌드, E2E 14개, k6 정확성 검사)가 로컬에서 통과했다. 기존 E2E는 고칠 곳이 없었다.
+    PR [#107](https://github.com/Rasit-NP/curtain-call/pull/107)을 만들었다. 리뷰 강도는 규칙 코드(R9 취소, R6)라 `high`다.
