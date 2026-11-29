@@ -9,9 +9,13 @@ export const RESERVATIONS_PATH = '/reservations';
 /** 작품 화면(회차 선택) 라우트 경로 */
 export const WORK_PATH = '/works/:workId';
 
-/** 작품 화면(회차 선택, 로그인 필요 없음, spec 7.11) */
-export function workPath(workId: number): string {
-  return `/works/${workId}`;
+/** 작품 화면 주소에서 고른 날짜를 담는 쿼리 이름. 값은 한국 날짜 `2026-12-02`다(spec 7.11, 결정 0350). */
+export const WORK_DATE_PARAM = 'date';
+
+/** 작품 화면(회차 선택, 로그인 필요 없음, spec 7.11). date(한국 날짜 `2026-12-02`)를 주면 그 날짜를 고른 주소다. */
+export function workPath(workId: number, date?: string): string {
+  if (date === undefined) return `/works/${workId}`;
+  return `/works/${workId}?${new URLSearchParams({ [WORK_DATE_PARAM]: date }).toString()}`;
 }
 
 /** 좌석 선택(로그인 필요) 라우트 경로 */

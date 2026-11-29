@@ -64,12 +64,20 @@ export function performanceDays(work: ListedWork): ListedWork['performances'][] 
   const days: ListedWork['performances'][] = [];
   let lastKey: string | null = null;
   for (const performance of work.performances) {
-    const key = new Date(Date.parse(performance.startsAt) + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const key = koreaDayKey(performance.startsAt);
     if (key === lastKey) days[days.length - 1].push(performance);
     else days.push([performance]);
     lastKey = key;
   }
   return days;
+}
+
+/**
+ * 회차 시작 시각의 한국 날짜(`2026-12-02`, UTC+9, 일광 절약 시간 없음). 작품 화면 주소의 날짜(`?date=`)와 같은 모양이다(spec 7.11).
+ * 화면에 보이는 날짜 표기(`12. 2.(수)`)는 아니다.
+ */
+export function koreaDayKey(startsAt: string): string {
+  return new Date(Date.parse(startsAt) + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
 /** 작품 목록 API의 작품(spec 5 WorkSummary). 회차는 시작하지 않은 것만 시작 시각순이다(R7). */

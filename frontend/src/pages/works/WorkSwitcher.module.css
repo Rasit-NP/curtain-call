@@ -1,0 +1,132 @@
+/*
+ * 작품 화면 위쪽의 포스터 줄(#100, 결정 0351). 지금 작품의 포스터만 크게, 다른 작품은 작게 서버 순서대로 한 줄에 놓고, 넘치면 줄 안에서만 옆으로 넘긴다.
+ * 휴대폰: 줄이 화면 양끝까지 닿고(본문 좌우 여백만큼 바깥으로), 밀어서 넘긴다. 넓은 화면: 본문 폭 안에 두고, 넘칠 때만 양옆에 화살표가 생긴다.
+ */
+/* 화살표가 없거나 숨겨지면(display: none) 간격도 생기지 않도록 격자가 아니라 flex로 놓는다. */
+.switcher {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.list {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  /* 화면 양끝까지 닿게 본문 좌우 여백만큼 바깥으로 넓히고, 같은 만큼 안쪽 여백을 둔다. 첫 포스터는 본문 왼쪽 끝에 맞는다. */
+  margin: 0 calc(var(--layout-gutter) * -1);
+  padding: var(--space-2) var(--layout-gutter);
+  overflow-x: auto;
+  list-style: none;
+  /* 마우스로 쓰는 화면에는 얇은 스크롤 막대를 남긴다. 화살표가 없는 좁은 창(48rem 미만)에서도 넘긴 포스터를 볼 수 있다. */
+  scrollbar-width: thin;
+}
+
+/* 터치 화면은 밀어서 넘기므로 스크롤 막대를 숨긴다. */
+@media (hover: none) {
+  .list {
+    scrollbar-width: none;
+  }
+
+  .list::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .list {
+    scroll-behavior: smooth;
+  }
+}
+
+.item,
+.currentItem {
+  flex: none;
+}
+
+.item {
+  width: var(--size-switch-poster);
+}
+
+.currentItem {
+  width: var(--size-switch-poster-current);
+}
+
+.link {
+  display: block;
+  border-radius: var(--radius-md);
+}
+
+/* 지금 작품: 크기에 더해 강조색 테두리로 고른 것을 보인다(색만으로 알리지 않도록 크기도 다르다). */
+.currentItem .poster {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* 키보드 초점은 지금 작품의 테두리 바깥에 그린다. */
+.link:focus-visible {
+  outline-offset: var(--space-1);
+}
+
+/* 화살표 버튼: 휴대폰에서는 두지 않는다(밀어서 넘긴다). 끝에 닿은 쪽은 흐리게 두고 누를 수 없다. */
+.arrow {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-control-md);
+  height: var(--size-control-md);
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-bg);
+  color: var(--color-text);
+  box-shadow: var(--shadow-sm);
+  transition:
+    border-color var(--duration-fast) var(--easing-standard),
+    color var(--duration-fast) var(--easing-standard);
+}
+
+.arrow:disabled {
+  border-color: var(--color-border);
+  color: var(--color-text-disabled);
+  box-shadow: none;
+  cursor: default;
+}
+
+.chevron {
+  width: var(--space-6);
+  height: var(--space-6);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (hover: hover) {
+  .item .link:hover .poster {
+    outline: 2px solid var(--color-border-strong);
+    outline-offset: 2px;
+  }
+
+  .arrow:hover:not(:disabled) {
+    border-color: var(--color-accent);
+    color: var(--color-text-accent);
+  }
+}
+
+/* 넓은 화면: 줄을 본문 폭 안에 두고 넘칠 때만 화살표를 보인다.
+   안쪽 여백(8px)은 줄 끝 포스터의 키보드 초점(4px 띄운 2px 테두리, 6px)이 스크롤 상자에 잘리지 않을 만큼이다. */
+@media (min-width: 48rem) {
+  .list {
+    gap: var(--space-3);
+    margin: 0;
+    padding: var(--space-2);
+  }
+
+  .arrow {
+    display: flex;
+  }
+}

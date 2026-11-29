@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { USER } from './support/accounts';
 import { listPerformances, listWorks, resetData, signUp, type Seat } from './support/api';
-import { dateButtons, logIn, screenRegion, seatButton, seatList, timeLinks } from './support/ui';
+import { dateButtons, logIn, screenRegion, seatButton, seatList, timeLinks, workStrip } from './support/ui';
 
 // 시나리오 5(대응표 'E2E 시나리오 대응'): 휴대폰 폭(360px)의 반응형(Issue #84, 결정 0281·0285)
 
@@ -14,13 +14,16 @@ test.beforeEach(async ({ request }) => {
 /**
  * 가로 스크롤이 생긴 곳. 문서 전체와, 안에서 가로로 스크롤하는 상자(overflow-x가 auto·scroll) 모두 내용 폭이 보이는 폭을 넘지 않아야 한다.
  * 요소를 찾아 조작하는 것이 아니라 화면 전체를 재는 것이라 page.evaluate로 모든 요소를 훑는다.
+ * allowed 안의 상자는 옆으로 넘기는 것이 동작인 곳이라 뺀다(작품 화면 위쪽의 포스터 줄, #100). 문서 전체는 늘 잰다.
  */
-async function horizontalOverflow(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
+async function horizontalOverflow(page: Page, allowed?: Locator): Promise<string[]> {
+  const allowedElement = allowed === undefined ? null : await allowed.elementHandle();
+  return page.evaluate((allowedRoot) => {
     const found: string[] = [];
     const root = document.documentElement;
     if (root.scrollWidth > root.clientWidth) found.push(`문서: 내용 ${root.scrollWidth}px > 화면 ${root.clientWidth}px`);
     for (const element of document.body.querySelectorAll<HTMLElement>('*')) {
+      if (allowedRoot?.contains(element)) continue;
       const { overflowX } = getComputedStyle(element);
       if ((overflowX === 'auto' || overflowX === 'scroll') && element.scrollWidth > element.clientWidth) {
         const name = element.getAttribute('aria-label') ?? element.className;
@@ -28,11 +31,20 @@ async function horizontalOverflow(page: Page): Promise<string[]> {
       }
     }
     return found;
-  });
+  }, allowedElement);
 }
 
-async function expectNoHorizontalScroll(page: Page, screen: string): Promise<void> {
-  expect(await horizontalOverflow(page), `${screen}: 가로 스크롤`).toEqual([]);
+async function expectNoHorizontalScroll(page: Page, screen: string, allowed?: Locator): Promise<void> {
+  expect(await horizontalOverflow(page, allowed), `${screen}: 가로 스크롤`).toEqual([]);
+}
+
+/** element의 상자가 화면 폭 밖으로 나갔으면(왼쪽·오른쪽 끝) 그 위치. 안에서 옆으로 넘기는 상자(포스터 줄)는 상자 자체만 잰다. */
+async function outsideScreen(element: Locator): Promise<string | null> {
+  return element.evaluate((found) => {
+    const box = found.getBoundingClientRect();
+    const width = document.documentElement.clientWidth;
+    return box.left < 0 || box.right > width ? `왼쪽 ${box.left}px, 오른쪽 ${box.right}px (화면 ${width}px)` : null;
+  });
 }
 
 /**
@@ -91,7 +103,14 @@ test('360px 폭: 모든 화면(공연장마다의 좌석 배치도 포함)에 �
   for (const work of works) {
     await page.goto(`/works/${work.id}`);
     await expect(dateButtons(page).first()).toBeVisible();
-    await expectNoHorizontalScroll(page, `회차 선택(${work.title})`);
+    // 위쪽 포스터 줄(#100): 줄 안에서만 옆으로 넘기고 화면 전체에는 가로 스크롤이 없다. 줄은 화면 폭 안에 있고, 끝까지 넘기면 마지막 포스터가 다 보인다.
+    const strip = workStrip(page);
+    await expect(strip.getByRole('link')).toHaveCount(works.length);
+    await expectNoHorizontalScroll(page, `회차 선택(${work.title})`, strip);
+    expect(await outsideScreen(strip.getByRole('list')), `회차 선택(${work.title}): 포스터 줄이 화면 폭을 넘음`).toBeNull();
+    await strip.getByRole('link').last().scrollIntoViewIfNeeded();
+    await expect(strip.getByRole('link').last()).toBeInViewport({ ratio: 1 });
+    await expectNoHorizontalScroll(page, `회차 선택(${work.title}, 포스터 줄을 끝까지 넘김)`, strip);
     expect(await overflowing(dateButtons(page)), `회차 선택(${work.title}): 넘친 날짜 버튼`).toEqual([]);
     expect(await overflowing(timeLinks(page)), `회차 선택(${work.title}): 넘친 시간 버튼`).toEqual([]);
   }

@@ -44,6 +44,16 @@ export function timeLinks(page: Page): Locator {
   return screenRegion(page, '회차 선택').getByRole('list', { name: '시간', exact: true }).getByRole('link');
 }
 
+/** 작품 화면(회차 선택) 위쪽의 포스터 줄(이름이 '작품'인 navigation, #100). 모든 작품의 포스터가 작품 목록 API 순서로 있다(spec 7.11). */
+export function workStrip(page: Page): Locator {
+  return screenRegion(page, '회차 선택').getByRole('navigation', { name: '작품', exact: true });
+}
+
+/** 포스터 줄의 작품 링크. 이름은 작품 제목이고, 지금 작품은 aria-current="page"다(spec 7.11). */
+export function workStripLink(page: Page, title: string): Locator {
+  return workStrip(page).getByRole('link', { name: title, exact: true });
+}
+
 /**
  * 지금 화면이 공연 목록일 때 performance를 화면으로 고른다: 작품 카드 → 날짜 버튼 → 시간 버튼(spec 7.7, 7.11).
  * 시간 버튼을 누른 뒤의 화면(좌석 선택, 또는 로그인하지 않았으면 로그인)은 부르는 쪽이 본다.

@@ -20,15 +20,8 @@
   align-self: flex-start;
 }
 
-/* 작품 정보: 왼쪽 작은 포스터, 오른쪽 제목과 (모두 같으면) 장소·가격. 좌석 선택 화면의 공연 정보와 같은 짜임이다. */
+/* 작품 정보: 위쪽 포스터 줄 아래에 제목과 (모두 같으면) 장소·가격. 포스터는 포스터 줄의 큰 포스터가 대신한다(결정 0350·0351). */
 .info {
-  display: grid;
-  grid-template-columns: var(--size-poster-thumb) minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.infoText {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
