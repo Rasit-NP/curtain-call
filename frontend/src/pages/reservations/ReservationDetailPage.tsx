@@ -70,7 +70,7 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
   const state = useLoad(load);
   const [dialog, setDialog] = useState<OpenDialog>(null);
   const [canceling, setCanceling] = useState(false);
-  // 취소 응답(409)으로 알게 된 취소 가능 여부. 있으면 불러온 cancellation 대신 쓴다.
+  // 취소·선물 응답(409)으로 알게 된 취소 가능 여부. 있으면 불러온 cancellation 대신 쓴다.
   const [closedBy, setClosedBy] = useState<Exclude<Cancellation, 'AVAILABLE'> | null>(null);
   // 선물 응답(409 REGIFT_NOT_ALLOWED)으로 알게 된 '선물받은 예매'. 보낸 사람은 모르므로 꼬리표는 쓰지 않는다(결정 0402).
   const [regiftBlocked, setRegiftBlocked] = useState(false);
