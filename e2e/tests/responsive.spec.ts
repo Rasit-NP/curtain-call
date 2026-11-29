@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { USER } from './support/accounts';
-import { listPerformances, listWorks, resetData, signUp, type Seat } from './support/api';
-import { dateButtons, logIn, screenRegion, seatButton, seatList, timeLinks, workStrip } from './support/ui';
+import { getReservationDetail, listPerformances, listWorks, reserveSeats, resetData, signUp, type Seat } from './support/api';
+import { appDialog, dateButtons, logIn, screenRegion, seatButton, seatList, timeLinks, workStrip } from './support/ui';
 
 // 시나리오 5(대응표 'E2E 시나리오 대응'): 휴대폰 폭(360px)의 반응형(Issue #84, 결정 0281·0285)
 
@@ -269,4 +269,88 @@ test('360px 폭: 회원가입 화면에 가로 스크롤이 없고, 10자 닉네
   await page.setViewportSize({ width: 1280, height: 800 });
   await expectHeaderInOneRow(page, ['커튼콜', '내 예매', `${nickname}님`, '로그아웃']);
   expect(await isTruncated(visibleNickname), '1280px에서 닉네임이 줄지 않음').toBe(false);
+});
+
+/**
+ * element가 자기를 잘라 내는 조상 상자(overflow-x가 visible이 아닌 것) 밖으로 나갔으면 그 위치. 잘려 숨은 부분은 문서의 가로 스크롤로 드러나지 않는다
+ * (예: 예매 상세의 티켓 카드를 올린 무대는 흐린 포스터가 번지지 않게 overflow: hidden이다, 결정 0381).
+ */
+async function clippedByAncestor(element: Locator): Promise<string | null> {
+  return element.evaluate((found) => {
+    const box = found.getBoundingClientRect();
+    for (let parent = found.parentElement; parent !== null; parent = parent.parentElement) {
+      if (getComputedStyle(parent).overflowX === 'visible') continue;
+      const area = parent.getBoundingClientRect();
+      if (box.left < area.left - 0.5 || box.right > area.right + 0.5) {
+        return `${parent.tagName.toLowerCase()}(${parent.className}): 요소 ${box.left}~${box.right}px, 잘라 내는 상자 ${area.left}~${area.right}px`;
+      }
+    }
+    return null;
+  });
+}
+
+/** elements(같은 줄에 있어야 하는 것들)의 세로 가운데가 모두 같은지. 다르면 그 이름과 가운데 위치. */
+async function notInOneRow(elements: Locator): Promise<string[]> {
+  return elements.evaluateAll((found: HTMLElement[]) => {
+    const centers = found.map((element) => {
+      const box = element.getBoundingClientRect();
+      return { name: element.textContent ?? '', center: box.top + box.height / 2 };
+    });
+    return centers.filter(({ center }) => Math.abs(center - centers[0].center) > 2).map(({ name, center }) => `${name}: ${center}px`);
+  });
+}
+
+test('360px 폭: 예매 상세(티켓 카드, 버튼 세 개가 한 줄)와 확인 창, 공연장마다 좌석 보기 창에 가로 스크롤이 없다(Issue #108)', async ({
+  page,
+  request,
+}) => {
+  // 공연장마다 배치도가 다르므로(칸 수, 통로) 공연장마다 첫 공연을 예매해 그 예매 상세를 연다. 예매는 화면이 아니라 API로 만든다(결정 0390).
+  const performances = await listPerformances(request);
+  const perVenue = [...new Map(performances.map((performance) => [performance.venue, performance])).values()];
+  expect(perVenue.length, '공연장 수').toBeGreaterThanOrEqual(2);
+  const reservations: { venue: string; id: number }[] = [];
+  for (const performance of perVenue) {
+    const seatIds = performance.availableSeats.slice(0, 2).map((seat) => seat.id);
+    reservations.push({ venue: performance.venue, id: await reserveSeats(request, USER, performance.id, seatIds) });
+  }
+  await logIn(page, USER);
+
+  for (const { venue, id } of reservations) {
+    const detail = await getReservationDetail(request, USER, id);
+    await page.goto(`/reservations/${id}`);
+    const detailScreen = screenRegion(page, '예매 상세');
+    const ticket = detailScreen.getByRole('article', { name: detail.performance.title, exact: true });
+    await expect(ticket).toBeVisible();
+    await expectNoHorizontalScroll(page, `예매 상세(${venue})`);
+    // 티켓 카드는 무대(overflow: hidden) 밖으로 나가면 잘려 숨어 문서의 가로 스크롤로는 드러나지 않는다. 카드 자체를 잰다.
+    expect(await overflowing(ticket), `예매 상세(${venue}): 화면 폭을 넘거나 글자가 넘친 티켓 카드`).toEqual([]);
+    expect(await clippedByAncestor(ticket), `예매 상세(${venue}): 무대에 잘린 티켓 카드`).toBeNull();
+    // 버튼 세 개는 한 줄에 있고, 화면 폭을 넘거나 글자가 넘치지 않는다(spec 7.12).
+    const actions = detailScreen.getByRole('button');
+    await expect(actions).toHaveText(['예매 취소', '좌석 보기', '선물하기']);
+    expect(await notInOneRow(actions), `예매 상세(${venue}): 한 줄이 아닌 버튼`).toEqual([]);
+    expect(await overflowing(actions), `예매 상세(${venue}): 화면 폭을 넘거나 글자가 넘친 버튼`).toEqual([]);
+
+    // 확인 창: 창이 화면 폭 안이고, 창 안에 가로 스크롤이 없으며, 두 버튼이 넘치지 않는다. 닫기만 한다.
+    await detailScreen.getByRole('button', { name: '예매 취소', exact: true }).click();
+    const confirm = appDialog(page, '예매를 취소할까요?');
+    await expect(confirm.getByRole('button', { name: '닫기', exact: true })).toBeFocused();
+    await expectNoHorizontalScroll(page, `확인 창(${venue})`);
+    expect(await outsideScreen(confirm), `확인 창(${venue}): 창이 화면 폭을 넘음`).toBeNull();
+    expect(await overflowing(confirm.getByRole('button')), `확인 창(${venue}): 넘친 버튼`).toEqual([]);
+    await confirm.getByRole('button', { name: '닫기', exact: true }).click();
+    await expect(confirm).toHaveCount(0);
+
+    // 좌석 보기 창: 이 공연장의 배치도 전체가 창 안에 가로 스크롤 없이 들어간다(배치도 안 스크롤도 없음, 결정 0380).
+    await detailScreen.getByRole('button', { name: '좌석 보기', exact: true }).click();
+    const seatView = appDialog(page, '좌석 보기');
+    const seatMap = seatView.getByRole('group', { name: '좌석', exact: true });
+    await expect(seatMap.getByRole('img')).toHaveCount(detail.seatMap.length);
+    await expect(seatMap.getByRole('img', { name: / 내 좌석$/ })).toHaveCount(detail.seats.length);
+    await expectNoHorizontalScroll(page, `좌석 보기(${venue})`);
+    expect(await outsideScreen(seatView), `좌석 보기(${venue}): 창이 화면 폭을 넘음`).toBeNull();
+    expect(await overflowing(seatMap.getByRole('img')), `좌석 보기(${venue}): 화면 폭을 넘거나 글자가 넘친 좌석`).toEqual([]);
+    await seatView.getByRole('button', { name: '닫기', exact: true }).click();
+    await expect(seatView).toHaveCount(0);
+  }
 });
