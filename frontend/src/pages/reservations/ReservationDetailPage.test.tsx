@@ -446,6 +446,28 @@ describe('예매 상세 화면: 확인 창', () => {
     expect(requests).toHaveLength(1);
   });
 
+  it('R9: 버튼이 막히기 전(다시 그리기 전)에 두 번 눌려도 취소 요청은 한 번만 간다', async () => {
+    const { user } = await openPage();
+    const { open, opened } = gate();
+    const requests = cancels(async () => {
+      await opened;
+      return problem(500, 'INTERNAL_ERROR');
+    });
+    const dialog = await openConfirm(user);
+    const confirm = dialog.getByRole('button', { name: '예매 취소' });
+
+    // 한 번의 act 안에서 두 번 눌러, 두 번째 클릭이 아직 막히지 않은 버튼에 닿게 한다.
+    act(() => {
+      confirm.click();
+      confirm.click();
+    });
+    await waitFor(() => expect(requests).toHaveLength(1));
+    open();
+
+    expect(await page().findByRole('alert')).toHaveTextContent(MESSAGE.INTERNAL_ERROR);
+    expect(requests).toHaveLength(1);
+  });
+
   it('R9: 취소 요청 중에 화면을 떠나는 것은 막지 않고, 떠난 뒤 204가 오면 화면을 옮기지 않는다(결정 0132)', async () => {
     const { router, user } = await openPage(['/', PAGE_PATH]);
     server.use(worksHandler([]));
