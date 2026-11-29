@@ -90,7 +90,7 @@
 
 - `./scripts/verify.sh quick`: 백엔드 단위 테스트 + 프론트엔드 테스트. 작업 중 수시로 실행
 - `./scripts/verify.sh backend` | `frontend` | `e2e`: 영역별 전체 검증
-- `./scripts/verify.sh load`: k6 동시성 정확성 검사(R1·R5·R8, 1분 안쪽, Docker 필요). 이 체크아웃의 백엔드와 임시 DB를 빈 포트에 띄워 실제 HTTP로 동시 요청을 보낸다.
+- `./scripts/verify.sh load`: k6 동시성 정확성 검사(R1·R5·R8·R9, 1분 안쪽, Docker 필요). 이 체크아웃의 백엔드와 임시 DB를 빈 포트에 띄워 실제 HTTP로 동시 요청을 보낸다.
   지연 시간은 기록만 하고 판정하지 않는다. 전체 검증과 PR CI에 들어 있다(결정 0311)
 - `./scripts/verify.sh harness`: 검증 스크립트와 훅 자체 테스트(`scripts/harness.test.sh`). 검증 스크립트나 훅을 고치면 실행
 - `./scripts/verify.sh`: 전체 검증(하네스 → 백엔드 → 프론트엔드 → E2E → 부하 검사). PR을 만들기 전에 반드시 통과

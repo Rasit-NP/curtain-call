@@ -9,7 +9,7 @@
   - k6는 `run.sh`의 `K6_VERSION`(지금 v2.4.0)을 GitHub 릴리스에서 받아 `run.sh`에 적은 SHA-256과 맞는지 확인한 뒤 캐시(`~/.cache/curtain-call/k6/<판>/k6`)에 둔다.
     다른 k6를 쓰려면 `K6=<경로>`를 준다. 판을 올릴 때는 판과 플랫폼별 SHA-256(릴리스의 `k6-<판>-checksums.txt`)을 함께 바꾼다.
   - `k6 run --quiet --no-usage-report`로 돌린다(진행 막대를 로그에 남기지 않고, Grafana로 사용 통계를 보내지 않는다). k6의 종료 코드를 그대로 돌려준다(임계값 실패는 99).
-- `check.js`: 동시성 정확성 검사(R1·R5·R8, 결정 0311). 전체 검증(`verify.sh`)과 PR CI에서 돈다.
+- `check.js`: 동시성 정확성 검사(R1·R5·R8, 결정 0311. R9는 #104, 결정 0373). 전체 검증(`verify.sh`)과 PR CI에서 돈다.
 - `full.js`: 전체 측정(데우기 → rush → churn → 끝난 뒤 정합성 확인, 결정 0313). 수동으로 돌린다(결정 0312). 결과 해석은 `docs/load-testing.md`.
 - `lib/api.js`: 두 시나리오가 함께 쓰는 API 도우미(요청 모양, 5xx 세기, 계정 만들기).
 - 결과는 `load/results/`(git에 넣지 않음)에 남는다: `<check|full>-backend.log`(Gradle·백엔드 출력), `full-report.md`, `full-summary.json`.

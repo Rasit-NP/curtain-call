@@ -151,6 +151,11 @@ export function myReservations(token) {
   return send('GET', '/api/reservations', 'GET /api/reservations', undefined, auth(token));
 }
 
+/** 예매 취소(spec 6.13). 요청 본문과 Idempotency-Key는 없다. 성공과 이미 취소한 예매는 204다. */
+export function cancelRequest(token, reservationId) {
+  return req('POST', `/api/reservations/${reservationId}/cancel`, 'POST /api/reservations/{id}/cancel', undefined, auth(token));
+}
+
 /** 멱등 키(ASCII 출력 문자 1~100자, spec 6.7.1). 실행 안에서 겹치지 않으면 된다. */
 export function idempotencyKey(prefix) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;

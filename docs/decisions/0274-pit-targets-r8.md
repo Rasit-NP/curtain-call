@@ -1,6 +1,6 @@
 # 0274. 뮤테이션 측정 대상(개정): R1~R8을 판정하거나 규칙의 오류 코드를 내는 19개 클래스. R8의 SignupService와 NewAccount를 더하고 기준 93%는 그대로
 
-- 상태: 에이전트 결정
+- 상태: 대체됨(→0374)
 - 날짜: 2026-11-29
 - 결정한 사람: 에이전트(Issue #83 '에이전트가 정하는 것': R8 판정 클래스를 뮤테이션 측정 대상에 더할지(결정 0236의 기준))
 - 관련: Issue [#83](https://github.com/Rasit-NP/curtain-call/issues/83), 결정 [0200](0200-pit-setup.md), [0201](0201-pit-target-classes.md), [0202](0202-pit-when-to-run.md),
