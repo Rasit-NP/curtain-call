@@ -1,7 +1,7 @@
 # #97 작품별 공연 목록(프론트엔드): 작품 카드 안에서 회차 고르기, E2E 갱신
 
 - 기간: 2026-11-29 ~
-- Issue: [#97](https://github.com/Rasit-NP/curtain-call/issues/97), PR: (아래 19번)
+- Issue: [#97](https://github.com/Rasit-NP/curtain-call/issues/97), PR: [#99](https://github.com/Rasit-NP/curtain-call/pull/99)
 - 관련 결정: 기존 [0163](../decisions/0163-e2e-test-writing.md)(E2E 작성), [0280](../decisions/0280-ui-direction-adopted.md)~[0285](../decisions/0285-responsive-impl.md)(UI 기반·공통 컴포넌트·360px),
   [0300](../decisions/0300-screen-redesign-adopted.md)~[0302](../decisions/0302-screen-redesign-impl.md)(화면 개편·포스터 배치)를 따른다
 
