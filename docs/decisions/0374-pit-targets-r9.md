@@ -1,6 +1,6 @@
 # 0374. 뮤테이션 측정 대상(개정): R1~R9를 판정하거나 규칙의 오류 코드를 내는 21개 클래스. R9의 Cancellation과 ReservationCancelService를 더하고 기준 93%는 그대로
 
-- 상태: 에이전트 결정
+- 상태: 대체됨(→0413)
 - 날짜: 2026-11-29
 - 결정한 사람: 에이전트(Issue #104 '에이전트가 정하는 것': R9를 판정하거나 R9의 오류 코드를 내는 클래스를 뮤테이션 측정 대상에 넣을지. 규칙 코드이므로 넣는 것을 기본으로 한다)
 - 관련: Issue [#104](https://github.com/Rasit-NP/curtain-call/issues/104), 결정 [0200](0200-pit-setup.md), [0201](0201-pit-target-classes.md), [0203](0203-pit-threshold.md),

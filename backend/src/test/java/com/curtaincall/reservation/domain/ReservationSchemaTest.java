@@ -1,5 +1,6 @@
 package com.curtaincall.reservation.domain;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -17,7 +18,7 @@ import com.curtaincall.support.TestPayments;
 import com.curtaincall.support.TestPerformances;
 
 /**
- * 예매·결제 테이블의 DB 제약(spec 2.1, 2.3, 결정 0140, 0370). 잠금(결정 0100, 0361)이 막는 일을 응용 코드가 놓쳐도 DB가 한 번 더 막는지 SQL로 직접 넣어 확인한다.
+ * 예매·결제 테이블의 DB 제약(spec 2.1, 2.3, 결정 0140, 0370, 0410). 잠금(결정 0100, 0361)이 막는 일을 응용 코드가 놓쳐도 DB가 한 번 더 막는지 SQL로 직접 넣어 확인한다.
  */
 class ReservationSchemaTest extends IntegrationTest {
 
@@ -143,6 +144,26 @@ class ReservationSchemaTest extends IntegrationTest {
         assertThatThrownBy(() -> payments.updateReservationStatus(reservation, "REFUNDED", AT))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThatCode(() -> payments.updateReservationStatus(reservation, "CANCELED", AT)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("선물한 예매만 보낸 사람과 선물한 시각을 함께 갖고, 선물하지 않은 예매는 둘 다 없다. 보낸 사람은 지금 주인과 다르고 있는 사용자여야 한다(#110)")
+    void giftColumnsGoTogether() {
+        long recipient = testUsers.create("schema-recipient", "schema-password");
+        long reservation = payments.insertReservation(user, performance, firstHold, 30000, AT);
+        assertThat(payments.reservationGiftedBy(reservation)).isNull();
+        assertThat(payments.reservationGiftedAt(reservation)).isNull();
+
+        assertThatThrownBy(() -> payments.updateReservationGift(reservation, recipient, user, null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> payments.updateReservationGift(reservation, recipient, null, AT))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> payments.updateReservationGift(reservation, user, user, AT))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> payments.updateReservationGift(reservation, recipient, recipient + user + 1000, AT))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatCode(() -> payments.updateReservationGift(reservation, recipient, user, AT)).doesNotThrowAnyException();
+        assertThat(payments.reservationGiftedBy(reservation)).isEqualTo(user);
     }
 
     @Test

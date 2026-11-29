@@ -29,6 +29,15 @@ class HoldLimitTest {
     }
 
     @Test
+    @DisplayName("R10: 선물은 받는 사람의 보유 좌석 수 + 예매 좌석 수가 4면 허용하고 5면 거절한다(받는 사람 2석 + 2석 허용, 3석 + 2석 거절)")
+    void giftToRecipientUpToFourSeats() {
+        assertThat(HoldLimit.allows(2, 2)).isTrue();
+        assertThat(HoldLimit.allows(3, 2)).isFalse();
+        assertThat(HoldLimit.allows(0, 4)).isTrue();
+        assertThat(HoldLimit.allows(1, 4)).isFalse();
+    }
+
+    @Test
     @DisplayName("R2: 만료·해제된 선점은 보유 좌석 수에 넣지 않는다(결제된 선점의 좌석은 예매로 센다)")
     void onlyValidHoldsCount() {
         Hold valid = new Hold(7L, 30L, List.of(1L, 2L), HoldStatus.ACTIVE, NOW.minusSeconds(60));

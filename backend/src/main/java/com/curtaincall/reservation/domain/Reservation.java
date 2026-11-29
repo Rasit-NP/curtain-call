@@ -28,6 +28,10 @@ import jakarta.persistence.Table;
  * 예매(spec 2.1). 결제가 승인된 선점 하나로 하나 만든다. 상태는 CONFIRMED로 시작하고, 예매 취소(R9)가 승인되면 CANCELED와 취소 시각을 갖는다.
  * 취소는 예매 전체만 하고(부분 취소 없음), 취소한 예매는 지우지 않는다(결정 0362).
  *
+ * <p>userId는 지금 이 예매를 가진 사용자다. 처음에는 결제한 사용자이고, 선물하면(R10) 받는 사람으로 바뀌며 보낸 사람과 선물한 시각이 생긴다(결정 0402).
+ * 내 예매·예매 상세·취소의 주인 확인과 보유 좌석 수(R2)가 모두 userId로 예매를 찾으므로, 선물한 예매는 받는 사람 쪽에서 세고 보이며 보낸 사람 쪽에서 빠진다.
+ * 결제한 사용자는 결제(Payment.userId)에 남고, 취소의 환불은 그 결제로 한다(spec 6.7.3).
+ *
  * <ul>
  *   <li>좌석은 선점의 좌석 묶음을 그대로 옮긴다. 결제된 선점의 좌석은 보유 좌석 수(R2)에서 예매로 한 번만 센다. 취소한 예매의 좌석은 세지 않는다(spec 2.2).</li>
  *   <li>사용자·공연·선점은 id로만 가진다(선점과 같은 방식, 결정 0070). 공연 정보는 응답을 만들 때 공연 조회로 읽는다.</li>
@@ -67,6 +71,13 @@ public class Reservation {
 
     @Column(name = "canceled_at")
     private @Nullable Instant canceledAt;
+
+    /** 보낸 사람(R10). 선물하면 생기고, 선물한 시각과 함께 있거나 함께 없다(DB 제약, 결정 0410). */
+    @Column(name = "gifted_by_user_id")
+    private @Nullable Long giftedByUserId;
+
+    @Column(name = "gifted_at")
+    private @Nullable Instant giftedAt;
 
     @ElementCollection
     @CollectionTable(name = "reservation_seats", joinColumns = @JoinColumn(name = "reservation_id"))
@@ -127,6 +138,43 @@ public class Reservation {
     /** 취소한 예매(spec 2.2). 내 예매·예매 상세에 나오지 않고 보유 좌석 수에 들지 않으며, 그 좌석은 다시 선점·판매할 수 있다. */
     public boolean isCanceled() {
         return status == ReservationStatus.CANCELED;
+    }
+
+    /**
+     * 선물(R10, spec 2.3): 주인(userId)을 받는 사람으로 바꾸고 보낸 사람(지금 주인)과 선물한 시각(잠근 뒤 읽은 현재 시각)을 남긴다.
+     * 상태·좌석·금액·예매번호·예매 시각은 그대로이고, 결제·선점·좌석·멱등 기록은 바꾸지 않는다(결정 0402).
+     * 선물할 수 있는지(시작 전, 받는 사람의 4석)는 호출하는 쪽이 잠근 뒤 판정한다. 여기서는 어떤 경우에도 깨지면 안 되는 것만 막는다.
+     *
+     * @throws IllegalStateException 취소한 예매, 이미 선물받은 예매(다시 선물 없음), 받는 사람이 지금 주인이면
+     */
+    public void giftTo(long recipientId, Instant giftedAt) {
+        if (status != ReservationStatus.CONFIRMED) {
+            throw new IllegalStateException("취소하지 않은 예매만 선물한다: " + status);
+        }
+        if (isGifted()) {
+            throw new IllegalStateException("선물받은 예매는 다시 선물하지 않는다: " + id);
+        }
+        if (recipientId == userId) {
+            throw new IllegalStateException("지금 주인에게는 선물하지 않는다: " + recipientId);
+        }
+        this.giftedByUserId = userId;
+        this.giftedAt = Objects.requireNonNull(giftedAt);
+        this.userId = recipientId;
+    }
+
+    /** 선물받은 예매(spec 2.2): 보낸 사람이 있다. 다시 선물할 수 없다(409 REGIFT_NOT_ALLOWED). */
+    public boolean isGifted() {
+        return giftedByUserId != null;
+    }
+
+    /** 보낸 사람(R10). 선물받은 예매가 아니면 null. 다시 선물이 없으므로 늘 결제한 사용자다(spec 2.1). */
+    public @Nullable Long getGiftedByUserId() {
+        return giftedByUserId;
+    }
+
+    /** 선물한 시각(R10). 선물받은 예매가 아니면 null. 응답에는 나오지 않는다(spec 2.3). */
+    public @Nullable Instant getGiftedAt() {
+        return giftedAt;
     }
 
     public Long getId() {

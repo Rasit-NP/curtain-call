@@ -76,23 +76,25 @@
 | 상태 | code | 상황 |
 |---|---|---|
 | 400 | `INVALID_INPUT` | 입력 검증 실패, 결제 요청에 `Idempotency-Key` 없음 |
+| 400 | `GIFT_TO_SELF` | 예매를 나에게 선물 (R10) |
 | 401 | `INVALID_CREDENTIALS` | 로그인 실패 |
 | 401 | `AUTH_REQUIRED` | 토큰이 없거나 잘못됨 (R6) |
 | 402 | `PAYMENT_FAILED` | 모의 결제가 승인되지 않음 |
 | 402 | `REFUND_FAILED` | 예매 취소의 모의 환불이 승인되지 않음 (R9) |
 | 404 | `NOT_FOUND` | 공연, 좌석, 선점, 예매가 없음 |
+| 404 | `RECIPIENT_NOT_FOUND` | 예매 선물의 받는 사람 닉네임인 회원이 없음 (R10) |
 | 409 | `SEAT_ALREADY_HELD` | 이미 선점되거나 판매된 좌석 (R1) |
-| 409 | `HOLD_LIMIT_EXCEEDED` | 4석 초과 (R2) |
+| 409 | `HOLD_LIMIT_EXCEEDED` | 4석 초과 (R2), 예매 선물로 받는 사람이 4석 초과 (R10) |
 | 409 | `HOLD_EXPIRED` | 만료된 선점으로 결제 (R4) |
-| 409 | `PERFORMANCE_STARTED` | 이미 시작한 공연의 좌석 조회, 선점, 결제, 예매 취소 (R7) |
+| 409 | `PERFORMANCE_STARTED` | 이미 시작한 공연의 좌석 조회, 선점, 결제, 예매 취소, 예매 선물 (R7) |
 | 409 | `CANCEL_DEADLINE_PASSED` | 공연 시작 20분 전부터 시작 전까지의 예매 취소 (R9) |
+| 409 | `REGIFT_NOT_ALLOWED` | 선물받은 예매를 다시 선물 (R10) |
 | 409 | `USERNAME_TAKEN` | 이미 있는 아이디로 회원가입 (R8) |
 | 409 | `NICKNAME_TAKEN` | 이미 있는 닉네임으로 회원가입 (R8) |
 | 500 | `INTERNAL_ERROR` | 예상하지 못한 오류 |
 
 새 코드가 필요하면 이 표에 먼저 추가하고 PR 본문에 적는다.
-선물(R10)의 새 코드 세 개(`400 GIFT_TO_SELF`, `404 RECIPIENT_NOT_FOUND`, `409 REGIFT_NOT_ALLOWED`)는 명세 6.15에 먼저 정했고,
-백엔드 Issue가 백엔드 `ErrorCode`·프론트엔드 문구와 함께 이 표에 더한다(두 영역의 테스트가 이 표를 읽어, 표만 먼저 바꾸면 실패한다).
+백엔드 `ErrorCodeTest`와 프론트엔드 `errorMessages.test.ts`가 이 표를 읽으므로, 표·백엔드 `ErrorCode`·프론트엔드 코드 목록과 문구는 같은 PR에서 함께 바꾼다.
 
 ## 명령
 
@@ -100,7 +102,7 @@
 
 - `./scripts/verify.sh quick`: 백엔드 단위 테스트 + 프론트엔드 테스트. 작업 중 수시로 실행
 - `./scripts/verify.sh backend` | `frontend` | `e2e`: 영역별 전체 검증
-- `./scripts/verify.sh load`: k6 동시성 정확성 검사(R1·R5·R8·R9, 1분 안쪽, Docker 필요). 이 체크아웃의 백엔드와 임시 DB를 빈 포트에 띄워 실제 HTTP로 동시 요청을 보낸다.
+- `./scripts/verify.sh load`: k6 동시성 정확성 검사(R1·R5·R8·R9·R10, 1분 안쪽, Docker 필요). 이 체크아웃의 백엔드와 임시 DB를 빈 포트에 띄워 실제 HTTP로 동시 요청을 보낸다.
   지연 시간은 기록만 하고 판정하지 않는다. 전체 검증과 PR CI에 들어 있다(결정 0311)
 - `./scripts/verify.sh harness`: 검증 스크립트와 훅 자체 테스트(`scripts/harness.test.sh`). 검증 스크립트나 훅을 고치면 실행
 - `./scripts/verify.sh`: 전체 검증(하네스 → 백엔드 → 프론트엔드 → E2E → 부하 검사). PR을 만들기 전에 반드시 통과

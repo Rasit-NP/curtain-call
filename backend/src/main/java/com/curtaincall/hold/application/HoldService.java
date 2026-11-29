@@ -14,15 +14,12 @@ import com.curtaincall.common.api.ErrorCode;
 import com.curtaincall.hold.domain.Hold;
 import com.curtaincall.hold.domain.HoldLimit;
 import com.curtaincall.hold.domain.HoldRepository;
-import com.curtaincall.hold.domain.HoldStatus;
 import com.curtaincall.hold.domain.SeatAvailability;
 import com.curtaincall.performance.domain.Performance;
 import com.curtaincall.performance.domain.PerformanceRepository;
 import com.curtaincall.performance.domain.Seat;
 import com.curtaincall.performance.domain.SeatOrder;
 import com.curtaincall.performance.domain.SeatRepository;
-import com.curtaincall.reservation.domain.Reservation;
-import com.curtaincall.reservation.domain.ReservationRepository;
 
 /**
  * 좌석 묶음 선점(spec 6.4), 내 선점 조회(6.5)·해제(6.6). 선점은 한 트랜잭션에서 처리해 전부 잡거나 하나도 잡지 않는다.
@@ -46,16 +43,16 @@ public class HoldService {
     private final PerformanceRepository performanceRepository;
     private final SeatRepository seatRepository;
     private final HoldRepository holdRepository;
-    private final ReservationRepository reservationRepository;
+    private final OwnedSeats ownedSeats;
 
     public HoldService(Clock clock, UserRepository userRepository, PerformanceRepository performanceRepository,
-            SeatRepository seatRepository, HoldRepository holdRepository, ReservationRepository reservationRepository) {
+            SeatRepository seatRepository, HoldRepository holdRepository, OwnedSeats ownedSeats) {
         this.clock = clock;
         this.userRepository = userRepository;
         this.performanceRepository = performanceRepository;
         this.seatRepository = seatRepository;
         this.holdRepository = holdRepository;
-        this.reservationRepository = reservationRepository;
+        this.ownedSeats = ownedSeats;
     }
 
     /**
@@ -83,12 +80,9 @@ public class HoldService {
             throw new ApiException(ErrorCode.PERFORMANCE_STARTED);
         }
 
-        // 보유 좌석 수(R2) = 유효한 선점의 좌석 + 취소하지 않은 예매의 좌석. 두 문장으로 읽어도 그 사이에 같은 사용자의 결제가 커밋되지 않는다
-        // (결제도 사용자 행을 먼저 잠근다, 결정 0100). 해제는 예매를, 취소(R9)는 선점을 바꾸지 않으므로 끼어들어도 결과는 그 전이나 뒤 중 하나와 같다(결정 0361).
-        List<Hold> activeHolds = holdRepository.findByUserIdAndPerformanceIdAndStatus(userId, performanceId, HoldStatus.ACTIVE);
-        long reservedSeats = Reservation.confirmedSeatCount(
-                reservationRepository.findWithSeatIdsByUserIdAndPerformanceId(userId, performanceId));
-        if (!HoldLimit.allows(HoldLimit.ownedSeatCount(activeHolds, reservedSeats, now), seatIds.size())) {
+        // 보유 좌석 수(R2) = 유효한 선점의 좌석 + 취소하지 않은 예매의 좌석(선물받은 예매 포함). 사용자 행을 잠갔으므로 그 사이에 같은 사용자의 결제나
+        // 그 사람에게 오는 선물이 커밋되지 않는다(결정 0100·0401). 줄이기만 하는 요청이 끼어드는 경우는 OwnedSeats에 적었다.
+        if (!HoldLimit.allows(ownedSeats.count(userId, performanceId, now), seatIds.size())) {
             throw new ApiException(ErrorCode.HOLD_LIMIT_EXCEEDED);
         }
 

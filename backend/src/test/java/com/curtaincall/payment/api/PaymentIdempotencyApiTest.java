@@ -380,6 +380,30 @@ class PaymentIdempotencyApiTest extends IntegrationTest {
         assertThat(holds.holdStatus(hold)).isEqualTo("PAID");
     }
 
+    @Test
+    @DisplayName("R5: 승인된 결제의 예매를 선물(R10)한 뒤 같은 키로 다시 결제하면 저장한 201을 그대로 주고, 예매는 받는 사람의 것 그대로이며 새 예매가 생기지 않는다(#110)")
+    void sameKeyAfterGiftReturnsStoredApproval() throws Exception {
+        long carol = testUsers.create("carol", "carol-password", "캐롤");
+        long hold = createHold(alice, a1, a2);
+        String key = "pay-gift-pay";
+        MvcResult first = payWith(alice, hold, key);
+        assertThat(first.getResponse().getStatus()).isEqualTo(201);
+        long reservation = PaymentRequests.reservationId(first);
+        mockMvc.perform(ReservationRequests.gift(alice, reservation, "캐롤")).andExpect(status().isNoContent());
+
+        MvcResult again = payWith(alice, hold, key);
+
+        assertSameResponse(again, first);
+        assertThat(paymentGateway.callCount()).isEqualTo(1);
+        assertThat(payments.countReservations()).isEqualTo(1);
+        assertThat(payments.countPayments()).isEqualTo(1);
+        assertThat(payments.reservationOwner(reservation)).isEqualTo(carol);
+        assertThat(payments.reservationGiftedBy(reservation)).isEqualTo(alice);
+        assertThat(payments.paymentUserOfReservation(reservation)).isEqualTo(alice);
+        assertThat(holds.seatStatus(a1)).isEqualTo("SOLD");
+        assertThat(holds.holdStatus(hold)).isEqualTo("PAID");
+    }
+
     private MvcResult payWith(long userId, long holdId, String key) throws Exception {
         return mockMvc.perform(pay(userId, holdId, key)).andReturn();
     }

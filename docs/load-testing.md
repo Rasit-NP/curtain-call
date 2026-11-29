@@ -12,10 +12,10 @@ k6는 실행마다 띄운 실제 서버(e2e 프로필, 임시 PostgreSQL)에 HTT
 |---|---|---|
 | 명령 | `./scripts/verify.sh load` | `./scripts/verify.sh load-full`, 수동 실행 워크플로 `Load` |
 | 언제 | 전체 검증(`./scripts/verify.sh`)과 PR CI마다(E2E 뒤) | 사람이 수동으로(로드맵 7단계 재측정 포함) |
-| 시나리오 | `load/check.js`: R1·R5·R8·R9 동시 요청 라운드 | `load/full.js`: 데우기 → 매진 경쟁 → 선점·해제 반복 → 끝난 뒤 정합성 |
+| 시나리오 | `load/check.js`: R1·R5·R8·R9·R10 동시 요청 라운드 | `load/full.js`: 데우기 → 매진 경쟁 → 선점·해제 반복 → 끝난 뒤 정합성 |
 | 실패 기준 | 라운드마다 규칙의 결과와 DB 최종 상태, 5xx 0건 | 5xx 0건, 정해지지 않은 응답 0건, 끝난 뒤 불일치 0건, 같은 키 재결제 불일치 0건 |
 | 지연 시간 | 기록만(k6 요약) | 기록만(`load/results/full-report.md`) |
-| 결정 | [0310](decisions/0310-k6-runner.md), [0311](decisions/0311-load-pr-check.md), [0373](decisions/0373-r9-cancel-impl.md)(R9) | [0310](decisions/0310-k6-runner.md), [0312](decisions/0312-load-full-when-to-run.md), [0313](decisions/0313-load-full-scenario.md) |
+| 결정 | [0310](decisions/0310-k6-runner.md), [0311](decisions/0311-load-pr-check.md), [0373](decisions/0373-r9-cancel-impl.md)(R9), [0411](decisions/0411-r10-gift-impl.md)(R10) | [0310](decisions/0310-k6-runner.md), [0312](decisions/0312-load-full-when-to-run.md), [0313](decisions/0313-load-full-scenario.md) |
 
 지연 시간을 실패 기준으로 쓰지 않는 것은 사람이 정했다(Issue #91 '이미 정한 정책'). 공용 러너와 개인 기기의 지연 시간은 실행마다 흔들린다.
 
@@ -39,11 +39,15 @@ k6는 실행마다 띄운 실제 서버(e2e 프로필, 임시 PostgreSQL)에 HTT
 | R8 | 3 | 같은 아이디로 가입 10건 동시 | 201 1건, 나머지 409 `USERNAME_TAKEN` |
 | R8 | 3 | 아이디는 다르고 닉네임이 대소문자·NFC/NFD만 다른 가입 10건 동시 | 201 1건, 나머지 409 `NICKNAME_TAKEN` |
 | R9 | 5 | 한 사용자가 예매 1건(2석)의 취소를 동시에 10번 | 모두 204, 5xx 0건, 그 예매는 내 예매에서 빠지고 좌석 AVAILABLE(Issue #104) |
+| R10 | 5 | 한 사용자가 예매 1건(2석)을 받는 사람 5명에게 선물 5건과 그 예매의 취소 5건을 동시에 | 선물 하나만 204이고 나머지 선물·취소는 404, 또는 취소가 모두 204이고 선물은 모두 404. 5xx 0건, 끝난 뒤 그 예매는 이긴 받는 사람의 내 예매에만 있거나(좌석 SOLD) 아무에게도 없음(좌석 AVAILABLE)(Issue #112) |
+| R10 | 3 | 서로 다른 5명이 저마다 예매 1건(2석)을 한 사람에게 동시에 선물 | 204 2건, 나머지 3건 409 `HOLD_LIMIT_EXCEEDED`, 5xx 0건, 받는 사람의 내 예매는 받은 2건(4석)뿐(Issue #112) |
 
 - '동시에'는 `http.batch`다. 요청마다 연결을 따로 열어 한꺼번에 보낸다. 20명은 DB 연결 풀(10)보다 많아 연결을 기다리는 요청까지 생긴다.
 - 라운드의 검사가 모두 맞아야 그 라운드가 통과하고, 모든 라운드가 통과해야 검사가 통과한다(k6 임계값 `rN_rounds_passed: count==라운드 수`).
 - R9의 '환불은 한 번'(모의 환불 호출 횟수)은 HTTP로 볼 수 없어 백엔드 동시성 테스트(`ReservationCancelConcurrencyTest`)가 본다. R9 라운드는 시작까지 1시간보다 많이 남은 공연만 골라
-  검사 중에 취소 마감(시작 20분 전)이 오지 않게 한다.
+  검사 중에 취소 마감(시작 20분 전)이 오지 않게 한다. R10 라운드도 같은 조건으로 고른다.
+- R10의 진 쪽 응답(같은 예매의 선물·취소에서 404, 한 사람에게 선물에서 409)은 규칙대로의 결과라 요청마다 기대 상태를 정해(`expecting`) `http_req_failed`에 세지 않는다.
+  R10 계정은 라운드마다 따로 만든다(받는 사람이 앞 라운드에서 받은 좌석이 4석 한도에 섞이지 않게). 받는 사람의 결제가 만료를 넘겨 끝나는 경우는 백엔드 동시성 테스트(`ReservationGiftConcurrencyTest`)가 본다.
 
 ### 되돌림 확인(2026-11-29, 이 Mac)
 
@@ -60,6 +64,8 @@ k6는 실행마다 띄운 실제 서버(e2e 프로필, 임시 PostgreSQL)에 HTT
   (한꺼번에 보낸 요청이 잠금과 연결 풀에서 줄을 서는 시간, 가입의 비밀번호 해시 포함).
 - CI(PR #95, [실행 46198642195](https://github.com/Rasit-NP/curtain-call/actions/runs/46198642195)): `load-docker`·`load-check` 단계 15.6초(k6 받기, 백엔드 기동 포함). 잡 전체 4분 14초.
 - R9 라운드를 더한 뒤(#104, 이 Mac, 2026-11-29): 요청 576건, 검사 96개 모두 통과, 5xx 0건. 요청 지연 시간 중앙값 18ms, p95 161ms(기록만).
+- R10 라운드를 더한 뒤(#112, 이 Mac, 2026-11-30): 요청 773건, 검사 120개 모두 통과, 5xx 0건, `http_req_failed` 0%. 요청 지연 시간 중앙값 19ms, p95 175ms(기록만).
+  계정은 가입 48건이 늘었다(R10 setup).
 
 ## 전체 측정
 

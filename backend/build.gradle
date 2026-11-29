@@ -121,14 +121,15 @@ pitest {
     pitestVersion = '1.30.2'
     junit5PluginVersion = '1.2.3'
     // 규칙을 판정하거나 규칙의 오류 코드를 내는 클래스만 잰다. 고른 근거와 뺀 클래스는 docs/decisions/0201-pit-target-classes.md(R1~R6),
-    // 0236-pit-targets-r7.md(R7), 0274-pit-targets-r8.md(R8), 0374-pit-targets-r9.md(R9)에 있다.
+    // 0236-pit-targets-r7.md(R7), 0274-pit-targets-r8.md(R8), 0374-pit-targets-r9.md(R9), 0413-pit-targets-r10.md(R10)에 있다.
     targetClasses = [
-            // R1·R2·R3: 선점, 한도, 지연 만료, 좌석 상태
+            // R1·R2·R3: 선점, 한도(보유 좌석 수 읽기 OwnedSeats는 R10의 받는 사람 4석도 맡는다), 지연 만료, 좌석 상태
             'com.curtaincall.hold.application.HoldService',
             'com.curtaincall.hold.domain.Hold',
             'com.curtaincall.hold.domain.HoldLimit',
             'com.curtaincall.hold.domain.SeatAvailability',
             'com.curtaincall.hold.domain.HoldRepository',
+            'com.curtaincall.hold.application.OwnedSeats',
             'com.curtaincall.performance.domain.Seat',
             // R2·R4·R5: 결제, 예매, 멱등 키
             'com.curtaincall.payment.application.PaymentService',
@@ -144,12 +145,16 @@ pitest {
             // R7: 시작한 공연 판정(Performance.hasStartedAt), 목록에서 빼기와 공연 상세 거절(PerformanceQueryService). 결정 0236
             'com.curtaincall.performance.domain.Performance',
             'com.curtaincall.performance.application.PerformanceQueryService',
-            // R8: 같은 아이디·닉네임 가입은 한 명만(SignupService: 409 USERNAME_TAKEN·NICKNAME_TAKEN과 그 순서), 같은 닉네임 판정의 NFC와 가입 입력 규칙(NewAccount). 결정 0274
+            // R8: 같은 아이디·닉네임 가입은 한 명만(SignupService: 409 USERNAME_TAKEN·NICKNAME_TAKEN과 그 순서), 가입 입력 규칙(NewAccount),
+            // 같은 닉네임 판정의 NFC와 닉네임 규칙(Nickname, R10의 받는 사람 닉네임도 맡는다). 결정 0274·0413
             'com.curtaincall.auth.application.SignupService',
             'com.curtaincall.auth.domain.NewAccount',
+            'com.curtaincall.auth.domain.Nickname',
             // R9: 취소 마감 판정(Cancellation: AVAILABLE·ON_SITE·CLOSED), 예매 취소의 오류 코드와 순서·잠금·환불 한 번(ReservationCancelService). 결정 0374
             'com.curtaincall.reservation.domain.Cancellation',
             'com.curtaincall.reservation.application.ReservationCancelService',
+            // R10: 예매 선물의 오류 코드와 순서·잠금(ReservationGiftService). 받는 사람 4석은 OwnedSeats(R2 위), 받는 사람 닉네임 규칙은 Nickname(R8 위). 결정 0413
+            'com.curtaincall.reservation.application.ReservationGiftService',
     ]
     targetTests = ['com.curtaincall.*']
     mutators = ['STRONGER']

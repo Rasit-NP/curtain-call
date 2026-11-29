@@ -6,6 +6,7 @@ import static com.curtaincall.support.PaymentRequests.pay;
 import static com.curtaincall.support.PaymentRequests.reservationId;
 import static com.curtaincall.support.PaymentRequests.reservations;
 import static com.curtaincall.support.ReservationRequests.cancel;
+import static com.curtaincall.support.ReservationRequests.gift;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -77,7 +78,7 @@ class ReservationCancelApiTest extends IntegrationTest {
     @BeforeEach
     void createUsersAndSeats() {
         alice = testUsers.create("alice", "alice-password");
-        bob = testUsers.create("bob", "bob-password");
+        bob = testUsers.create("bob", "bob-password", "Bob");
         long venue = performances.createVenue("취소홀");
         performance = performances.createPerformance("취소 공연", venue, STARTS_AT, PRICE);
         a1 = performances.addSeat(performance, "A", 1, 1, 1);
@@ -281,6 +282,57 @@ class ReservationCancelApiTest extends IntegrationTest {
         mockMvc.perform(post("/api/reservations/{reservationId}/cancel", reservation).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isNoContent());
         assertThat(payments.reservationStatus(reservation)).isEqualTo("CANCELED");
+    }
+
+    @Test
+    @DisplayName("R9: 선물받은 예매를 받는 사람이 시작 20분 1초 전에 취소하면 204이고, 모의 환불은 결제한 사용자(보낸 사람)의 결제로 전액 한 번 부르며 그 결제가 REFUNDED다(#110)")
+    void recipientCancelsGiftedReservationAndPayerIsRefunded() throws Exception {
+        long reservation = reserve(alice, a1, a2);
+        long hold = holdOf(reservation);
+        mockMvc.perform(gift(alice, reservation, "Bob")).andExpect(status().isNoContent());
+        Instant canceledAt = DEADLINE.minusSeconds(1);
+        clock.setInstant(canceledAt);
+
+        mockMvc.perform(cancel(bob, reservation)).andExpect(status().isNoContent());
+
+        assertThat(refundGateway.callCount()).isEqualTo(1);
+        assertThat(refundGateway.requests()).containsExactly(new RefundGateway.Request(alice, reservation, 2L * PRICE));
+        assertThat(payments.reservationStatus(reservation)).isEqualTo("CANCELED");
+        assertThat(payments.reservationCanceledAt(reservation).toInstant()).isEqualTo(canceledAt);
+        assertThat(payments.paymentStatusOfReservation(reservation)).isEqualTo("REFUNDED");
+        assertThat(payments.paymentUserOfReservation(reservation)).isEqualTo(alice);
+        assertThat(payments.reservationOwner(reservation)).isEqualTo(bob);
+        assertThat(holds.seatStatus(a1)).isEqualTo("AVAILABLE");
+        assertThat(holds.seatStatus(a2)).isEqualTo("AVAILABLE");
+        assertThat(holds.holdStatus(hold)).isEqualTo("PAID");
+        mockMvc.perform(reservations(bob)).andExpect(content().json("[]", JsonCompareMode.STRICT));
+        mockMvc.perform(reservations(alice)).andExpect(content().json("[]", JsonCompareMode.STRICT));
+    }
+
+    @Test
+    @DisplayName("R9: 선물받은 예매의 취소도 마감이 같다(시작 20분 전과 같은 시각이면 409 CANCEL_DEADLINE_PASSED이고 모의 환불을 부르지 않는다, #110)")
+    void giftedReservationHasTheSameDeadline() throws Exception {
+        long reservation = reserve(alice, a1, a2);
+        mockMvc.perform(gift(alice, reservation, "Bob")).andExpect(status().isNoContent());
+        clock.setInstant(DEADLINE);
+
+        expectProblem(mockMvc.perform(cancel(bob, reservation)), 409, "CANCEL_DEADLINE_PASSED");
+
+        assertThat(refundGateway.callCount()).isZero();
+        assertNotCanceled(reservation, a1, a2);
+    }
+
+    @Test
+    @DisplayName("R9: 선물한 예매를 보낸 사람이 취소하면 404 NOT_FOUND이고 모의 환불을 부르지 않으며, 받는 사람의 예매는 그대로다(#110)")
+    void senderCannotCancelGiftedReservation() throws Exception {
+        long reservation = reserve(alice, a1, a2);
+        mockMvc.perform(gift(alice, reservation, "Bob")).andExpect(status().isNoContent());
+
+        expectProblem(mockMvc.perform(cancel(alice, reservation)), 404, "NOT_FOUND");
+
+        assertThat(refundGateway.callCount()).isZero();
+        assertThat(payments.reservationOwner(reservation)).isEqualTo(bob);
+        assertNotCanceled(reservation, a1, a2);
     }
 
     /** 예매·좌석·결제가 그대로다: 예매 CONFIRMED(취소 시각 없음)이고 내 예매에 남으며, 좌석은 SOLD, 결제는 SUCCEEDED다. */

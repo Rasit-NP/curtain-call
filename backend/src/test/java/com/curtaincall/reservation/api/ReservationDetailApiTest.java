@@ -7,10 +7,13 @@ import static com.curtaincall.support.PaymentRequests.reservationId;
 import static com.curtaincall.support.PaymentRequests.reservations;
 import static com.curtaincall.support.ReservationRequests.cancel;
 import static com.curtaincall.support.ReservationRequests.detail;
+import static com.curtaincall.support.ReservationRequests.gift;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -56,8 +59,8 @@ class ReservationDetailApiTest extends IntegrationTest {
 
     @BeforeEach
     void createUsersAndSeats() {
-        alice = testUsers.create("alice", "alice-password");
-        bob = testUsers.create("bob", "bob-password");
+        alice = testUsers.create("alice", "alice-password", "Alice");
+        bob = testUsers.create("bob", "bob-password", "Bob");
         long venue = performances.createVenue("상세홀");
         performance = performances.createPerformance("작은 방의 햄릿", venue, STARTS_AT, 30000, "/posters/small-room-hamlet.svg");
         // id 순서, 요청 순서와 다른 표시 순서(A2, A10, B1)와 통로(A10은 격자 4번째 칸)를 만든다.
@@ -68,7 +71,7 @@ class ReservationDetailApiTest extends IntegrationTest {
 
     @Test
     @DisplayName("예매 상세의 모양은 ReservationDetail이다: 예매번호, PerformanceSummary(posterUrl 포함), row·number 오름차순의 SeatRef, amount, reservedAt, "
-            + "cancellation, 그 공연의 모든 좌석 위치(seatMap, 상태 없음, 좌석 순서)")
+            + "cancellation, 그 공연의 모든 좌석 위치(seatMap, 상태 없음, 좌석 순서), giftedBy(선물받은 예매가 아니면 null이고 항목은 늘 있다, #110)")
     void detailShape() throws Exception {
         clock.setInstant(Instant.parse("2026-12-01T10:03:00Z"));
         long reservation = reserve(alice, b1, a2);
@@ -78,7 +81,9 @@ class ReservationDetailApiTest extends IntegrationTest {
 
         mockMvc.perform(detail(alice, reservation))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.*", hasSize(8)))
+                .andExpect(jsonPath("$.*", hasSize(9)))
+                .andExpect(jsonPath("$", hasKey("giftedBy")))
+                .andExpect(jsonPath("$.giftedBy").value(nullValue()))
                 .andExpect(jsonPath("$.id").value(reservation))
                 .andExpect(jsonPath("$.reservationNumber").value(payments.reservationNumber(reservation)))
                 .andExpect(jsonPath("$.reservationNumber", matchesPattern("2026-1201-\\d{4}-\\d{4}")))
@@ -148,10 +153,32 @@ class ReservationDetailApiTest extends IntegrationTest {
         assertThat(payments.reservationNumber(other)).matches("2026-1202-\\d{4}-\\d{4}");
         assertThat(payments.reservationNumbers()).doesNotHaveDuplicates().allMatch(number -> number.matches(NUMBER_FORMAT));
         mockMvc.perform(detail(alice, at)).andExpect(jsonPath("$.reservationNumber").value(payments.reservationNumber(at)));
-        // 결제 응답과 내 예매(Reservation)에는 예매번호를 넣지 않는다(이미 저장된 멱등 응답과 모양이 같아야 한다, spec 5).
+        // 결제 응답(Reservation)과 내 예매(MyReservation = Reservation + giftedBy)에는 예매번호를 넣지 않는다(이미 저장된 멱등 응답과 모양이 같아야 한다, spec 5).
         mockMvc.perform(reservations(alice))
-                .andExpect(jsonPath("$[0].*", hasSize(5)))
+                .andExpect(jsonPath("$[0].*", hasSize(6)))
                 .andExpect(jsonPath("$[0].reservationNumber").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("예매 상세의 giftedBy는 선물받은 예매면 보낸 사람의 닉네임(저장한 대로), 아니면 null이다. 예매번호·reservedAt·amount는 결제할 때의 값 그대로다(#110)")
+    void giftedByIsSenderNickname() throws Exception {
+        clock.setInstant(Instant.parse("2026-12-01T10:03:00Z"));
+        long gifted = reserve(alice, b1, a2);
+        long own = reserve(bob, a10);
+        String number = payments.reservationNumber(gifted);
+        clock.setInstant(Instant.parse("2026-12-02T10:00:00Z"));
+        mockMvc.perform(gift(alice, gifted, "bob")).andExpect(status().isNoContent());
+
+        mockMvc.perform(detail(bob, gifted))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.giftedBy").value("Alice"))
+                .andExpect(jsonPath("$.reservationNumber").value(number))
+                .andExpect(jsonPath("$.reservedAt").value("2026-12-01T10:03:00Z"))
+                .andExpect(jsonPath("$.amount").value(60000))
+                .andExpect(jsonPath("$.seats[*].id", contains(asInt(a2), asInt(b1))));
+        mockMvc.perform(detail(bob, own))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.giftedBy").value(nullValue()));
     }
 
     /** 선점하고 결제해 예매를 만들고 예매 id를 돌려준다. */
