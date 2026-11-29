@@ -156,6 +156,20 @@ export function cancelRequest(token, reservationId) {
   return req('POST', `/api/reservations/${reservationId}/cancel`, 'POST /api/reservations/{id}/cancel', undefined, auth(token));
 }
 
+/** 예매 선물(spec 6.15). 본문은 받는 사람의 닉네임이다. 성공과 이미 이 받는 사람에게 선물함은 204다. */
+export function giftRequest(token, reservationId, recipientNickname) {
+  return req('POST', `/api/reservations/${reservationId}/gift`, 'POST /api/reservations/{id}/gift', { recipientNickname }, auth(token));
+}
+
+/**
+ * 이 요청에서 규칙대로 나올 수 있는 상태를 정한다(http_req_failed에 세지 않는다). 기본 기대 상태(200·201·204·409) 밖의 상태가 규칙의 정상 결과인 요청에 쓴다.
+ * 예: 같은 예매의 선물과 취소가 겹치면 진 쪽은 404 NOT_FOUND다(spec 2.4 R10).
+ */
+export function expecting(request, ...statuses) {
+  request.params.responseCallback = http.expectedStatuses(...statuses);
+  return request;
+}
+
 /** 멱등 키(ASCII 출력 문자 1~100자, spec 6.7.1). 실행 안에서 겹치지 않으면 된다. */
 export function idempotencyKey(prefix) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
