@@ -29,6 +29,16 @@ export function screenRegion(page: Page, title: string): Locator {
   return page.getByRole('region', { name: title, exact: true });
 }
 
+/** 공연 목록 화면의 작품 카드. 카드는 작품 제목이 이름인 article이다(spec 7.7). */
+export function workCard(page: Page, title: string): Locator {
+  return screenRegion(page, '공연 목록').getByRole('article', { name: title, exact: true });
+}
+
+/** 작품 카드 안의 회차 버튼(좌석 선택 화면 링크)들. 서버가 준 회차 순서(시작 시각순)대로다(spec 7.7). */
+export function sessionLinks(card: Locator): Locator {
+  return card.getByRole('list', { name: '회차', exact: true }).getByRole('link');
+}
+
 /** 지금 화면이 로그인 화면일 때 account로 로그인한다. 헤더가 '로그아웃'으로 바뀔 때까지 기다린다(spec 7.1, 7.8). */
 export async function logInOnLoginScreen(page: Page, account: Account): Promise<void> {
   await page.getByLabel('아이디', { exact: true }).fill(account.username);
