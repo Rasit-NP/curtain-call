@@ -1,7 +1,7 @@
 # #97 작품별 공연 목록(프론트엔드): 작품 카드 안에서 회차 고르기, E2E 갱신
 
 - 기간: 2026-11-29 ~
-- Issue: [#97](https://github.com/Rasit-NP/curtain-call/issues/97), PR: (만들기 전)
+- Issue: [#97](https://github.com/Rasit-NP/curtain-call/issues/97), PR: (아래 19번)
 - 관련 결정: 기존 [0163](../decisions/0163-e2e-test-writing.md)(E2E 작성), [0280](../decisions/0280-ui-direction-adopted.md)~[0285](../decisions/0285-responsive-impl.md)(UI 기반·공통 컴포넌트·360px),
   [0300](../decisions/0300-screen-redesign-adopted.md)~[0302](../decisions/0302-screen-redesign-impl.md)(화면 개편·포스터 배치)를 따른다
 
@@ -105,6 +105,8 @@
     `./scripts/verify.sh` 전체(하네스, 백엔드, 프론트엔드, E2E 13개, 부하 검사)가 통과했다.
     지금 코드의 백엔드를 빈 포트에 임시 DB로 띄워(사람의 8080·5432는 쓰지 않음) 실제 데이터의 공연 목록(작품 4개)과 작품 화면 스크린샷 4장을 찍어 보냈다(가로 넘침 0px).
     '작은 방의 햄릿'은 시드 파일의 고정 일시 회차(1. 15.·16.)까지 날짜가 아홉이라 360px에서 날짜 띠가 두 줄로 넘어가고, 달이 바뀌는 `1.15`에 달이 붙는다.
+
+19. 사람이 실제 백엔드 스크린샷 4장을 보고 'PR 만들기'를 골랐다. PR을 만들었다.
 
 ## 판단과 근거
 
