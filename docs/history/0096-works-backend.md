@@ -1,7 +1,7 @@
 # #96 작품별 공연 목록(백엔드): 작품 테이블과 GET /api/works, 기존 회차 옮기기
 
 - 기간: 2026-11-29 ~
-- Issue: [#96](https://github.com/Rasit-NP/curtain-call/issues/96), PR: (만드는 중)
+- Issue: [#96](https://github.com/Rasit-NP/curtain-call/issues/96), PR: [#98](https://github.com/Rasit-NP/curtain-call/pull/98)
 - 짝 Issue: [#97](https://github.com/Rasit-NP/curtain-call/issues/97)(작품별 공연 목록 화면, 다른 워크트리 세션에서 동시에 진행)
 - 관련 결정: [0330](../decisions/0330-works-adopted.md)(사람), [0331](../decisions/0331-works-schema-migration.md)~[0333](../decisions/0333-works-seed.md)(에이전트). 기존 [0213](../decisions/0213-prod-demo-data-impl.md), [0233](../decisions/0233-r7-impl.md)~[0235](../decisions/0235-seed-with-performance-generation.md), [0273](../decisions/0273-poster-url-storage.md), [0286](../decisions/0286-poster-files-impl.md)을 따른다
 
@@ -51,3 +51,7 @@
 11. 문서: 명세 2.1(작품 엔티티)·2.5(시드와 공연 주기 생성)·4장·5장(`WorkSummary`, `WorkPerformance`)·6.12(`GET /api/works`)·8장(작품 정보·작품 등록은 만들지 않음),
     대응표, 결정 0330~0333, `backend/CLAUDE.md`(공개 경로, 공연 행의 옛 열), `frontend/CLAUDE.md`(포스터 줄), README(시연 데이터), `docs/load-testing.md`(rush 좌석 수가 110석에서 101석으로 바뀜).
     #97 세션에 넘길 내용(시드 값, `backend/` 밖에서 고친 파일)은 공유 메모 폴더에 남겼다.
+12. `origin/main`에 새 커밋이 없었다(#97은 아직 PR 전). 로컬 `./scripts/verify.sh` 전체(하네스 → 백엔드 → 프론트엔드 → E2E → 부하 검사)가 통과했다.
+    E2E 시나리오 5(360px 가로 스크롤, 360×640의 아래 고정 바)는 공연장마다 돌므로 새 공연장 두 곳의 배치도 이때 확인됐고, 시나리오 6(포스터)은 작품 4개의 포스터를 실제로 불러왔다.
+13. PR [#98](https://github.com/Rasit-NP/curtain-call/pull/98)을 열었다. 작품 제목 검사의 결함(탭)을 `docs/agent-log.md`에 적었다.
+
