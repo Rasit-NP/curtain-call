@@ -1,7 +1,7 @@
 # #108 E2E 예매 취소(R9): 내 예매 → 예매 상세 → 취소, 풀린 좌석 다시 선점, 360px 예매 상세·좌석 보기
 
 - 기간: 2026-11-30 ~
-- Issue: [#108](https://github.com/Rasit-NP/curtain-call/issues/108), PR: (만든 뒤 적는다)
+- Issue: [#108](https://github.com/Rasit-NP/curtain-call/issues/108), PR: [#109](https://github.com/Rasit-NP/curtain-call/pull/109)
 - 관련 결정: 기존 [0161](../decisions/0161-e2e-environment.md)·[0162](../decisions/0162-e2e-setup-impl.md)·[0163](../decisions/0163-e2e-test-writing.md)(E2E 환경과 작성 규칙),
   [0285](../decisions/0285-responsive-impl.md)·[0345](../decisions/0345-works-page-impl.md)·[0352](../decisions/0352-work-switcher-impl.md)(360px 검사 방식),
   [0360](../decisions/0360-reservation-cancel-adopted.md)·[0362](../decisions/0362-cancel-internal-states.md)·[0363](../decisions/0363-r9-test-matrix.md)(예매 취소 정책과 E2E 범위),
