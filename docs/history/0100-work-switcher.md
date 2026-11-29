@@ -1,7 +1,7 @@
 # #100 작품 화면에서 다른 작품 고르기: 위쪽 포스터 줄, 작품을 바꿔도 날짜 유지
 
 - 기간: 2026-11-29 ~
-- Issue: [#100](https://github.com/Rasit-NP/curtain-call/issues/100)
+- Issue: [#100](https://github.com/Rasit-NP/curtain-call/issues/100), PR: [#101](https://github.com/Rasit-NP/curtain-call/pull/101)
 - 관련 결정: 기존 [0280](../decisions/0280-ui-direction-adopted.md)~[0286](../decisions/0286-poster-files-impl.md)(UI 기반·공통 컴포넌트·360px),
   [0300](../decisions/0300-screen-redesign-adopted.md)~[0302](../decisions/0302-screen-redesign-impl.md)(포스터), [0343](../decisions/0343-works-flow-cgv-adopted.md)~[0346](../decisions/0346-date-strip-two-lines-adopted.md)(작품 화면, 날짜 띠)를 따른다
 
