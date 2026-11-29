@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { USER } from './support/accounts';
 import { findPerformance, resetData } from './support/api';
-import { logIn, screenRegion, seatButton, seatList } from './support/ui';
+import { choosePerformance, logIn, screenRegion, seatButton, seatList } from './support/ui';
 
 // 시나리오 1(대응표 'E2E 시나리오 대응'): 기본 흐름
 
@@ -14,10 +14,9 @@ test('기본 흐름: 로그인 → 공연 선택 → 좌석 2석 선점 → 결�
   const seats = performance.availableSeats.slice(0, 2);
   const seatsText = `좌석 ${seatList(seats)}`;
 
-  // 로그인하면 공연 목록으로 간다. 목록은 API가 준 순서대로다(spec 7.7).
+  // 로그인하면 공연 목록으로 간다. 작품 카드 → 작품 화면의 날짜 → 시간으로 고른다(spec 7.7, 7.11).
   await logIn(page, USER);
-  const list = screenRegion(page, '공연 목록');
-  await list.getByRole('link').nth(performance.index).click();
+  await choosePerformance(page, performance);
 
   await expect(page).toHaveURL(new RegExp(`/performances/${performance.id}$`));
   const seatScreen = screenRegion(page, '좌석 선택');

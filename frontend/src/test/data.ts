@@ -1,4 +1,14 @@
-import type { Hold, PaymentResult, PerformanceDetail, PerformanceSummary, Reservation, Seat, SeatRef } from '../api/types';
+import type {
+  Hold,
+  PaymentResult,
+  PerformanceDetail,
+  PerformanceSummary,
+  Reservation,
+  Seat,
+  SeatRef,
+  WorkPerformance,
+  WorkSummary,
+} from '../api/types';
 
 // 테스트 데이터 생성 함수. 테스트마다 필요한 값만 덮어써서 만든다(spec 5 응답 객체).
 
@@ -11,6 +21,22 @@ export function aPerformance(overrides: Partial<PerformanceSummary> = {}): Perfo
     price: 30000,
     // 백엔드가 이 작품에 주는 경로(spec 2.5, 결정 0273). 포스터가 없는 공연을 볼 때는 null로 덮어쓴다.
     posterUrl: '/posters/small-room-hamlet.svg',
+    ...overrides,
+  };
+}
+
+/** 작품의 회차(spec 5 WorkPerformance) */
+export function aWorkPerformance(overrides: Partial<WorkPerformance> = {}): WorkPerformance {
+  return { id: 1, startsAt: '2026-11-30T10:30:00Z', venue: '대학로 커튼홀', price: 30000, ...overrides };
+}
+
+/** 작품(spec 5 WorkSummary). 회차를 주지 않으면 기본 회차 하나다. */
+export function aWork(overrides: Partial<WorkSummary> = {}): WorkSummary {
+  return {
+    id: 1,
+    title: '작은 방의 햄릿',
+    posterUrl: '/posters/small-room-hamlet.svg',
+    performances: [aWorkPerformance()],
     ...overrides,
   };
 }

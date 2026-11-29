@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { Account, NewAccount } from './accounts';
-import type { Seat } from './api';
+import type { ChosenPerformance, Seat } from './api';
 
 /**
  * 화면 도우미. 요소는 역할과 이름으로 찾는다(e2e/CLAUDE.md). 이름은 명세 7장과 frontend/CLAUDE.md '화면과 접근성'의 것이다.
@@ -27,6 +27,34 @@ export function seatButton(page: Page, seat: Seat, state: SeatState): Locator {
 /** 화면 제목(h1)이 이름인 화면 영역. 헤더의 같은 이름 링크(예: '내 예매')와 구별할 때 쓴다. */
 export function screenRegion(page: Page, title: string): Locator {
   return page.getByRole('region', { name: title, exact: true });
+}
+
+/** 공연 목록 화면의 작품 카드. 카드 전체가 작품 화면 링크이고 이름은 작품 제목이다(spec 7.7). */
+export function workCard(page: Page, title: string): Locator {
+  return screenRegion(page, '공연 목록').getByRole('link', { name: title, exact: true });
+}
+
+/** 작품 화면(회차 선택)의 날짜 띠 버튼들. 회차가 있는 날만 날짜순이고, 고른 날짜는 aria-pressed="true"다(spec 7.11). */
+export function dateButtons(page: Page): Locator {
+  return screenRegion(page, '회차 선택').getByRole('group', { name: '날짜', exact: true }).getByRole('button');
+}
+
+/** 작품 화면(회차 선택)에서 고른 날의 시간 버튼(좌석 선택 화면 링크)들. 시간순이다(spec 7.11). */
+export function timeLinks(page: Page): Locator {
+  return screenRegion(page, '회차 선택').getByRole('list', { name: '시간', exact: true }).getByRole('link');
+}
+
+/**
+ * 지금 화면이 공연 목록일 때 performance를 화면으로 고른다: 작품 카드 → 날짜 버튼 → 시간 버튼(spec 7.7, 7.11).
+ * 시간 버튼을 누른 뒤의 화면(좌석 선택, 또는 로그인하지 않았으면 로그인)은 부르는 쪽이 본다.
+ */
+export async function choosePerformance(page: Page, performance: ChosenPerformance): Promise<void> {
+  await workCard(page, performance.title).click();
+  await expect(screenRegion(page, '회차 선택').getByRole('heading', { name: performance.title, level: 2 })).toBeVisible();
+  const date = dateButtons(page).nth(performance.dateIndex);
+  await date.click();
+  await expect(date).toHaveAttribute('aria-pressed', 'true');
+  await timeLinks(page).nth(performance.timeIndex).click();
 }
 
 /** 지금 화면이 로그인 화면일 때 account로 로그인한다. 헤더가 '로그아웃'으로 바뀔 때까지 기다린다(spec 7.1, 7.8). */

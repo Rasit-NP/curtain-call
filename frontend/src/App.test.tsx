@@ -3,13 +3,13 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { App } from './App';
 import { routes } from './routes';
-import { performancesHandler } from './test/handlers';
+import { worksHandler } from './test/handlers';
 import { server } from './test/server';
 
 describe('라우터', () => {
   it('첫 화면 경로(/)에서 오류 없이 공통 레이아웃을 그린다', () => {
     // 첫 화면(공연 목록)이 부르는 API
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
     const router = createMemoryRouter(routes, { initialEntries: ['/'] });
 
     render(<RouterProvider router={router} />);
@@ -18,7 +18,7 @@ describe('라우터', () => {
   });
 
   it('실제 앱(App)은 시연 안내 배너를 공통 헤더 위에 그린다', async () => {
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
 
     render(<App />);
 

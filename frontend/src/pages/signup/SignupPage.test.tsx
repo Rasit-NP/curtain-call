@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 import { getAccessToken, getNickname, saveAccessToken } from '../../auth/tokenStorage';
-import { performancesHandler, problem, RESERVATIONS_PATH } from '../../test/handlers';
+import { worksHandler, problem, RESERVATIONS_PATH } from '../../test/handlers';
 import { PROTECTED_TEST_PATH, renderApp } from '../../test/renderApp';
 import { server } from '../../test/server';
 
@@ -105,7 +105,7 @@ describe('회원가입 화면', () => {
 
   it('로그인한 상태로 오면 공연 목록(/)으로 보낸다', async () => {
     saveAccessToken('token-1', '시연관객');
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
 
     const { router } = renderApp('/signup');
 
@@ -252,7 +252,7 @@ describe('회원가입 화면: 가입 요청', () => {
       received = await request.json();
       return signedUp();
     });
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
     const { router, user } = renderApp('/signup');
     await fillForm(user);
 
@@ -280,7 +280,7 @@ describe('회원가입 화면: 가입 요청', () => {
 
   it('돌아갈 경로가 앱 안의 경로가 아니면 공연 목록(/)으로 간다', async () => {
     respondWith(() => signedUp());
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
     const { router, user } = renderApp({ pathname: '/signup', state: { from: '//evil.example/steal' } });
     await fillForm(user);
 
@@ -363,7 +363,7 @@ describe('회원가입 화면: 가입 요청', () => {
         release = () => resolve(signedUp());
       });
     });
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
     const { router, user } = renderApp('/signup');
     await fillForm(user);
 
@@ -387,7 +387,7 @@ describe('회원가입 화면: 가입 요청', () => {
         release = () => resolve(signedUp());
       });
     });
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
     const { router, user } = renderApp('/signup');
     await fillForm(user);
     await submit(user);
@@ -411,7 +411,7 @@ describe('회원가입 화면: 가입 요청', () => {
         release = () => resolve(signedUp());
       });
     });
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
     const { router, user } = renderApp('/signup');
     await fillForm(user);
     await submit(user);
@@ -428,7 +428,7 @@ describe('회원가입 화면: 가입 요청', () => {
 
 describe('회원가입 화면: 요청 중에 떠나기', () => {
   it('가입 요청 중에 화면을 떠났는데 나중에 성공 응답이 오면 토큰과 닉네임은 저장하고 화면은 옮기지 않는다(결정 0132)', async () => {
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
     let open!: () => void;
     const opened = new Promise<void>((resolve) => (open = resolve));
     respondWith(async () => {
@@ -499,7 +499,7 @@ describe('로그인 화면과 회원가입 화면 오가기', () => {
 
   it('헤더의 회원가입으로 가입하면 보던 화면(쿼리 포함)으로 돌아온다', async () => {
     respondWith(() => signedUp());
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
     const { router, user } = renderApp('/?sort=latest');
 
     await user.click(within(screen.getByRole('banner')).getByRole('link', { name: '회원가입' }));

@@ -14,7 +14,7 @@
   list-style: none;
 }
 
-/* 휴대폰: 왼쪽 포스터, 오른쪽 정보(목록형). 카드 전체가 링크다. */
+/* 작품 카드. 휴대폰: 왼쪽 포스터, 오른쪽 제목(목록형). 카드 전체가 작품 화면 링크다(결정 0343). */
 .item {
   display: grid;
   grid-template-columns: var(--size-poster-list) minmax(0, 1fr);
@@ -33,38 +33,28 @@
     box-shadow var(--duration-fast) var(--easing-standard);
 }
 
-.item:hover,
 .item:focus-visible {
   border-color: var(--color-accent);
   box-shadow: var(--shadow-md);
   color: inherit;
 }
 
-.body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
+@media (hover: hover) {
+  .item:hover {
+    border-color: var(--color-accent);
+    box-shadow: var(--shadow-md);
+    color: inherit;
+  }
 }
 
 .title {
-  margin: 0 0 var(--space-1);
+  min-width: 0;
+  margin: 0;
   font-size: var(--font-size-600);
   font-weight: var(--font-weight-bold);
 }
 
-.detail {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-400);
-}
-
-.price {
-  margin: var(--space-2) 0 0;
-  font-weight: var(--font-weight-bold);
-}
-
-/* 넓은 화면: 포스터가 위, 정보가 아래인 카드를 3열(1024px 이상은 4열)로 놓는다. */
+/* 넓은 화면: 포스터가 위, 제목이 아래인 카드를 3열(1024px 이상은 4열)로 놓는다. */
 @media (min-width: 48rem) {
   .page {
     gap: var(--space-6);
@@ -79,14 +69,12 @@
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
     align-items: start;
+    gap: var(--space-3);
     padding: var(--space-3) var(--space-3) var(--space-4);
   }
 
-  .body {
-    padding: 0 var(--space-1);
-  }
-
   .title {
+    padding: 0 var(--space-1);
     font-size: var(--font-size-700);
   }
 }
