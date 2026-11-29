@@ -16,7 +16,7 @@ test('공연 목록의 포스터는 백엔드가 준 posterUrl의 그림을 실�
   expect(withPoster.length, '포스터가 있는 작품 수').toBeGreaterThanOrEqual(2);
 
   await page.goto('/');
-  await expect(screenRegion(page, '공연 목록').getByRole('article')).toHaveCount(works.length);
+  await expect(screenRegion(page, '공연 목록').getByRole('link')).toHaveCount(works.length);
 
   for (const work of withPoster) {
     // 포스터 옆에 제목이 글자로 있어 대체 글을 비운 꾸밈 그림이다(역할 presentation, 결정 0300).

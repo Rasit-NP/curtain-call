@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { USER } from './support/accounts';
 import { listPerformances, listWorks, resetData, signUp, type Seat } from './support/api';
-import { logIn, screenRegion, seatButton, seatList } from './support/ui';
+import { dateButtons, logIn, screenRegion, seatButton, seatList, timeLinks } from './support/ui';
 
 // 시나리오 5(대응표 'E2E 시나리오 대응'): 휴대폰 폭(360px)의 반응형(Issue #84, 결정 0281·0285)
 
@@ -36,22 +36,18 @@ async function expectNoHorizontalScroll(page: Page, screen: string): Promise<voi
 }
 
 /**
- * 공연 목록의 작품 카드와 회차 버튼 중 화면 폭을 넘거나(오른쪽 끝이 화면 밖), 글자가 버튼보다 길어 넘친 것의 이름(#97).
- * 카드가 넘친 글자를 잘라 숨기면 문서의 가로 스크롤로는 드러나지 않아, 요소마다 크기·위치를 잰다.
+ * elements 중 화면 폭을 넘거나(왼쪽·오른쪽 끝이 화면 밖), 글자가 상자보다 길어 넘친 것의 이름(#97: 작품 카드, 날짜 버튼, 시간 버튼).
+ * 상자가 넘친 글자를 잘라 숨기면 문서의 가로 스크롤로는 드러나지 않아, 요소마다 크기·위치를 잰다.
  */
-async function overflowingWorkCards(page: Page): Promise<string[]> {
-  const list = screenRegion(page, '공연 목록');
-  const outside = (elements: HTMLElement[]) =>
-    elements
+async function overflowing(elements: Locator): Promise<string[]> {
+  return elements.evaluateAll((found: HTMLElement[]) =>
+    found
       .filter((element) => {
         const box = element.getBoundingClientRect();
         return box.left < 0 || box.right > document.documentElement.clientWidth || element.scrollWidth > element.clientWidth;
       })
-      .map((element) => element.getAttribute('aria-label') ?? element.textContent ?? '');
-  return [
-    ...(await list.getByRole('article').evaluateAll(outside)),
-    ...(await list.getByRole('list', { name: '회차', exact: true }).getByRole('link').evaluateAll(outside)),
-  ];
+      .map((element) => element.getAttribute('aria-label') ?? element.textContent ?? ''),
+  );
 }
 
 /**
@@ -83,13 +79,22 @@ test('360px 폭: 모든 화면(공연장마다의 좌석 배치도 포함)에 �
   const perVenue = [...new Map(performances.map((performance) => [performance.venue, performance])).values()];
   expect(perVenue.length, '공연장 수').toBeGreaterThanOrEqual(2);
 
-  // 로그인 전: 공연 목록(작품 카드와 회차 버튼, #97), 로그인
+  // 로그인 전: 공연 목록(작품 카드, #97), 작품마다 작품 화면(날짜 띠와 시간 버튼, #97), 로그인
   const works = await listWorks(request);
   await page.goto('/');
-  await expect(screenRegion(page, '공연 목록').getByRole('article')).toHaveCount(works.length);
+  const cards = screenRegion(page, '공연 목록').getByRole('link');
+  await expect(cards).toHaveCount(works.length);
   await expectHeaderInOneRow(page, ['커튼콜', '내 예매', '로그인']);
   await expectNoHorizontalScroll(page, '공연 목록');
-  expect(await overflowingWorkCards(page), '공연 목록: 화면 폭을 넘거나 글자가 넘친 작품 카드·회차 버튼').toEqual([]);
+  expect(await overflowing(cards), '공연 목록: 화면 폭을 넘거나 글자가 넘친 작품 카드').toEqual([]);
+
+  for (const work of works) {
+    await page.goto(`/works/${work.id}`);
+    await expect(dateButtons(page).first()).toBeVisible();
+    await expectNoHorizontalScroll(page, `회차 선택(${work.title})`);
+    expect(await overflowing(dateButtons(page)), `회차 선택(${work.title}): 넘친 날짜 버튼`).toEqual([]);
+    expect(await overflowing(timeLinks(page)), `회차 선택(${work.title}): 넘친 시간 버튼`).toEqual([]);
+  }
 
   await logIn(page, USER);
   await expectHeaderInOneRow(page, ['커튼콜', '내 예매', '로그아웃']);

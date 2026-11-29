@@ -15,15 +15,17 @@ export interface Seat {
 }
 
 /**
- * 테스트가 고른 공연(회차). 공연 목록 화면에서는 작품 카드(작품 제목)와 카드 안 회차 버튼의 위치(indexInWork)로 고른다.
- * 화면은 작품 목록 API가 준 순서대로 작품 카드와 회차 버튼을 보여 준다(spec 7.7).
+ * 테스트가 고른 공연(회차). 화면에서는 공연 목록의 작품 카드(작품 제목) → 작품 화면 날짜 띠의 위치(dateIndex) → 그날 시간 버튼의 위치(timeIndex)로 고른다.
+ * 화면은 작품 목록 API가 준 순서대로 작품 카드를, 회차를 한국 날짜로 묶어 날짜 버튼과 시간 버튼을 보여 준다(spec 7.7, 7.11).
  */
 export interface ChosenPerformance {
   id: number;
   /** 작품 제목. 공연 목록의 작품 카드 이름이고, 좌석 선택 화면의 공연 제목이다. */
   title: string;
-  /** 작품 카드 안에서 이 회차 버튼의 위치(0부터) */
-  indexInWork: number;
+  /** 작품 화면 날짜 띠에서 이 회차 날짜의 위치(0부터) */
+  dateIndex: number;
+  /** 그날 시간 버튼 중 이 회차의 위치(0부터) */
+  timeIndex: number;
   /** 빈 좌석(AVAILABLE). 좌석 순서(row, number)다. */
   availableSeats: Seat[];
 }
@@ -35,21 +37,39 @@ export async function resetData(request: APIRequestContext): Promise<void> {
 }
 
 /**
- * 작품 목록·공연 상세 API로 빈 좌석이 minAvailable석 이상인 첫 회차를 찾는다. 공연 목록 화면의 순서(작품, 그 안의 회차)대로 본다.
+ * 작품 목록·공연 상세 API로 빈 좌석이 minAvailable석 이상인 첫 회차를 찾는다. 화면의 순서(작품, 날짜, 시간)대로 본다.
  * 초기화 뒤의 id나 시드 값(제목, 좌석 수)을 가정하지 않는다(spec 2.5, 6.9).
  */
 export async function findPerformance(request: APIRequestContext, minAvailable: number): Promise<ChosenPerformance> {
   const works = await listWorks(request);
   for (const work of works) {
-    for (const [indexInWork, performance] of work.performances.entries()) {
-      const detail = await getJson<{ seats: Seat[] }>(request, `/api/performances/${performance.id}`);
-      const availableSeats = detail.seats.filter((seat) => seat.status === 'AVAILABLE');
-      if (availableSeats.length >= minAvailable) {
-        return { id: performance.id, title: work.title, indexInWork, availableSeats };
+    for (const [dateIndex, day] of performanceDays(work).entries()) {
+      for (const [timeIndex, performance] of day.entries()) {
+        const detail = await getJson<{ seats: Seat[] }>(request, `/api/performances/${performance.id}`);
+        const availableSeats = detail.seats.filter((seat) => seat.status === 'AVAILABLE');
+        if (availableSeats.length >= minAvailable) {
+          return { id: performance.id, title: work.title, dateIndex, timeIndex, availableSeats };
+        }
       }
     }
   }
   throw new Error(`빈 좌석이 ${minAvailable}석 이상인 공연이 없다(작품 ${works.length}개)`);
+}
+
+/**
+ * 작품의 회차를 한국 날짜로 묶은 것. 작품 화면의 날짜 띠(날짜마다 하나)와 그날의 시간 버튼 순서와 같다(spec 7.11).
+ * 날짜 표기(`11. 30.(월)`)를 E2E가 다시 만들지 않으려고, 날짜는 한국 시간(UTC+9, 일광 절약 시간 없음)의 년월일로만 묶는다(결정 0345).
+ */
+export function performanceDays(work: ListedWork): ListedWork['performances'][] {
+  const days: ListedWork['performances'][] = [];
+  let lastKey: string | null = null;
+  for (const performance of work.performances) {
+    const key = new Date(Date.parse(performance.startsAt) + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    if (key === lastKey) days[days.length - 1].push(performance);
+    else days.push([performance]);
+    lastKey = key;
+  }
+  return days;
 }
 
 /** 작품 목록 API의 작품(spec 5 WorkSummary). 회차는 시작하지 않은 것만 시작 시각순이다(R7). */
