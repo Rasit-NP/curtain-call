@@ -51,6 +51,8 @@ class ProdMigrationOrderTest {
     private static final String BEFORE_ISSUE_96 = "8";
     /** #104(예매 취소·예매번호) 전에 배포 서버에 적용된 마지막 스키마 마이그레이션. */
     private static final String BEFORE_ISSUE_104 = "9";
+    /** #112(예매 선물) 전에 배포 서버에 적용된 마지막 스키마 마이그레이션. */
+    private static final String BEFORE_ISSUE_112 = "10";
 
     @Test
     @DisplayName("시연 데이터가 들어간 운영 DB에도 나중에 더한 스키마 마이그레이션이 적용된다(prod는 out-of-order를 끈 채로)")
@@ -246,6 +248,70 @@ class ProdMigrationOrderTest {
                 .isEqualTo(reservationsBefore);
         assertThat(jdbc.queryForList("SELECT reservation_id, seat_id FROM reservation_seats ORDER BY reservation_id")).isEqualTo(seatsBefore);
         assertThat(jdbc.queryForList("SELECT DISTINCT status FROM payments", String.class)).containsExactly("SUCCEEDED");
+    }
+
+    /**
+     * 배포 서버의 DB는 초기화하지 않는다(결정 0211). #112 전 스키마(V10까지)의 예매에는 보낸 사람·선물한 시각이 없다. 다음 배포에서 지금 코드의 마이그레이션을
+     * prod 설정 그대로 적용하면, 이미 있는 예매(취소한 예매 포함)는 선물하지 않은 예매로 그대로이고 예매·좌석·결제의 다른 값도 그대로다.
+     */
+    @Test
+    @DisplayName("배포 서버에 이미 있는 예매(취소한 예매 포함)는 선물하지 않은 예매로 그대로다(보낸 사람·선물한 시각 없음, 다른 값 그대로, Issue #112)")
+    void existingReservationsStayNotGifted() {
+        StandardEnvironment prod = prodEnvironment();
+        List<String> locations = Binder.get(prod).bind("spring.flyway.locations", Bindable.listOf(String.class)).get();
+        boolean outOfOrder = prod.getProperty("spring.flyway.out-of-order", Boolean.class, false);
+
+        // 지금 배포 서버: #112 전 스키마(V10까지). 취소하지 않은 예매와 취소한 예매가 있다고 본다.
+        FreshDatabases.Database existing = FreshDatabases.create("prod_existing_gifts");
+        Flyway.configure()
+                .dataSource(existing.jdbcUrl(), existing.username(), existing.password())
+                .locations("classpath:db/migration")
+                .target(BEFORE_ISSUE_112)
+                .load()
+                .migrate();
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource(existing));
+        long user = jdbc.queryForObject("""
+                INSERT INTO users (username, password_hash, nickname) VALUES ('demo1', '{noop}demo1234', '시연관객1') RETURNING id""", Long.class);
+        long venue = jdbc.queryForObject("INSERT INTO venues (name) VALUES ('기존 커튼홀') RETURNING id", Long.class);
+        long work = jdbc.queryForObject("INSERT INTO works (title) VALUES ('작은 방의 햄릿') RETURNING id", Long.class);
+        long performance = jdbc.queryForObject("""
+                INSERT INTO performances (work_id, venue_id, starts_at, price) VALUES (?, ?, '2026-12-20T10:00:00Z', 30000) RETURNING id""",
+                Long.class, work, venue);
+        String[][] reservations = {{"CONFIRMED", "SOLD", "SUCCEEDED", null}, {"CANCELED", "AVAILABLE", "REFUNDED", "2026-12-02T10:00:00Z"}};
+        for (int i = 0; i < reservations.length; i++) {
+            String[] r = reservations[i];
+            long seat = jdbc.queryForObject("""
+                    INSERT INTO seats (performance_id, seat_row, seat_number, grid_row, grid_column, status)
+                    VALUES (?, 'A', ?, 1, ?, ?) RETURNING id""", Long.class, performance, i + 1, i + 1, r[1]);
+            long hold = jdbc.queryForObject("""
+                    INSERT INTO holds (user_id, performance_id, status, created_at, expires_at)
+                    VALUES (?, ?, 'PAID', '2026-12-01T10:00:00Z', '2026-12-01T10:05:00Z') RETURNING id""", Long.class, user, performance);
+            long reservation = jdbc.queryForObject("""
+                    INSERT INTO reservations (user_id, performance_id, hold_id, amount, reserved_at, status, canceled_at, reservation_number)
+                    VALUES (?, ?, ?, 30000, '2026-12-01T10:01:00Z', ?, ?::timestamptz, ?) RETURNING id""",
+                    Long.class, user, performance, hold, r[0], r[3], "2026-1201-0000-000" + i);
+            jdbc.update("INSERT INTO reservation_seats (reservation_id, seat_id, reservation_status) VALUES (?, ?, ?)", reservation, seat, r[0]);
+            jdbc.update("""
+                    INSERT INTO payments (user_id, hold_id, amount, status, reservation_id, created_at)
+                    VALUES (?, ?, 30000, ?, ?, '2026-12-01T10:01:00Z')""", user, hold, r[2], reservation);
+        }
+        String reservationColumns = "id, user_id, performance_id, hold_id, amount, reserved_at, status, canceled_at, reservation_number";
+        List<Map<String, Object>> reservationsBefore = jdbc.queryForList("SELECT " + reservationColumns + " FROM reservations ORDER BY id");
+        List<Map<String, Object>> seatsBefore = jdbc.queryForList(
+                "SELECT reservation_id, seat_id, reservation_status FROM reservation_seats ORDER BY reservation_id");
+        List<Map<String, Object>> paymentsBefore = jdbc.queryForList("SELECT id, user_id, status, reservation_id FROM payments ORDER BY id");
+
+        // 다음 배포: 지금 코드의 마이그레이션과 시연 데이터를 prod 설정 그대로 적용한다.
+        MigrateResult result = flyway(existing, locations, outOfOrder).migrate();
+
+        assertThat(result.success).isTrue();
+        assertThat(jdbc.queryForList(
+                "SELECT coalesce(gifted_by_user_id::text, 'NULL') || ' ' || coalesce(gifted_at::text, 'NULL') FROM reservations ORDER BY id", String.class))
+                .containsExactly("NULL NULL", "NULL NULL");
+        assertThat(jdbc.queryForList("SELECT " + reservationColumns + " FROM reservations ORDER BY id")).isEqualTo(reservationsBefore);
+        assertThat(jdbc.queryForList("SELECT reservation_id, seat_id, reservation_status FROM reservation_seats ORDER BY reservation_id"))
+                .isEqualTo(seatsBefore);
+        assertThat(jdbc.queryForList("SELECT id, user_id, status, reservation_id FROM payments ORDER BY id")).isEqualTo(paymentsBefore);
     }
 
     private static void insertPerformance(JdbcTemplate jdbc, String title, long venueId, String startsAt, int price,

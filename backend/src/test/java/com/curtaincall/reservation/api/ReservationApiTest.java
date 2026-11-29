@@ -5,8 +5,12 @@ import static com.curtaincall.support.HoldRequests.holdId;
 import static com.curtaincall.support.PaymentRequests.pay;
 import static com.curtaincall.support.PaymentRequests.reservationId;
 import static com.curtaincall.support.PaymentRequests.reservations;
+import static com.curtaincall.support.ReservationRequests.gift;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -24,7 +28,7 @@ import com.curtaincall.support.ReservationRequests;
 import com.curtaincall.support.TestPerformances;
 
 /**
- * 내 예매 API(spec 6.8). 취소한 예매(R9)는 빠진다. 예매는 결제 API로 만든다(선점 → 결제 승인). 토큰이 없으면 401인 것은 {@code PaymentApiTest}의 R6 테스트와
+ * 내 예매 API(spec 6.8). 항목은 MyReservation(Reservation의 항목 + giftedBy)이다. 취소한 예매(R9)와 선물한 예매(R10)는 빠지고, 선물받은 예매는 giftedBy와 함께 나온다. 예매는 결제 API로 만든다(선점 → 결제 승인). 토큰이 없으면 401인 것은 {@code PaymentApiTest}의 R6 테스트와
  * {@code AuthenticationTest}가 본다.
  */
 class ReservationApiTest extends IntegrationTest {
@@ -42,8 +46,8 @@ class ReservationApiTest extends IntegrationTest {
 
     @BeforeEach
     void createUsersAndPerformances() {
-        alice = testUsers.create("alice", "alice-password");
-        bob = testUsers.create("bob", "bob-password");
+        alice = testUsers.create("alice", "alice-password", "Alice");
+        bob = testUsers.create("bob", "bob-password", "Bob");
         venue = performances.createVenue("예매홀");
         hamlet = performances.createPerformance("작은 방의 햄릿", venue, STARTS_AT, 30000, "/posters/small-room-hamlet.svg");
         seagull = performances.createPerformance("갈매기", venue, STARTS_AT.plusSeconds(86400), 25000);
@@ -88,18 +92,26 @@ class ReservationApiTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("내 예매의 모양은 Reservation이다: performance는 PerformanceSummary, seats는 row·number 오름차순의 SeatRef")
+    @DisplayName("내 예매의 모양은 MyReservation이다: performance는 PerformanceSummary, seats는 row·number 오름차순의 SeatRef, "
+            + "giftedBy는 선물받은 예매가 아니면 null이고 항목은 늘 있다(#110). 결제 응답(Reservation)에는 giftedBy가 없다")
     void reservationShape() throws Exception {
         // 요청 순서, id 순서와 다른 표시 순서(A2, A10, B1)를 만든다.
         long b1 = performances.addSeat(hamlet, "B", 1, 2, 1);
         long a10 = performances.addSeat(hamlet, "A", 10, 1, 10);
         long a2 = performances.addSeat(hamlet, "A", 2, 1, 2);
         clock.setInstant(Instant.parse("2026-12-01T10:03:00Z"));
-        long reservation = reserve(alice, hamlet, b1, a10, a2);
+        long holdId = createHold(alice, hamlet, b1, a10, a2);
+        long reservation = reservationId(mockMvc.perform(pay(alice, holdId))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.reservation.*", hasSize(5)))
+                .andExpect(jsonPath("$.reservation", not(hasKey("giftedBy"))))
+                .andReturn());
 
         mockMvc.perform(reservations(alice))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].*", hasSize(5)))
+                .andExpect(jsonPath("$[0].*", hasSize(6)))
+                .andExpect(jsonPath("$[0]", hasKey("giftedBy")))
+                .andExpect(jsonPath("$[0].giftedBy").value(nullValue()))
                 .andExpect(jsonPath("$[0].id").value(reservation))
                 .andExpect(jsonPath("$[0].performance.*", hasSize(6)))
                 .andExpect(jsonPath("$[0].performance.id").value(hamlet))
@@ -128,7 +140,7 @@ class ReservationApiTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("취소한 예매는 내 예매에서 빠지고, 남은 예매의 순서·모양(Reservation)은 그대로다")
+    @DisplayName("취소한 예매는 내 예매에서 빠지고, 남은 예매의 순서·모양(MyReservation)은 그대로다")
     void canceledReservationsAreExcluded() throws Exception {
         long h1 = performances.addSeat(hamlet, "A", 1, 1, 1);
         long h2 = performances.addSeat(hamlet, "A", 2, 1, 2);
@@ -146,12 +158,42 @@ class ReservationApiTest extends IntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(2)))
                 .andExpect(jsonPath("$[*].id", contains(asInt(third), asInt(first))))
-                .andExpect(jsonPath("$[0].*", hasSize(5)))
+                .andExpect(jsonPath("$[0].*", hasSize(6)))
                 .andExpect(jsonPath("$[0].seats[*].id", contains(asInt(h2))))
                 .andExpect(jsonPath("$[1].performance.title").value("작은 방의 햄릿"));
         // 모두 취소하면 빈 목록이다.
         mockMvc.perform(ReservationRequests.cancel(alice, first)).andExpect(status().isNoContent());
         mockMvc.perform(ReservationRequests.cancel(alice, third)).andExpect(status().isNoContent());
+        mockMvc.perform(reservations(alice))
+                .andExpect(status().isOk())
+                .andExpect(content().string("[]"));
+    }
+
+    @Test
+    @DisplayName("선물받은 예매도 결제한 시각(reservedAt) 순서로 다른 예매 사이에 놓이고(선물한 시각이 아니다), giftedBy는 보낸 사람의 닉네임이다(#110)")
+    void giftedReservationIsOrderedByPaymentTime() throws Exception {
+        long h1 = performances.addSeat(hamlet, "A", 1, 1, 1);
+        long h2 = performances.addSeat(hamlet, "A", 2, 1, 2);
+        long s1 = performances.addSeat(seagull, "A", 1, 1, 1);
+        clock.setInstant(Instant.parse("2026-12-01T10:01:00Z"));
+        long bobsFirst = reserve(bob, hamlet, h1);
+        clock.setInstant(Instant.parse("2026-12-01T10:02:00Z"));
+        long fromAlice = reserve(alice, seagull, s1);
+        clock.setInstant(Instant.parse("2026-12-01T10:03:00Z"));
+        long bobsLast = reserve(bob, hamlet, h2);
+        // 가장 늦게 선물해도 결제한 시각(10:02) 자리에 놓인다.
+        clock.setInstant(Instant.parse("2026-12-01T11:00:00Z"));
+        mockMvc.perform(gift(alice, fromAlice, "Bob")).andExpect(status().isNoContent());
+
+        mockMvc.perform(reservations(bob))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id", contains(asInt(bobsLast), asInt(fromAlice), asInt(bobsFirst))))
+                .andExpect(jsonPath("$[1].reservedAt").value("2026-12-01T10:02:00Z"))
+                .andExpect(jsonPath("$[1].giftedBy").value("Alice"))
+                .andExpect(jsonPath("$[1].performance.title").value("갈매기"))
+                .andExpect(jsonPath("$[1].*", hasSize(6)))
+                .andExpect(jsonPath("$[0].giftedBy").value(nullValue()))
+                .andExpect(jsonPath("$[2].giftedBy").value(nullValue()));
         mockMvc.perform(reservations(alice))
                 .andExpect(status().isOk())
                 .andExpect(content().string("[]"));
