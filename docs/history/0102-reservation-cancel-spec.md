@@ -1,7 +1,7 @@
 # #102 명세: 예매 취소(R9)와 예매 상세 — 취소 마감·모의 환불, 취소·예매 상세 API, 예매 상세 화면
 
 - 기간: 2026-11-29 ~
-- Issue: [#102](https://github.com/Rasit-NP/curtain-call/issues/102), PR: 만든 뒤 적는다
+- Issue: [#102](https://github.com/Rasit-NP/curtain-call/issues/102), PR: [#103](https://github.com/Rasit-NP/curtain-call/pull/103)
 - 관련 결정: [0360](../decisions/0360-reservation-cancel-adopted.md)(사람이 정한 정책), [0361](../decisions/0361-cancel-locking.md)(잠금), [0362](../decisions/0362-cancel-internal-states.md)(내부 상태와 명세 세부),
   [0363](../decisions/0363-r9-test-matrix.md)(대응표 구성). 기존 [0100](../decisions/0100-hold-concurrency-v2.md)(잠금 순서), [0190](../decisions/0190-ci-scope-docs-only.md)(CI 범위),
   [0231](../decisions/0231-r7-error-order.md)(R7 오류 순서), [0330](../decisions/0330-works-adopted.md)(작품 정보)를 잇는다
@@ -54,15 +54,20 @@
 
 ## 실패와 수정
 
-- (검증·리뷰 결과를 PR마다 적는다)
+- 진행 기록에 결정 0190의 파일 이름을 `0190-ci-scope.md`로 잘못 적어 링크가 깨졌다(실제 이름은 `0190-ci-scope-docs-only.md`). 커밋 전에 새로 쓴 문서의 상대 링크를 모두 확인하다 찾아 고쳤다.
+  목차 검사(`check-docs-index.sh`)는 목차와 파일만 맞춰 보고 본문 링크는 보지 않는다.
+- 그 밖의 실패는 없었다. 로컬 `./scripts/verify.sh` 전체와 CI가 처음에 통과했다.
 
 ## 리뷰
 
-- 문서 PR이라 루트 `CLAUDE.md` '리뷰' 표의 `low`로 한다. 다만 규칙(R9)·API 계약·동시성 서술을 정하는 명세라 규칙 코드 PR에 준해 읽는다.
+- 문서 PR이라 루트 `CLAUDE.md` '리뷰' 표의 `low`로 했다(규칙 코드를 구현하지 않는다). PR #103에 `/code-review low`를 돌렸고 지적은 없었다.
 
 ## 결과
 
-- (PR과 CI 결과를 적는다)
+- 로컬 `./scripts/verify.sh` 전체 통과(하네스, 백엔드 단위·통합·빌드, 프론트엔드, E2E, 부하 검사).
+- PR [#103](https://github.com/Rasit-NP/curtain-call/pull/103)의 CI `verify`가 전체 검증(`all`, 루트 `CLAUDE.md`를 바꿔 `docs/`만의 PR이 아님)으로 통과했다(4분 11초, [실행](https://github.com/Rasit-NP/curtain-call/actions/runs/46268894058)).
+- 오류 코드 표를 읽는 두 테스트(`ErrorCodeTest`, `errorMessages.test.ts`)도 통과했다. R9 문장과 표 아래 안내가 표 정규식에 걸리지 않는다.
+- 남은 일: 이 PR이 병합된 뒤 백엔드·프론트엔드 Issue(동시 진행)와 E2E Issue를 등록한다. 대응표의 `미작성` 행과 오류 코드 표·문구 파일 추가는 그 Issue들이 한다.
 
 ## 배운 점
 
