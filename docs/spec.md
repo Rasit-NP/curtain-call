@@ -26,7 +26,8 @@ CGV 예매 방식을 따른다.
 | 사용자(User) | `id`, `username`, `passwordHash`, `nickname` | 회원가입(6.11)이나 시드(2.5)로 만든다. `username`은 고유하다. `nickname`은 로그인한 뒤 화면 헤더에 "OO님"으로 보이는 이름이고, NFC로 바꾼 값을 입력한 대소문자 그대로 둔다. 같은 닉네임 판정은 2.2를 따르고 그 기준으로 고유하다(R8). 바꾸는 기능은 없다(8장). 아이디·비밀번호·닉네임 규칙은 6.11이다([결정 0270](decisions/0270-signup-nickname-poster-adopted.md)). |
 | 공연장(Venue) | `id`, `name`, 좌석 배치 | `name`은 고유하고 공연 응답의 `venue`로 나간다. 좌석 배치는 공연장마다 다르고, 통로와 빈자리까지 표현한다. |
 | 공연장 좌석 배치(VenueSeat) | `id`, `venueId`, `row`, `number`, `gridRow`, `gridColumn` | 공연장 배치의 좌석 하나다. 같은 공연장에서 (`row`, `number`)는 고유하고 (`gridRow`, `gridColumn`)은 겹치지 않는다. |
-| 공연(Performance) | `id`, `title`, `venueId`, `startsAt`, `price`, `posterUrl` | 날짜와 시간이 정해진 한 회차다. 한 공연장에서 열린다. `price`는 1석 가격(원)이고 전석이 같다. 같은 공연장에 같은 `startsAt`의 공연은 하나뿐이다(유니크 제약, 2.5의 공연 주기 생성). `posterUrl`은 작품 포스터의 같은 출처 경로이거나 없음이다. 포스터는 작품마다 정해져 있다(2.5, [결정 0270](decisions/0270-signup-nickname-poster-adopted.md)). |
+| 작품(Work) | `id`, `title`, `posterUrl` | 공연(회차)이 가리키는 작품이다. 작품 정보는 제목과 포스터뿐이고, 장소와 가격은 회차에 있다([결정 0330](decisions/0330-works-adopted.md)). `title`은 고유하다. `posterUrl`은 작품 포스터의 같은 출처 경로이거나 없음이다(5장, [결정 0270](decisions/0270-signup-nickname-poster-adopted.md)). 작품을 만들거나 바꾸는 API는 없다(8장). 공연 주기 생성과 시드가 만든다(2.5). |
+| 공연(Performance) | `id`, `workId`, `venueId`, `startsAt`, `price` | 날짜와 시간이 정해진 한 회차다. 작품 하나를 가리키고, 응답의 `title`·`posterUrl`은 그 작품의 것이다. 한 공연장에서 열린다. `price`는 1석 가격(원)이고 전석이 같다. 같은 공연장에 같은 `startsAt`의 공연은 하나뿐이다(유니크 제약, 2.5의 공연 주기 생성). |
 | 좌석(Seat) | `id`, `performanceId`, `row`, `number`, `gridRow`, `gridColumn`, `status`, `holdId` | 공연마다 있고, 공연을 만들 때 그 공연장 배치를 복사한다. 그래서 같은 공연장의 공연은 같은 배치다. (`performanceId`, `row`, `number`)는 고유하고 (`performanceId`, `gridRow`, `gridColumn`)은 겹치지 않는다. 표시 이름은 `{row}{number}`(예: `A3`)다([결정 0080](decisions/0080-frontend-seat-selection-human.md)). 좌석 위치는 아래 '좌석 위치'를 따른다. `status`는 `AVAILABLE`, `HELD`, `SOLD`. `holdId`는 지금 이 좌석을 잡은 선점이고 `HELD`일 때만 있다. 만료된 선점의 좌석을 새 선점이 덮어쓰면 한 좌석이 두 선점의 좌석 목록에 들어 있게 되므로, 좌석을 잡은 선점은 이 값으로 판단한다. |
 | 선점(Hold) | `id`, `userId`, `performanceId`, 좌석 1~4개, `createdAt`, `expiresAt`, `status` | 한 공연의 좌석 묶음을 결제 전에 잡아 둔다. `expiresAt`은 `createdAt` + 5분(R3)이고 늘리지 않는다. `status`는 `ACTIVE`, `RELEASED`, `PAID`. |
 | 예매(Reservation) | `id`, `userId`, `performanceId`, 좌석, `amount`, `reservedAt` | 결제가 승인된 선점으로 만든다. 취소 기능은 없다. |
@@ -117,7 +118,7 @@ E2E를 돌릴 수 있게 날짜와 상관없이 최소한 다음을 넣는다.
   시드 파일의 공연은 일시가 고정이라 날짜가 지나면 시작한 공연이 되어 목록에서 빠지고, 공연 주기 생성이 만든 공연이 이 조건을 채운다.
 - 배치가 서로 다른 공연장, 통로나 빈자리가 있는 배치
 - 시연용 계정 1개(README에 안내)와 E2E용 계정 2개(시나리오 2의 '다른 사용자'). 모든 계정에 가입 규칙(6.11)에 맞는 닉네임이 있다([결정 0272](decisions/0272-seed-nicknames.md)).
-- 모든 공연에 작품의 포스터 경로가 있다([결정 0273](decisions/0273-poster-url-storage.md)).
+- 모든 공연이 작품을 가리키고, 그 작품에 포스터 경로가 있다([결정 0273](decisions/0273-poster-url-storage.md), [0331](decisions/0331-works-schema-migration.md)). 작품별 공연 목록(6.12)에 작품이 2개 이상이다.
 
 공연장, 배치, 공연, 일시, 가격 같은 시드 값은 샘플 데이터다. 코드와 테스트는 시드 값에 기대지 않는다(테스트는 데이터를 직접 만들고,
 시드 테스트는 위 조건만 확인한다). E2E도 공연·좌석 ID나 제목을 가정하지 않고 공연 목록·상세 API로 찾는다(6.9).
@@ -128,14 +129,18 @@ E2E를 돌릴 수 있게 날짜와 상관없이 최소한 다음을 넣는다.
 - test가 아닌 프로필(`local`, `e2e`, `prod`)에서 따로 설정하지 않아도 켜진다. 서버가 뜰 때(요청을 받기 전) 한 번, 그 뒤 매일 한국 시간 00:05에 돈다.
   통합 테스트(`test`)는 데이터를 직접 만들므로 끈다.
 - DB에 있는 공연장마다 한국 시간으로 내일부터 7일 동안 하루 한 회차를 만든다. 오늘 공연은 만들지 않는다.
+  작품은 공연장 id 순서대로 돌려 쓴다. 공연장이 작품 수만큼 있으면 공연장마다 다른 작품이다([결정 0333](decisions/0333-works-seed.md)).
   같은 공연장·시작 시각의 공연이 이미 있으면 건너뛰고 그 공연은 건드리지 않는다. 그래서 다시 돌려도 중복이 생기지 않는다.
 - 공연 좌석은 그 공연장 배치를 복사하고 모두 `AVAILABLE`이다(2.1).
-- 제목·가격·시각(평일 19:30, 주말 15:00)은 시드 값이다. 지난 공연은 지우지 않는다. R7로 목록에서 빠진다.
-- 포스터 경로는 작품마다 정해져 있다(사람이 정한 값, [결정 0270](decisions/0270-signup-nickname-poster-adopted.md)): '작은 방의 햄릿'은 `/posters/small-room-hamlet.svg`,
-  '다락방의 갈매기'는 `/posters/attic-seagull.svg`. 파일은 프론트엔드의 `public/posters/`에 있고 웹 서버가 같은 출처로 준다. 공연을 만들 때 제목·가격과 함께 넣는다.
+- 작품의 제목·포스터, 가격, 시각(평일 19:30, 주말 15:00)은 시드 값이다. 지난 공연은 지우지 않는다. R7로 목록에서 빠진다.
+- 작품은 제목으로 찾고, 없으면 제목·포스터 경로로 만든다. 같은 제목의 작품이 이미 있으면 그 작품을 쓰고 건드리지 않는다([결정 0331](decisions/0331-works-schema-migration.md)).
+- 작품과 포스터 경로: '작은 방의 햄릿' `/posters/small-room-hamlet.svg`, '다락방의 갈매기' `/posters/attic-seagull.svg`(두 경로는 사람이 정한 값, [결정 0270](decisions/0270-signup-nickname-poster-adopted.md)),
+  '옥상의 세 자매' `/posters/rooftop-three-sisters.svg`, '지하실의 한여름 밤의 꿈' `/posters/basement-midsummer-dream.svg`([결정 0333](decisions/0333-works-seed.md)).
+  파일은 프론트엔드의 `public/posters/`에 있고 웹 서버가 같은 출처로 준다.
 - E2E 초기화(6.9)도 시드 파일을 다시 실행한 뒤 공연 주기 생성을 부른다.
-- `prod`에는 시드 파일 대신 운영 시연 데이터(공연장·배치, 닉네임이 있는 시연 계정)를 넣는다. 운영의 공연은 공연 주기 생성만 만든다.
+- `prod`에는 시드 파일 대신 운영 시연 데이터(공연장·배치, 닉네임이 있는 시연 계정)를 넣는다. 운영의 공연과 작품은 공연 주기 생성만 만든다.
   배포 서버에 이미 있던 시연 계정과 공연은 닉네임·포스터 경로가 생길 때 마이그레이션이 같은 값으로 채운다([결정 0272](decisions/0272-seed-nicknames.md), [0273](decisions/0273-poster-url-storage.md)).
+  작품이 생길 때도 마이그레이션(V9)이 이미 있는 공연을 같은 제목·포스터의 작품에 잇는다([결정 0331](decisions/0331-works-schema-migration.md)).
 - 공연 등록(8장)과 다르다. 정해진 시연용 일정을 서버가 채울 뿐이고, 공연을 만들거나 바꾸는 API·화면·권한은 없다.
 
 ## 3. API 공통
@@ -199,6 +204,7 @@ E2E를 돌릴 수 있게 날짜와 상관없이 최소한 다음을 넣는다.
 | POST | `/api/auth/signup` | 공개 | 회원가입(6.11) |
 | GET | `/api/performances` | 공개 | 공연 목록 |
 | GET | `/api/performances/{performanceId}` | 공개 | 공연 상세와 좌석 |
+| GET | `/api/works` | 공개 | 작품별 공연 목록(6.12) |
 | POST | `/api/holds` | 필요 | 좌석 묶음 선점 |
 | GET | `/api/holds/{holdId}` | 필요 | 내 선점 조회 |
 | DELETE | `/api/holds/{holdId}` | 필요 | 내 선점 해제 |
@@ -215,6 +221,8 @@ E2E를 돌릴 수 있게 날짜와 상관없이 최소한 다음을 넣는다.
 
 ```text
 PerformanceSummary { id, title, venue, startsAt, price, posterUrl }
+WorkSummary        { id, title, posterUrl, performances: WorkPerformance[] }
+WorkPerformance    { id, startsAt, venue, price }
 Seat               { id, row, number, gridRow, gridColumn, status }   status: AVAILABLE | HELD | SOLD
 SeatRef            { id, row, number }
 Hold               { id, status, performance: PerformanceSummary, seats: SeatRef[], amount, expiresAt }
@@ -224,6 +232,9 @@ Reservation        { id, performance: PerformanceSummary, seats: SeatRef[], amou
 
 - `PerformanceSummary.posterUrl`은 작품 포스터의 같은 출처 경로(예: `/posters/small-room-hamlet.svg`)이거나 `null`이다. `null`이어도 항목은 빠지지 않고,
   화면은 기본 이미지를 보여 준다. 다른 출처의 주소는 오지 않는다([결정 0273](decisions/0273-poster-url-storage.md)).
+- `PerformanceSummary`의 `title`·`posterUrl`은 그 공연이 가리키는 작품의 제목·포스터다. 같은 작품의 회차는 같은 값이다([결정 0330](decisions/0330-works-adopted.md)).
+- `WorkSummary`는 작품 하나와 그 작품의 시작하지 않은 회차다. `title`·`posterUrl`은 `PerformanceSummary`와 같은 규칙이다.
+  `WorkPerformance`는 그 회차의 `id`(좌석 선택 화면과 6.3의 `performanceId`), `startsAt`, `venue`(공연장 이름), `price`(1석 가격)다. 장소와 가격은 회차마다 다를 수 있다.
 - 좌석 목록은 `row`, `number` 오름차순이다. `row`는 문자열 코드 포인트 순서, `number`는 숫자 순서다(`A2`가 `A10`보다 앞).
 - `Seat.gridRow`·`gridColumn`은 2.1 '좌석 위치'의 격자 위치다. 화면은 이 값을 CSS Grid의 `grid-row`·`grid-column`에 넣어 그린다.
 - `Hold.status`는 유효한 선점이면 `ACTIVE`, 만료된 선점이면 `EXPIRED`다. 해제·결제된 선점은 응답으로 나오지 않는다(조회하면 404).
@@ -511,6 +522,40 @@ Idempotency-Key: 6f1c2e7a-0b5d-4c1e-9a7f-2d3b4c5e6f70
   로그인한 상태로 `/signup`에 오면 공연 목록으로 보낸다. 가입하면 원래 보던 화면으로 돌아가고, 돌아갈 화면이 없으면 공연 목록으로 간다.
   닉네임은 로그인한 뒤 헤더의 '로그아웃' 옆에 "OO님"으로만 보여 준다. 화면은 7.10, 헤더는 7.8이다.
 
+### 6.12 `GET /api/works` 작품별 공연 목록
+
+공개. 사람이 정했다(Issue [#96](https://github.com/Rasit-NP/curtain-call/issues/96), [결정 0330](decisions/0330-works-adopted.md)).
+`200 OK`: `WorkSummary[]`. 공연 목록(6.2)의 공연을 작품별로 묶은 것이다.
+
+- `performances`는 그 작품의 시작하지 않은 회차(R7, 현재 시각 < `startsAt`)만, `startsAt` 오름차순(같으면 `id` 오름차순)이다.
+- 작품은 첫 회차의 `startsAt` 오름차순(같으면 작품 `id` 오름차순)이다. 시작하지 않은 회차가 없는 작품은 넣지 않는다. 그래서 `performances`는 비어 있지 않다.
+- 작품이 없거나 모든 회차가 시작했으면 `[]`.
+- 목록 경로 하나만 공개다. 이 아래 경로(`/api/works/1` 등)는 없고, 인증이 필요한 경로로 둔다(3.1의 없는 경로 처리, [결정 0332](decisions/0332-works-api-impl.md)).
+
+```json
+[
+  {
+    "id": 1,
+    "title": "작은 방의 햄릿",
+    "posterUrl": "/posters/small-room-hamlet.svg",
+    "performances": [
+      { "id": 11, "startsAt": "2026-12-20T10:30:00Z", "venue": "대학로 커튼홀", "price": 30000 },
+      { "id": 15, "startsAt": "2026-12-21T10:30:00Z", "venue": "대학로 커튼홀", "price": 30000 }
+    ]
+  },
+  {
+    "id": 2,
+    "title": "다락방의 갈매기",
+    "posterUrl": "/posters/attic-seagull.svg",
+    "performances": [
+      { "id": 12, "startsAt": "2026-12-20T10:30:00Z", "venue": "혜화 다락극장", "price": 25000 }
+    ]
+  }
+]
+```
+
+예시의 두 작품은 첫 회차의 시작 시각이 같아 작품 `id` 순서다.
+
 ## 7. 화면(프론트엔드)
 
 ### 7.1 경로
@@ -797,6 +842,7 @@ Issue [#87](https://github.com/Rasit-NP/curtain-call/issues/87)에서 사람이 
   - 대기열: 서버 과부하 대책이지 정확성 문제가 아니다. 같은 좌석은 한 명만 잡는다는 R1은 DB 잠금으로 이미 보장한다(2.4). 제대로 만들려면 Redis가 필요하다.
   - 공연 등록: 관리자 역할과 권한이 필요하고, 핵심 규칙(R1~R7)과 거리가 멀다. 공연과 좌석은 시드와 공연 주기 생성으로 만든다(2.5).
     공연 주기 생성은 정해진 시연용 일정을 서버가 채우는 것이라 공연을 만들거나 바꾸는 API·화면·관리자 권한이 없다([결정 0230](decisions/0230-r7-and-performance-generation-adopted.md)).
+- 작품 정보 더하기(소개, 러닝타임, 관람 연령)와 작품 등록: 작품 정보는 제목과 포스터뿐이다([결정 0330](decisions/0330-works-adopted.md)). 작품은 공연 주기 생성과 시드가 만들고, 만들거나 바꾸는 API·화면은 없다(공연 등록과 같은 이유).
 - 지난 공연의 삭제·정리: 지난 공연은 지우지 않는다. R7로 목록에서 빠지고, 내 예매에는 그대로 보인다.
 - 회원가입(6.11)에서 우선은 만들지 않는 것: 이메일·휴대폰 인증, 비밀번호 찾기·변경, 닉네임 변경, 회원 탈퇴, 소셜 로그인, 가입 횟수 제한과 CAPTCHA,
   아이디 중복 확인 API, 내 정보 API(`GET /api/me`). 이메일 같은 개인정보는 받지 않는다([결정 0270](decisions/0270-signup-nickname-poster-adopted.md)).

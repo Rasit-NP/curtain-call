@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800" role="img" aria-labelledby="title">
+  <title id="title">옥상의 세 자매 포스터: 해 질 녘 도시를 바라보는 옥상의 의자 세 개와 빨랫줄</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#26335f"/>
+      <stop offset="0.55" stop-color="#6a6497"/>
+      <stop offset="1" stop-color="#f2b48a"/>
+    </linearGradient>
+    <linearGradient id="roof" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5a5068"/>
+      <stop offset="1" stop-color="#3a3346"/>
+    </linearGradient>
+    <radialGradient id="bulb" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffe7a8" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#ffe7a8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- 하늘: 노을, 초승달, 별 -->
+  <rect width="600" height="640" fill="url(#sky)"/>
+  <path d="M470 92 a30 30 0 1 0 22 50 a24 24 0 1 1 -22 -50 z" fill="#fbecc6"/>
+  <g fill="#fbecc6">
+    <circle cx="86" cy="70" r="2"/>
+    <circle cx="168" cy="42" r="1.5"/>
+    <circle cx="250" cy="96" r="1.5"/>
+    <circle cx="352" cy="58" r="2"/>
+    <circle cx="540" cy="190" r="1.5"/>
+    <circle cx="40" cy="170" r="1.5"/>
+  </g>
+
+  <!-- 멀리 보이는 도시: 건물 실루엣과 불 켜진 창 -->
+  <g fill="#3b3a5e">
+    <rect x="0" y="330" width="70" height="170"/>
+    <rect x="62" y="296" width="54" height="204"/>
+    <rect x="112" y="352" width="80" height="148"/>
+    <rect x="186" y="270" width="46" height="230"/>
+    <rect x="228" y="320" width="74" height="180"/>
+    <rect x="296" y="290" width="58" height="210"/>
+    <rect x="350" y="344" width="86" height="156"/>
+    <rect x="430" y="306" width="52" height="194"/>
+    <rect x="478" y="336" width="70" height="164"/>
+    <rect x="544" y="300" width="56" height="200"/>
+  </g>
+  <g fill="#ffd98a">
+    <rect x="76" y="314" width="8" height="10"/>
+    <rect x="96" y="344" width="8" height="10"/>
+    <rect x="198" y="292" width="8" height="10"/>
+    <rect x="212" y="330" width="8" height="10"/>
+    <rect x="244" y="342" width="8" height="10"/>
+    <rect x="310" y="312" width="8" height="10"/>
+    <rect x="330" y="352" width="8" height="10"/>
+    <rect x="368" y="366" width="8" height="10"/>
+    <rect x="444" y="326" width="8" height="10"/>
+    <rect x="460" y="360" width="8" height="10"/>
+    <rect x="558" y="322" width="8" height="10"/>
+    <rect x="20" y="352" width="8" height="10"/>
+  </g>
+
+  <!-- 옥상 물탱크 -->
+  <g transform="translate(470 352)">
+    <rect x="8" y="70" width="8" height="40" fill="#4b4459"/>
+    <rect x="84" y="70" width="8" height="40" fill="#4b4459"/>
+    <rect x="0" y="4" width="100" height="70" rx="10" fill="#5f9e86"/>
+    <ellipse cx="50" cy="6" rx="50" ry="10" fill="#79b59c"/>
+    <g stroke="#4d8571" stroke-width="3">
+      <line x1="0" y1="30" x2="100" y2="30"/>
+      <line x1="0" y1="52" x2="100" y2="52"/>
+    </g>
+  </g>
+
+  <!-- 옥상 난간과 바닥 -->
+  <rect y="460" width="600" height="180" fill="url(#roof)"/>
+  <rect y="448" width="600" height="20" fill="#6e6582"/>
+  <rect y="466" width="600" height="4" fill="#2e2838" opacity="0.5"/>
+  <g stroke="#4a4258" stroke-width="2">
+    <line x1="0" y1="530" x2="600" y2="530"/>
+    <line x1="0" y1="590" x2="600" y2="590"/>
+    <line x1="150" y1="470" x2="110" y2="640"/>
+    <line x1="300" y1="470" x2="300" y2="640"/>
+    <line x1="450" y1="470" x2="490" y2="640"/>
+  </g>
+
+  <!-- 빨랫줄과 꼬마전구, 널어 둔 천 -->
+  <g stroke="#2f2a3a" stroke-width="5">
+    <line x1="40" y1="200" x2="40" y2="452"/>
+    <line x1="420" y1="230" x2="420" y2="452"/>
+  </g>
+  <path d="M40 210 q190 70 380 24" fill="none" stroke="#2f2a3a" stroke-width="2"/>
+  <g>
+    <polygon points="92,232 150,252 146,330 88,316" fill="#f4efe6"/>
+    <polygon points="170,256 226,266 224,322 168,316" fill="#e7b9b0"/>
+    <polygon points="252,267 318,264 322,350 254,352" fill="#dfe4ee"/>
+    <polygon points="342,258 386,248 390,300 346,306" fill="#f1d98a"/>
+  </g>
+  <g>
+    <circle cx="70" cy="226" r="16" fill="url(#bulb)"/>
+    <circle cx="160" cy="254" r="16" fill="url(#bulb)"/>
+    <circle cx="240" cy="267" r="16" fill="url(#bulb)"/>
+    <circle cx="332" cy="262" r="16" fill="url(#bulb)"/>
+    <circle cx="400" cy="244" r="16" fill="url(#bulb)"/>
+  </g>
+  <g fill="#fff3cc">
+    <circle cx="70" cy="226" r="4"/>
+    <circle cx="160" cy="254" r="4"/>
+    <circle cx="240" cy="267" r="4"/>
+    <circle cx="332" cy="262" r="4"/>
+    <circle cx="400" cy="244" r="4"/>
+  </g>
+
+  <!-- 도시를 바라보는 의자 세 개(뒷모습). 가운데 의자에 숄 -->
+  <g transform="translate(118 488)">
+    <ellipse cx="44" cy="112" rx="56" ry="9" fill="#231e2c" opacity="0.45"/>
+    <rect x="4" y="0" width="80" height="58" rx="6" fill="#c2494d"/>
+    <rect x="0" y="54" width="88" height="14" rx="3" fill="#9d383c"/>
+    <rect x="6" y="66" width="9" height="46" fill="#7e2d30"/>
+    <rect x="73" y="66" width="9" height="46" fill="#7e2d30"/>
+  </g>
+  <g transform="translate(256 476)">
+    <ellipse cx="44" cy="124" rx="56" ry="9" fill="#231e2c" opacity="0.45"/>
+    <rect x="4" y="0" width="80" height="66" rx="6" fill="#d9a741"/>
+    <rect x="0" y="62" width="88" height="14" rx="3" fill="#b5862e"/>
+    <rect x="6" y="74" width="9" height="50" fill="#8f6a24"/>
+    <rect x="73" y="74" width="9" height="50" fill="#8f6a24"/>
+    <path d="M10 6 h68 l-6 46 l-12 -10 l-10 14 l-10 -14 l-10 14 l-10 -14 l-12 10 z" fill="#6c4f8c" opacity="0.9"/>
+  </g>
+  <g transform="translate(394 488)">
+    <ellipse cx="44" cy="112" rx="56" ry="9" fill="#231e2c" opacity="0.45"/>
+    <rect x="4" y="0" width="80" height="58" rx="6" fill="#4b8d88"/>
+    <rect x="0" y="54" width="88" height="14" rx="3" fill="#3a706c"/>
+    <rect x="6" y="66" width="9" height="46" fill="#2d5754"/>
+    <rect x="73" y="66" width="9" height="46" fill="#2d5754"/>
+  </g>
+
+  <!-- 제목 띠 -->
+  <rect y="640" width="600" height="160" fill="#1c2240"/>
+  <rect x="270" y="668" width="60" height="3" fill="#d9a741"/>
+  <text x="304" y="734" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="44" letter-spacing="6" fill="#f6ecd9">THREE SISTERS</text>
+  <text x="304" y="772" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="17" letter-spacing="8" fill="#b9b4d6">ON THE ROOFTOP</text>
+  <rect x="16" y="16" width="568" height="768" fill="none" stroke="#f6ecd9" stroke-opacity="0.2" stroke-width="2"/>
+</svg>

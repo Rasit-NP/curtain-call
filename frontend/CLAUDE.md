@@ -28,7 +28,8 @@
 - `src/components/`: 여러 화면에서 쓰는 컴포넌트. 라우터 밖 틀(`AppShell`, 시연 안내 배너)도 여기 있다.
   공통 컴포넌트는 `Button`(primary·secondary, md·lg), `TextField`(라벨·도움말·오류), `Poster`(포스터, 없거나 못 불러오면 기본 이미지)다(결정 0284).
 - `src/styles/`: 디자인 토큰(`tokens.css`), 전역 기본 스타일(`global.css`), 대비 계산(`contrast.ts`)과 토큰 검사(`tokens.test.ts`)
-- `public/posters/`: 공연 포스터 SVG(`small-room-hamlet.svg`, `attic-seagull.svg`)와 기본 이미지(`default.svg`). 빌드 결과 `/posters/...`에 그대로 나간다(결정 0286).
+- `public/posters/`: 작품 포스터 SVG와 기본 이미지(`default.svg`). 빌드 결과 `/posters/...`에 그대로 나간다(결정 0286). 작품과 포스터 경로는 백엔드가 정하고,
+  백엔드 `PosterFilesTest`와 `src/components/posterFiles.test.ts`가 파일이 있는지 본다(결정 0333).
 - `src/test/`: 테스트 설정, MSW 핸들러, 테스트 데이터 생성 함수
 - `Dockerfile`, `Caddyfile`, `scripts/check-image.sh`: 운영 웹 이미지와 그 확인 스크립트(아래 '운영 이미지')
 

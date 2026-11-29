@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 class PerformanceTest {
 
     private static final Instant STARTS_AT = Instant.parse("2026-12-20T10:00:00Z");
-    private final Performance performance = new Performance("시작 판정 공연", new Venue("판정홀"), STARTS_AT, 30000);
+    private final Performance performance = new Performance(new Work("시작 판정 작품", null), new Venue("판정홀"), STARTS_AT, 30000);
 
     @Test
     @DisplayName("R7: 시작 1초 전에는 시작하지 않은 공연이다")

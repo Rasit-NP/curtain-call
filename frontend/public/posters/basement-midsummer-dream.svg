@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800" role="img" aria-labelledby="title">
+  <title id="title">지하실의 한여름 밤의 꿈 포스터: 높은 창으로 달빛이 드는 지하실, 종이 숲과 꼬마전구, 나무 상자 위의 당나귀 탈</title>
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#132d2c"/>
+      <stop offset="1" stop-color="#1d403b"/>
+    </linearGradient>
+    <linearGradient id="moonbeam" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#dff3e8" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#dff3e8" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1f3f66"/>
+      <stop offset="1" stop-color="#3f6c86"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffd76e" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#ffd76e" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="window">
+      <rect x="360" y="70" width="170" height="86"/>
+    </clipPath>
+  </defs>
+
+  <!-- 지하실 벽과 천장의 관 -->
+  <rect width="600" height="640" fill="url(#wall)"/>
+  <g stroke="#173634" stroke-width="2">
+    <line x1="0" y1="200" x2="600" y2="200"/>
+    <line x1="0" y1="290" x2="600" y2="290"/>
+    <line x1="0" y1="380" x2="600" y2="380"/>
+    <line x1="120" y1="200" x2="120" y2="290"/>
+    <line x1="300" y1="200" x2="300" y2="290"/>
+    <line x1="480" y1="200" x2="480" y2="290"/>
+    <line x1="210" y1="290" x2="210" y2="380"/>
+    <line x1="390" y1="290" x2="390" y2="380"/>
+  </g>
+  <rect x="0" y="30" width="600" height="14" fill="#6b7f78"/>
+  <rect x="0" y="52" width="320" height="8" fill="#56685f"/>
+  <rect x="300" y="52" width="10" height="40" fill="#56685f"/>
+  <circle cx="140" cy="37" r="9" fill="#7f948c"/>
+
+  <!-- 천장 가까이의 작은 창: 밤하늘, 달, 풀 -->
+  <rect x="352" y="62" width="186" height="102" fill="#3a4c46"/>
+  <g clip-path="url(#window)">
+    <rect x="360" y="70" width="170" height="86" fill="url(#night)"/>
+    <circle cx="486" cy="100" r="18" fill="#f3f6e4"/>
+    <path d="M360 156 l12 -20 l8 20 l10 -26 l9 26 l12 -18 l8 18 l12 -24 l10 24 l11 -16 l9 16 l12 -22 l9 22 l10 -18 l8 18 l12 -20 l8 20 z" fill="#2d5a3e"/>
+  </g>
+  <g stroke="#3a4c46" stroke-width="5">
+    <line x1="417" y1="70" x2="417" y2="156"/>
+    <line x1="474" y1="70" x2="474" y2="156"/>
+  </g>
+  <polygon points="362,164 528,164 600,560 260,560" fill="url(#moonbeam)"/>
+
+  <!-- 종이로 만든 숲(무대 배경) -->
+  <g>
+    <polygon points="60,520 120,300 180,520" fill="#2f6650"/>
+    <polygon points="78,450 120,330 162,450" fill="#3a7a5f"/>
+    <rect x="112" y="518" width="16" height="40" fill="#5b4632"/>
+    <polygon points="170,540 250,250 330,540" fill="#285a46"/>
+    <polygon points="196,450 250,290 304,450" fill="#33705a"/>
+    <rect x="240" y="538" width="20" height="30" fill="#5b4632"/>
+    <polygon points="470,530 530,330 590,530" fill="#2f6650"/>
+    <rect x="522" y="528" width="16" height="36" fill="#5b4632"/>
+  </g>
+
+  <!-- 꼬마전구 줄 -->
+  <path d="M0 120 q90 60 180 20 t180 30 t240 -10" fill="none" stroke="#0d201f" stroke-width="2"/>
+  <g>
+    <circle cx="40" cy="142" r="15" fill="url(#glow)"/>
+    <circle cx="110" cy="158" r="15" fill="url(#glow)"/>
+    <circle cx="180" cy="140" r="15" fill="url(#glow)"/>
+    <circle cx="250" cy="146" r="15" fill="url(#glow)"/>
+    <circle cx="320" cy="168" r="15" fill="url(#glow)"/>
+    <circle cx="560" cy="160" r="15" fill="url(#glow)"/>
+  </g>
+  <g fill="#fff1c2">
+    <circle cx="40" cy="142" r="4"/>
+    <circle cx="110" cy="158" r="4"/>
+    <circle cx="180" cy="140" r="4"/>
+    <circle cx="250" cy="146" r="4"/>
+    <circle cx="320" cy="168" r="4"/>
+    <circle cx="560" cy="160" r="4"/>
+  </g>
+
+  <!-- 바닥 -->
+  <rect y="556" width="600" height="84" fill="#2a3a36"/>
+  <rect y="552" width="600" height="6" fill="#36504a"/>
+
+  <!-- 반딧불 -->
+  <g fill="#e9f59a">
+    <circle cx="150" cy="420" r="3"/>
+    <circle cx="350" cy="380" r="2.5"/>
+    <circle cx="420" cy="460" r="3"/>
+    <circle cx="90" cy="360" r="2.5"/>
+    <circle cx="520" cy="420" r="2.5"/>
+  </g>
+
+  <!-- 나무 상자와 당나귀 탈 -->
+  <g transform="translate(330 470)">
+    <ellipse cx="80" cy="152" rx="96" ry="10" fill="#0d201f" opacity="0.5"/>
+    <rect x="0" y="80" width="160" height="70" fill="#8a6440"/>
+    <g stroke="#6d4e31" stroke-width="3">
+      <line x1="0" y1="103" x2="160" y2="103"/>
+      <line x1="0" y1="127" x2="160" y2="127"/>
+      <line x1="0" y1="80" x2="160" y2="150"/>
+    </g>
+    <rect x="0" y="80" width="160" height="70" fill="none" stroke="#6d4e31" stroke-width="4"/>
+    <ellipse cx="58" cy="-6" rx="11" ry="42" transform="rotate(-18 58 -6)" fill="#8d7c6c"/>
+    <ellipse cx="58" cy="-6" rx="5" ry="30" transform="rotate(-18 58 -6)" fill="#c9a99a"/>
+    <ellipse cx="104" cy="-6" rx="11" ry="42" transform="rotate(16 104 -6)" fill="#8d7c6c"/>
+    <ellipse cx="104" cy="-6" rx="5" ry="30" transform="rotate(16 104 -6)" fill="#c9a99a"/>
+    <ellipse cx="80" cy="40" rx="40" ry="38" fill="#9a8877"/>
+    <ellipse cx="80" cy="66" rx="30" ry="18" fill="#cfc1b2"/>
+    <circle cx="64" cy="34" r="5" fill="#1c2422"/>
+    <circle cx="96" cy="34" r="5" fill="#1c2422"/>
+    <ellipse cx="71" cy="66" rx="4" ry="3" fill="#5a4c40"/>
+    <ellipse cx="89" cy="66" rx="4" ry="3" fill="#5a4c40"/>
+    <path d="M62 8 q18 -12 36 0" fill="none" stroke="#6e5f51" stroke-width="5" stroke-linecap="round"/>
+  </g>
+
+  <!-- 제목 띠 -->
+  <rect y="640" width="600" height="160" fill="#0f2322"/>
+  <rect x="270" y="668" width="60" height="3" fill="#ffd76e"/>
+  <text x="305" y="732" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="52" letter-spacing="10" fill="#f2efd9">MIDSUMMER</text>
+  <text x="302" y="772" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="15" letter-spacing="5" fill="#a9cbbd">A NIGHT’S DREAM IN THE BASEMENT</text>
+  <rect x="16" y="16" width="568" height="768" fill="none" stroke="#f2efd9" stroke-opacity="0.18" stroke-width="2"/>
+</svg>

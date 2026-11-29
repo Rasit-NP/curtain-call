@@ -75,7 +75,7 @@
   입력 규칙은 `auth.domain.NewAccount` 한곳에서 검사하고, 비밀번호 해시는 DB 트랜잭션 밖에서 만든다.
 - 토큰이 없거나 잘못되면 `401 AUTH_REQUIRED`를 `ProblemDetail`로 돌려준다(인증 진입점을 바꿔 JSON으로 응답).
 - 세션을 만들지 않고(`STATELESS`) CSRF 보호는 끈다. 쿠키로 인증하지 않기 때문이다.
-- 인증 없이 열리는 경로: `POST /api/auth/login`, `POST /api/auth/signup`, `GET /api/performances/**`, `GET /actuator/health`. 나머지는 인증이 필요하다.
+- 인증 없이 열리는 경로: `POST /api/auth/login`, `POST /api/auth/signup`, `GET /api/performances/**`, `GET /api/works`(목록 경로 하나만), `GET /actuator/health`. 나머지는 인증이 필요하다.
 - 서명 키: `local`, `e2e`, `test`는 저장소에 둔 개발 전용 키(이름에 `dev` 포함, 32바이트 이상)를 쓴다.
   `prod`는 환경변수 `JWT_SECRET`만 쓰고, 값이 없으면 애플리케이션이 시작되지 않게 한다.
 - 비밀번호는 `PasswordEncoderFactories.createDelegatingPasswordEncoder()`로 해시해서 저장한다.
@@ -97,6 +97,8 @@
 
 - 스키마는 Flyway 마이그레이션(`src/main/resources/db/migration/V{번호}__{설명}.sql`)으로만 바꾼다.
 - 시드 데이터(공연, 좌석, 테스트 계정)는 `src/main/resources/db/seed/`에 두고, 테스트 프로필의 Flyway 위치에서는 뺀다.
+- 공연은 작품(`works`)을 가리키고, 응답의 제목·포스터는 작품의 것이다(결정 0331). 공연 행의 `title`·`poster_url` 열은 main에 병합된 시드(V1002, V1004)가 쓰므로 남겼을 뿐 앱은 읽지도 쓰지도 않는다.
+  공연을 넣는 코드(공연 주기 생성, 시드, 테스트의 `TestPerformances`)는 `work_id`를 넣는다. 빈 DB에서 V1002가 V9 뒤에 돌아 `work_id`에 NOT NULL을 걸 수 없다.
 - 시드 파일은 스키마 마이그레이션과 버전 번호가 겹치지 않게 `V1000__`부터 쓴다.
 - local·e2e의 공연은 시드 파일과 공연 주기 생성을 합친 것이다(결정 0235). 시드 파일의 공연은 일시가 고정이라 날짜가 지나면 시작한 공연(R7)이 된다.
   운영(prod)의 공연은 공연 주기 생성만 만든다. 같은 공연장에 같은 시작 시각의 공연은 하나뿐이다(유니크 제약).

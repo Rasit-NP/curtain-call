@@ -75,6 +75,28 @@ class PerformanceApiTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("공연 목록·상세의 title·posterUrl은 그 공연이 가리키는 작품의 제목·포스터다(Issue #96). 같은 작품의 회차는 같은 값이다")
+    void titleAndPosterComeFromWork() throws Exception {
+        long venue = performances.createVenue("작품홀");
+        long otherVenue = performances.createVenue("작품홀 2관");
+        long work = performances.createWork("작품의 제목", "/posters/attic-seagull.svg");
+        long first = performances.createPerformanceOfWork(work, venue, STARTS_AT, 25000);
+        long second = performances.createPerformanceOfWork(work, otherVenue, STARTS_AT.plusSeconds(86400), 18000);
+
+        mockMvc.perform(get("/api/performances"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id", contains(asInt(first), asInt(second))))
+                .andExpect(jsonPath("$[*].title", contains("작품의 제목", "작품의 제목")))
+                .andExpect(jsonPath("$[*].posterUrl", contains("/posters/attic-seagull.svg", "/posters/attic-seagull.svg")))
+                .andExpect(jsonPath("$[*].venue", contains("작품홀", "작품홀 2관")))
+                .andExpect(jsonPath("$[*].price", contains(25000, 18000)));
+        mockMvc.perform(get("/api/performances/{performanceId}", second))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("작품의 제목"))
+                .andExpect(jsonPath("$.posterUrl").value("/posters/attic-seagull.svg"));
+    }
+
+    @Test
     @DisplayName("포스터가 없는 공연은 공연 목록과 공연 상세에서 posterUrl이 null이다(항목은 빠지지 않는다. 화면이 기본 이미지를 보여 준다)")
     void missingPosterIsNull() throws Exception {
         long venue = performances.createVenue("포스터 없는 홀");
@@ -99,8 +121,8 @@ class PerformanceApiTest extends IntegrationTest {
         long sameFirst = performances.createPerformance("같은 시각 1", venue, STARTS_AT, 30000);
         long earliest = performances.createPerformance("이른 공연", otherVenue, STARTS_AT.minusSeconds(1), 20000);
         long sameSecond = performances.createPerformance("같은 시각 2", otherVenue, STARTS_AT, 30000);
-        // id가 작은 쪽을 나중에 고쳐 저장 순서를 id 순서와 다르게 둔다. id 정렬이 빠지면 저장 순서대로 나와 실패한다.
-        performances.renamePerformance(sameFirst, "같은 시각 1(고침)");
+        // id가 작은 쪽을 나중에 다시 써 저장 순서를 id 순서와 다르게 둔다. id 정렬이 빠지면 저장 순서대로 나와 실패한다.
+        performances.rewritePerformance(sameFirst);
 
         mockMvc.perform(get("/api/performances"))
                 .andExpect(status().isOk())

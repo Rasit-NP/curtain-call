@@ -82,6 +82,10 @@ tasks.named('test', Test) {
     inputs.file('../CLAUDE.md')
             .withPropertyName('errorCodeTable')
             .withPathSensitivity(PathSensitivity.NONE)
+    // PosterFilesTest가 프론트엔드의 포스터 파일(frontend/public/posters)이 있는지 본다. 파일만 바뀌어도 다시 돌게 입력으로 둔다.
+    inputs.dir('../frontend/public/posters')
+            .withPropertyName('posterFiles')
+            .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // 통합 테스트: integration 태그만 실행한다. Docker가 필요하다.

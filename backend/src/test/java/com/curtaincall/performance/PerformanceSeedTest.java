@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.curtaincall.performance.application.PerformanceGenerator;
+import com.curtaincall.performance.domain.PerformanceSchedule;
 import com.curtaincall.support.IntegrationTest;
 import com.curtaincall.support.SeedFiles;
 import com.jayway.jsonpath.JsonPath;
@@ -88,12 +89,28 @@ class PerformanceSeedTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("시드의 모든 공연(시드 파일의 고정 일시 공연과 공연 주기 생성이 만든 공연)에 작품의 포스터 경로가 있다(Issue #83)")
-    void everySeedPerformanceHasPoster() {
+    @DisplayName("시드의 모든 공연(시드 파일의 고정 일시 공연과 공연 주기 생성이 만든 공연)은 작품을 가리키고, 그 작품에는 포스터 경로가 있다(Issue #83, #96)")
+    void everySeedPerformanceHasWorkWithPoster() {
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM performances", Integer.class)).isPositive();
-        assertThat(jdbcTemplate.queryForList("SELECT title FROM performances WHERE poster_url IS NULL", String.class)).isEmpty();
-        assertThat(jdbcTemplate.queryForList("SELECT DISTINCT poster_url FROM performances ORDER BY 1", String.class))
-                .containsExactly("/posters/attic-seagull.svg", "/posters/small-room-hamlet.svg");
+        assertThat(jdbcTemplate.queryForList("SELECT id FROM performances WHERE work_id IS NULL", Long.class)).as("작품이 없는 공연").isEmpty();
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT w.title FROM works w WHERE w.poster_url IS NULL
+                  AND EXISTS (SELECT 1 FROM performances p WHERE p.work_id = w.id)""", String.class)).as("포스터가 없는 작품").isEmpty();
+        // 포스터 파일은 프론트엔드에 있다. 공연 주기 생성의 작품 포스터는 PosterFilesTest가 파일이 있는지 본다. 시드 파일의 작품도 그 포스터만 쓴다.
+        assertThat(jdbcTemplate.queryForList("SELECT DISTINCT poster_url FROM works WHERE poster_url IS NOT NULL", String.class))
+                .isSubsetOf(PerformanceSchedule.productions().stream().map(PerformanceSchedule.Production::posterUrl).toList());
+    }
+
+    @Test
+    @DisplayName("시드의 작품별 공연 목록(GET /api/works)에는 작품이 2개 이상이고, 작품마다 시작 전 회차가 있다(Issue #96)")
+    void seedHasSeveralWorks() throws Exception {
+        String works = mockMvc.perform(get("/api/works"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        List<Number> ids = JsonPath.read(works, "$[*].id");
+        assertThat(ids).hasSizeGreaterThanOrEqualTo(2);
+        List<Integer> performanceCounts = JsonPath.read(works, "$[*].performances.length()");
+        assertThat(performanceCounts).allSatisfy(count -> assertThat(count).isPositive());
     }
 
     @Test

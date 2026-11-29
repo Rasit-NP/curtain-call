@@ -184,7 +184,7 @@ class ProdProfileTest {
     }
 
     @Test
-    @DisplayName("prod로 뜨면 따로 설정하지 않아도 공연 주기 생성이 돌아, 공연장마다 시작 전 공연이 있고 공연 좌석은 공연장 배치와 같으며 포스터가 있다(Issue #73, #83)")
+    @DisplayName("prod로 뜨면 따로 설정하지 않아도 공연 주기 생성이 돌아, 공연장마다 시작 전 공연이 있고 공연 좌석은 공연장 배치와 같으며 포스터가 있는 작품을 가리킨다(Issue #73, #83, #96)")
     void upcomingPerformancesAreGeneratedAtStartup() throws Exception {
         assertThat(context.getBeanNamesForType(PerformanceGenerationScheduler.class)).hasSize(1);
         Timestamp now = Timestamp.from(clock.instant());
@@ -208,9 +208,14 @@ class ProdProfileTest {
                      SELECT p.id, s.seat_row, s.seat_number, s.grid_row, s.grid_column
                        FROM performances p JOIN seats s ON s.performance_id = p.id)
                 ) AS mismatches""", Integer.class)).as("배치와 다른 공연 좌석").isZero();
-        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM performances WHERE poster_url IS NULL", Integer.class))
+        // 포스터는 작품에 있다(Issue #96). 모든 공연이 작품을 가리키고 그 작품에 포스터가 있어야 한다.
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM performances p LEFT JOIN works w ON w.id = p.work_id WHERE w.poster_url IS NULL""", Integer.class))
                 .as("포스터가 없는 공연(Issue #83)").isZero();
         mockMvc.perform(get("/api/performances"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", not(empty())));
+        mockMvc.perform(get("/api/works"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", not(empty())));
     }
