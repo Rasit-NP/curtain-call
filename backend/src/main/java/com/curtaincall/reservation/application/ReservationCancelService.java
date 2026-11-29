@@ -1,0 +1,91 @@
+package com.curtaincall.reservation.application;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.curtaincall.common.api.ApiException;
+import com.curtaincall.common.api.ErrorCode;
+import com.curtaincall.payment.domain.Payment;
+import com.curtaincall.payment.domain.PaymentRepository;
+import com.curtaincall.payment.domain.RefundGateway;
+import com.curtaincall.performance.domain.Performance;
+import com.curtaincall.performance.domain.PerformanceRepository;
+import com.curtaincall.performance.domain.Seat;
+import com.curtaincall.performance.domain.SeatRepository;
+import com.curtaincall.reservation.domain.Cancellation;
+import com.curtaincall.reservation.domain.Reservation;
+import com.curtaincall.reservation.domain.ReservationRepository;
+
+/**
+ * 예매 취소(spec 6.13, R9). 내 예매 전체를 취소하고 결제 금액 전액을 모의 환불한다. 한 트랜잭션(READ COMMITTED)에서 처리한다.
+ *
+ * <p>동시성은 DB 행 잠금으로 보장한다(spec 2.4, 결정 0361). JVM 안의 락은 쓰지 않는다. 잠금 순서(사용자 행 → 선점 행 → 예매 행 → 좌석) 중
+ * 예매 행 → 그 예매의 좌석(id 오름차순)만 잠근다. 취소는 보유 좌석 수를 줄이기만 하므로 사용자 행을, 선점을 바꾸지 않으므로 선점 행을 잠그지 않는다.
+ * <ol>
+ *   <li>예매 행: 같은 예매의 취소를 한 줄로 세운다. 앞 요청이 취소를 마쳤으면 나중 요청은 CANCELED를 읽고 환불 없이 204로 끝나므로 환불은 한 번이다.</li>
+ *   <li>좌석: 모의 환불을 기다리는 동안 그 좌석을 담은 선점은 취소가 끝날 때까지 기다렸다가, 승인됐으면 선점되고 거절됐으면 SOLD를 읽어 409다.</li>
+ *   <li>현재 시각: 모두 잠근 뒤 한 번 읽는다. 잠금을 기다리는 동안 마감이 지났으면 거절하고, 판정을 통과했으면 모의 환불이 늦게 끝나도 취소를 마친다.</li>
+ * </ol>
+ */
+@Service
+public class ReservationCancelService {
+
+    private final Clock clock;
+    private final ReservationRepository reservationRepository;
+    private final SeatRepository seatRepository;
+    private final PerformanceRepository performanceRepository;
+    private final PaymentRepository paymentRepository;
+    private final RefundGateway refundGateway;
+
+    public ReservationCancelService(Clock clock, ReservationRepository reservationRepository, SeatRepository seatRepository,
+            PerformanceRepository performanceRepository, PaymentRepository paymentRepository, RefundGateway refundGateway) {
+        this.clock = clock;
+        this.reservationRepository = reservationRepository;
+        this.seatRepository = seatRepository;
+        this.performanceRepository = performanceRepository;
+        this.paymentRepository = paymentRepository;
+        this.refundGateway = refundGateway;
+    }
+
+    /**
+     * 오류 순서(spec 6.13, 401은 보안 설정, 400은 컨트롤러의 경로 값 해석): 404 NOT_FOUND(예매가 없음, 다른 사용자의 예매) → 이미 취소한 예매는 아무것도 바꾸지 않고
+     * 끝(204, 시작한 공연이어도) → 409 PERFORMANCE_STARTED(R7) → 409 CANCEL_DEADLINE_PASSED(R9) → 402 REFUND_FAILED. 409와 402는 아무것도 바꾸지 않고,
+     * 409는 모의 환불을 부르지 않는다. 승인되면 예매 CANCELED(+취소 시각), 좌석 AVAILABLE, 결제 REFUNDED이고 선점은 PAID 그대로다(spec 2.3).
+     */
+    @Transactional
+    public void cancel(long userId, long reservationId) {
+        Reservation reservation = reservationRepository.lockById(reservationId)
+                .filter(found -> found.getUserId() == userId)
+                .orElseThrow(ReservationQueryService::reservationNotFound);
+        if (reservation.isCanceled()) {
+            return;
+        }
+        List<Seat> seats = seatRepository.lockByPerformanceIdAndIdInOrderById(reservation.getPerformanceId(), reservation.getSeatIds());
+
+        // 시작(R7)과 마감(R9)은 모두 잠근 뒤 한 번 읽은 현재 시각으로 판정한다. 시작했으면 마감보다 먼저 알린다(현장에서도 취소할 수 없다).
+        Instant now = clock.instant();
+        Performance performance = performanceRepository.findWithVenueAndWorkById(reservation.getPerformanceId()).orElseThrow();
+        switch (Cancellation.at(performance, now)) {
+            case CLOSED -> throw new ApiException(ErrorCode.PERFORMANCE_STARTED);
+            case ON_SITE -> throw new ApiException(ErrorCode.CANCEL_DEADLINE_PASSED);
+            case AVAILABLE -> {
+                // 앱으로 취소할 수 있다.
+            }
+        }
+
+        RefundGateway.Result result = refundGateway.refund(new RefundGateway.Request(userId, reservation.getId(), reservation.getAmount()));
+        if (result == RefundGateway.Result.DECLINED) {
+            throw new ApiException(ErrorCode.REFUND_FAILED);
+        }
+
+        reservation.cancel(now);
+        seats.forEach(Seat::cancelSale);
+        Payment payment = paymentRepository.findByReservationId(reservation.getId())
+                .orElseThrow(() -> new IllegalStateException("예매의 승인된 결제가 없다: " + reservation.getId()));
+        payment.refund();
+    }
+}

@@ -62,4 +62,32 @@ class SeatTest {
         sold.sell(31L);
         assertThatThrownBy(() -> sold.sell(31L)).isInstanceOf(IllegalStateException.class);
     }
+
+    @Test
+    @DisplayName("R9: 예매 취소가 승인되면 판매한 좌석(SOLD)은 AVAILABLE이 되고 holdId는 비어 있다")
+    void cancelSaleMakesSoldSeatAvailable() {
+        Seat seat = new Seat();
+        seat.holdBy(31L);
+        seat.sell(31L);
+
+        seat.cancelSale();
+
+        assertThat(seat.getStatus()).isEqualTo(SeatStatus.AVAILABLE);
+        assertThat(seat.getHoldId()).isNull();
+    }
+
+    @Test
+    @DisplayName("R9: SOLD가 아닌 좌석(AVAILABLE, HELD)은 판매를 취소할 수 없다")
+    void onlySoldSeatSaleCanBeCanceled() {
+        Seat held = new Seat();
+        held.holdBy(31L);
+        Seat available = new Seat();
+        available.holdBy(31L);
+        available.release();
+
+        assertThatThrownBy(held::cancelSale).isInstanceOf(IllegalStateException.class);
+        assertThat(held.getStatus()).isEqualTo(SeatStatus.HELD);
+        assertThat(held.getHoldId()).isEqualTo(31L);
+        assertThatThrownBy(available::cancelSale).isInstanceOf(IllegalStateException.class);
+    }
 }

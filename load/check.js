@@ -6,6 +6,8 @@
 // - R1: 서로 다른 사용자 20명이 한 좌석을 동시에 선점하면 201은 1건, 나머지는 409 SEAT_ALREADY_HELD. 같은 두 좌석을 반대 순서로 담은 묶음도 본다.
 // - R5: 같은 사용자가 같은 멱등 키로 결제 10건을 동시에 보내면 모두 같은 201이고 예매는 1건.
 // - R8: 같은 아이디, 또는 대소문자·NFC/NFD만 다른 같은 닉네임으로 가입 10건이 동시에 오면 201은 1건, 나머지는 409 USERNAME_TAKEN·NICKNAME_TAKEN.
+// - R9: 같은 사용자가 예매 1건의 취소 10건을 동시에 보내면 모두 204이고, 그 예매는 내 예매에서 빠지며 좌석은 AVAILABLE이다(Issue #104).
+//   모의 환불이 한 번만 불렸는지는 HTTP로 볼 수 없어 백엔드 동시성 테스트(ReservationCancelConcurrencyTest)가 본다.
 // - 모든 시나리오에서 5xx·연결 실패는 0건이다.
 //
 // '동시에'는 http.batch다: 요청마다 연결을 따로 열어 한꺼번에 보낸다(batchPerHost를 요청 수보다 크게 둔다).
@@ -17,7 +19,7 @@ import exec from 'k6/execution';
 import { Counter } from 'k6/metrics';
 
 import {
-  availableSeatIds, body, code, getHold, holdRequest, idempotencyKey, listPerformances, myReservations, paymentRequest,
+  availableSeatIds, body, cancelRequest, code, getHold, holdRequest, idempotencyKey, listPerformances, myReservations, paymentRequest,
   performanceDetail, release, sendBatch, seatsById, signUpAll, signupRequest, tally,
 } from './lib/api.js';
 
@@ -29,10 +31,16 @@ const R5_ROUNDS = 5;
 const R5_REQUESTS = 10; // 한 라운드에 같은 키로 보내는 결제 수
 const R8_ROUNDS = 3; // 아이디 라운드와 닉네임 라운드를 각각 이만큼
 const R8_REQUESTS = 10;
+const R9_ROUNDS = 5;
+const R9_REQUESTS = 10; // 한 라운드에 같은 예매로 보내는 취소 수
+const R9_SEATS = 2; // 라운드마다 예매하는 좌석 수
+// R9: 시작 20분 전부터는 취소할 수 없다. 검사 중에 마감이 오지 않게 시작까지 이보다 많이 남은 공연만 고른다.
+const R9_MIN_LEAD_MS = 60 * 60 * 1000;
 
 const r1RoundsPassed = new Counter('r1_rounds_passed');
 const r5RoundsPassed = new Counter('r5_rounds_passed');
 const r8RoundsPassed = new Counter('r8_rounds_passed');
+const r9RoundsPassed = new Counter('r9_rounds_passed');
 
 export const options = {
   scenarios: {
@@ -40,6 +48,7 @@ export const options = {
     r1_same_seat: { executor: 'per-vu-iterations', vus: 1, iterations: R1_ROUNDS, exec: 'r1SameSeat', maxDuration: '2m' },
     r5_same_key: { executor: 'per-vu-iterations', vus: 1, iterations: R5_ROUNDS, exec: 'r5SameKey', maxDuration: '2m' },
     r8_same_account: { executor: 'per-vu-iterations', vus: 1, iterations: R8_ROUNDS * 2, exec: 'r8SameAccount', maxDuration: '2m' },
+    r9_same_reservation: { executor: 'per-vu-iterations', vus: 1, iterations: R9_ROUNDS, exec: 'r9SameReservation', maxDuration: '2m' },
   },
   // http.batch가 요청 수만큼 연결을 열어 함께 보내게 한다(기본값은 호스트당 6개).
   batch: 50,
@@ -49,18 +58,21 @@ export const options = {
     r1_rounds_passed: [`count==${R1_ROUNDS}`],
     r5_rounds_passed: [`count==${R5_ROUNDS}`],
     r8_rounds_passed: [`count==${R8_ROUNDS * 2}`],
+    r9_rounds_passed: [`count==${R9_ROUNDS}`],
     server_errors: ['count==0'],
     'checks{rule:R1}': ['rate==1'],
     'checks{rule:R5}': ['rate==1'],
     'checks{rule:R8}': ['rate==1'],
+    'checks{rule:R9}': ['rate==1'],
   },
   summaryTrendStats: ['avg', 'med', 'p(95)', 'p(99)', 'max'],
 };
 
-/** 빈 좌석이 need석 이상인 공연을 앞에서부터 찾는다. exclude의 공연은 건너뛴다. */
-function findPerformance(need, exclude) {
+/** 빈 좌석이 need석 이상인 공연을 앞에서부터 찾는다. exclude의 공연과 시작까지 minLeadMs 이하로 남은 공연은 건너뛴다. */
+function findPerformance(need, exclude, minLeadMs = 0) {
   for (const p of listPerformances()) {
     if (exclude.indexOf(p.id) >= 0) continue;
+    if (Date.parse(p.startsAt) - Date.now() <= minLeadMs) continue;
     const seats = availableSeatIds(performanceDetail(p.id));
     if (seats.length >= need) return { id: p.id, seats: seats.slice(0, need) };
   }
@@ -74,8 +86,11 @@ export function setup() {
   const r5Tokens = signUpAll(
     Array.from({ length: R5_ROUNDS }, (_, i) => ({ username: `r5u${pad(i)}`, nickname: `R5관객${pad(i)}` })), 10);
   const r1Perf = findPerformance(R1_SINGLE_ROUNDS + R1_BUNDLE_ROUNDS * 2, []);
+  const r9Tokens = signUpAll(
+    Array.from({ length: R9_ROUNDS }, (_, i) => ({ username: `r9u${pad(i)}`, nickname: `R9관객${pad(i)}` })), 10);
   const r5Perf = findPerformance(R5_ROUNDS, [r1Perf.id]);
-  return { r1Tokens, r5Tokens, r1Perf, r5Perf };
+  const r9Perf = findPerformance(R9_ROUNDS * R9_SEATS, [r1Perf.id, r5Perf.id], R9_MIN_LEAD_MS);
+  return { r1Tokens, r5Tokens, r9Tokens, r1Perf, r5Perf, r9Perf };
 }
 
 /** R1 한 라운드: 20명이 같은 좌석(또는 같은 두 좌석을 반대 순서로 담은 묶음)을 동시에 선점한다. */
@@ -192,5 +207,43 @@ export function r8SameAccount() {
     r8RoundsPassed.add(1);
   } else {
     console.error(`R8 라운드 ${round}(${byUsername ? '아이디' : '닉네임'}): ${tally(responses)}`);
+  }
+}
+
+/** R9 한 라운드: 한 사용자가 예매 1건(2석)의 취소를 동시에 10번 보낸다. */
+export function r9SameReservation(data) {
+  const round = exec.scenario.iterationInTest;
+  const token = data.r9Tokens[round];
+  const perf = data.r9Perf;
+  const seatIds = perf.seats.slice(round * R9_SEATS, (round + 1) * R9_SEATS);
+
+  const hold = sendBatch([holdRequest(token, perf.id, seatIds)])[0];
+  if (hold.status !== 201) {
+    throw new Error(`R9 라운드 ${round}: 예매할 선점을 만들지 못했다: ${hold.status} ${hold.body}`);
+  }
+  const paid = sendBatch([paymentRequest(token, body(hold).id, idempotencyKey(`r9-${round}`))])[0];
+  if (paid.status !== 201) {
+    throw new Error(`R9 라운드 ${round}: 취소할 예매를 만들지 못했다: ${paid.status} ${paid.body}`);
+  }
+  const reservationId = body(paid).reservation.id;
+
+  const responses = sendBatch(Array.from({ length: R9_REQUESTS }, () => cancelRequest(token, reservationId)));
+  const allNoContent = responses.every((res) => res.status === 204);
+  const serverFailures = responses.filter((res) => res.status === 0 || res.status >= 500).length;
+  const reservations = body(myReservations(token));
+  const removed = Array.isArray(reservations) && reservations.every((r) => r.id !== reservationId);
+  const seats = seatsById(performanceDetail(perf.id));
+  const released = seatIds.every((id) => seats[id] && seats[id].status === 'AVAILABLE');
+
+  const ok = check(null, {
+    [`R9: 같은 예매에 취소 ${R9_REQUESTS}건이 동시에 오면 모두 204다`]: () => allNoContent,
+    'R9: 같은 예매에 취소가 동시에 와도 5xx·연결 실패는 0건이다': () => serverFailures === 0,
+    'R9: 같은 예매를 동시에 취소한 뒤 그 예매는 내 예매에서 빠지고 좌석은 AVAILABLE이다': () => removed && released,
+  }, { rule: 'R9' });
+  if (ok) {
+    r9RoundsPassed.add(1);
+  } else {
+    console.error(`R9 라운드 ${round}(예매 ${reservationId}, 좌석 ${seatIds.join(',')}): ${tally(responses)}, `
+      + `내 예매에서 ${removed ? '빠짐' : '남음'}, 좌석 ${released ? 'AVAILABLE' : seatIds.map((id) => (seats[id] ? seats[id].status : '없음')).join(',')}`);
   }
 }

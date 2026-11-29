@@ -12,10 +12,10 @@ k6는 실행마다 띄운 실제 서버(e2e 프로필, 임시 PostgreSQL)에 HTT
 |---|---|---|
 | 명령 | `./scripts/verify.sh load` | `./scripts/verify.sh load-full`, 수동 실행 워크플로 `Load` |
 | 언제 | 전체 검증(`./scripts/verify.sh`)과 PR CI마다(E2E 뒤) | 사람이 수동으로(로드맵 7단계 재측정 포함) |
-| 시나리오 | `load/check.js`: R1·R5·R8 동시 요청 라운드 | `load/full.js`: 데우기 → 매진 경쟁 → 선점·해제 반복 → 끝난 뒤 정합성 |
+| 시나리오 | `load/check.js`: R1·R5·R8·R9 동시 요청 라운드 | `load/full.js`: 데우기 → 매진 경쟁 → 선점·해제 반복 → 끝난 뒤 정합성 |
 | 실패 기준 | 라운드마다 규칙의 결과와 DB 최종 상태, 5xx 0건 | 5xx 0건, 정해지지 않은 응답 0건, 끝난 뒤 불일치 0건, 같은 키 재결제 불일치 0건 |
 | 지연 시간 | 기록만(k6 요약) | 기록만(`load/results/full-report.md`) |
-| 결정 | [0310](decisions/0310-k6-runner.md), [0311](decisions/0311-load-pr-check.md) | [0310](decisions/0310-k6-runner.md), [0312](decisions/0312-load-full-when-to-run.md), [0313](decisions/0313-load-full-scenario.md) |
+| 결정 | [0310](decisions/0310-k6-runner.md), [0311](decisions/0311-load-pr-check.md), [0373](decisions/0373-r9-cancel-impl.md)(R9) | [0310](decisions/0310-k6-runner.md), [0312](decisions/0312-load-full-when-to-run.md), [0313](decisions/0313-load-full-scenario.md) |
 
 지연 시간을 실패 기준으로 쓰지 않는 것은 사람이 정했다(Issue #91 '이미 정한 정책'). 공용 러너와 개인 기기의 지연 시간은 실행마다 흔들린다.
 
@@ -38,9 +38,12 @@ k6는 실행마다 띄운 실제 서버(e2e 프로필, 임시 PostgreSQL)에 HTT
 | R5 | 5 | 한 사용자가 선점 1건을 같은 멱등 키로 동시에 10번 결제 | 모두 201, 응답(상태·Content-Type·본문)이 모두 같음, 예매 1건, 좌석 SOLD |
 | R8 | 3 | 같은 아이디로 가입 10건 동시 | 201 1건, 나머지 409 `USERNAME_TAKEN` |
 | R8 | 3 | 아이디는 다르고 닉네임이 대소문자·NFC/NFD만 다른 가입 10건 동시 | 201 1건, 나머지 409 `NICKNAME_TAKEN` |
+| R9 | 5 | 한 사용자가 예매 1건(2석)의 취소를 동시에 10번 | 모두 204, 5xx 0건, 그 예매는 내 예매에서 빠지고 좌석 AVAILABLE(Issue #104) |
 
 - '동시에'는 `http.batch`다. 요청마다 연결을 따로 열어 한꺼번에 보낸다. 20명은 DB 연결 풀(10)보다 많아 연결을 기다리는 요청까지 생긴다.
 - 라운드의 검사가 모두 맞아야 그 라운드가 통과하고, 모든 라운드가 통과해야 검사가 통과한다(k6 임계값 `rN_rounds_passed: count==라운드 수`).
+- R9의 '환불은 한 번'(모의 환불 호출 횟수)은 HTTP로 볼 수 없어 백엔드 동시성 테스트(`ReservationCancelConcurrencyTest`)가 본다. R9 라운드는 시작까지 1시간보다 많이 남은 공연만 골라
+  검사 중에 취소 마감(시작 20분 전)이 오지 않게 한다.
 
 ### 되돌림 확인(2026-11-29, 이 Mac)
 
@@ -56,6 +59,7 @@ k6는 실행마다 띄운 실제 서버(e2e 프로필, 임시 PostgreSQL)에 HTT
 - 이 Mac: 정확성 검사 단계 약 15초(처음 한 번 k6 받기 1초 남짓, 백엔드 기동 약 3초 포함), 요청 499건. 요청 지연 시간은 실행마다 중앙값 26~31ms, p95 169~283ms였다
   (한꺼번에 보낸 요청이 잠금과 연결 풀에서 줄을 서는 시간, 가입의 비밀번호 해시 포함).
 - CI(PR #95, [실행 46198642195](https://github.com/Rasit-NP/curtain-call/actions/runs/46198642195)): `load-docker`·`load-check` 단계 15.6초(k6 받기, 백엔드 기동 포함). 잡 전체 4분 14초.
+- R9 라운드를 더한 뒤(#104, 이 Mac, 2026-11-29): 요청 576건, 검사 96개 모두 통과, 5xx 0건. 요청 지연 시간 중앙값 18ms, p95 161ms(기록만).
 
 ## 전체 측정
 

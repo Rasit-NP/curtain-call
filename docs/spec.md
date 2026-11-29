@@ -31,7 +31,7 @@ CGV 예매 방식을 따른다.
 | 공연(Performance) | `id`, `workId`, `venueId`, `startsAt`, `price` | 날짜와 시간이 정해진 한 회차다. 작품 하나를 가리키고, 응답의 `title`·`posterUrl`은 그 작품의 것이다. 한 공연장에서 열린다. `price`는 1석 가격(원)이고 전석이 같다. 같은 공연장에 같은 `startsAt`의 공연은 하나뿐이다(유니크 제약, 2.5의 공연 주기 생성). |
 | 좌석(Seat) | `id`, `performanceId`, `row`, `number`, `gridRow`, `gridColumn`, `status`, `holdId` | 공연마다 있고, 공연을 만들 때 그 공연장 배치를 복사한다. 그래서 같은 공연장의 공연은 같은 배치다. (`performanceId`, `row`, `number`)는 고유하고 (`performanceId`, `gridRow`, `gridColumn`)은 겹치지 않는다. 표시 이름은 `{row}{number}`(예: `A3`)다([결정 0080](decisions/0080-frontend-seat-selection-human.md)). 좌석 위치는 아래 '좌석 위치'를 따른다. `status`는 `AVAILABLE`, `HELD`, `SOLD`. `holdId`는 지금 이 좌석을 잡은 선점이고 `HELD`일 때만 있다. 만료된 선점의 좌석을 새 선점이 덮어쓰면 한 좌석이 두 선점의 좌석 목록에 들어 있게 되므로, 좌석을 잡은 선점은 이 값으로 판단한다. |
 | 선점(Hold) | `id`, `userId`, `performanceId`, 좌석 1~4개, `createdAt`, `expiresAt`, `status` | 한 공연의 좌석 묶음을 결제 전에 잡아 둔다. `expiresAt`은 `createdAt` + 5분(R3)이고 늘리지 않는다. `status`는 `ACTIVE`, `RELEASED`, `PAID`. |
-| 예매(Reservation) | `id`, `reservationNumber`, `userId`, `performanceId`, 좌석, `amount`, `reservedAt`, `status`, `canceledAt` | 결제가 승인된 선점으로 만든다. `reservationNumber`(예매번호)는 아래 '예매번호'를 따른다. `status`는 `CONFIRMED`, `CANCELED`이고, 취소하면(R9, 6.13) `CANCELED`가 되고 `canceledAt`이 생긴다. 취소는 예매 전체만 한다(부분 취소 없음). 취소한 예매는 지우지 않지만 API로는 나오지 않는다(6.8, 6.14). 좌석 하나는 취소되지 않은 예매 하나에만 들어간다(같은 좌석을 두 번 파는 것을 DB가 막는다. 취소한 예매의 좌석은 다시 팔 수 있다). |
+| 예매(Reservation) | `id`, `reservationNumber`, `userId`, `performanceId`, 좌석, `amount`, `reservedAt`, `status`, `canceledAt` | 결제가 승인된 선점으로 만든다. `reservationNumber`(예매번호)는 아래 '예매번호'를 따른다. `status`는 `CONFIRMED`, `CANCELED`이고, 취소하면(R9, 6.13) `CANCELED`가 되고 `canceledAt`이 생긴다. 취소는 예매 전체만 한다(부분 취소 없음). 취소한 예매는 지우지 않지만 API로는 나오지 않는다(6.8, 6.14). 좌석 하나는 취소되지 않은 예매 하나에만 들어간다(같은 좌석을 두 번 파는 것을 DB가 막는다. 취소한 예매의 좌석은 다시 팔 수 있다, [결정 0370](decisions/0370-cancel-schema-migration.md)). |
 | 결제(Payment) | `id`, `userId`, `holdId`, `amount`, `status`, `reservationId` | 모의 결제를 부를 때마다 하나 생긴다. `status`는 `SUCCEEDED`, `FAILED`, `REFUNDED`. 승인되면 `reservationId`가 있다. 예매를 취소해 모의 환불이 승인되면 그 예매의 결제가 `SUCCEEDED` → `REFUNDED`가 된다(2.3). |
 | 멱등 기록(IdempotencyRecord) | `userId`, `idempotencyKey`, `holdId`, 저장한 응답, `createdAt` | 검증을 통과한 결제 요청마다 하나 생긴다. (`userId`, `idempotencyKey`)는 유니크다(R5). 같은 키로 다시 요청하면 돌려줄 응답(상태 코드와 본문)을 저장한다(6.7.1). |
 
@@ -40,7 +40,7 @@ CGV 예매 방식을 따른다.
 격자 크기는 따로 두지 않고, 좌석 위치의 최댓값으로 정한다(`gridRow` 최댓값 = 줄 수, `gridColumn` 최댓값 = 칸 수). 방향과 크기는 [결정 0051](decisions/0051-seat-grid-orientation-and-size.md)이다.
 
 **예매번호**: 서버가 예매를 만들 때 무작위로 만들고, 모든 예매(취소한 예매 포함)에서 고유하다. 형식은 `YYYY-MMDD-NNNN-NNNN`이다.
-앞 8자리는 예매한 날짜(`reservedAt`의 한국 날짜), 뒤 8자리는 무작위 숫자다(예: `2026-1201-4839-2071`). 만드는 방법(겹치면 다시 만들기 등)은 백엔드 Issue가 정한다.
+앞 8자리는 예매한 날짜(`reservedAt`의 한국 날짜), 뒤 8자리는 무작위 숫자다(예: `2026-1201-4839-2071`). 무작위 숫자를 뽑아 이미 쓰인 번호면 다시 뽑는다([결정 0371](decisions/0371-reservation-number-generation.md)).
 예매번호가 생기기 전에 만든 예매(배포 서버 포함)에도 새 마이그레이션이 같은 형식으로 채운다([결정 0360](decisions/0360-reservation-cancel-adopted.md)).
 
 ### 2.2 판정 규칙
@@ -519,7 +519,7 @@ Idempotency-Key: 6f1c2e7a-0b5d-4c1e-9a7f-2d3b4c5e6f70
 
 예매 취소(6.13, R9)가 부른다. 모의 결제(6.7.2)처럼 흉내 낸다([결정 0360](decisions/0360-reservation-cancel-adopted.md)).
 
-- 모의 환불이 승인과 거절을 흉내 낸다. 실제 PG는 부르지 않는다. 인터페이스를 `PaymentGateway`에 더할지 따로 둘지는 백엔드 Issue가 정한다.
+- 모의 환불이 승인과 거절을 흉내 낸다. 실제 PG는 부르지 않는다. 인터페이스는 `PaymentGateway`와 따로 둔 `RefundGateway`이고, 구현은 `FakeRefundGateway`다([결정 0372](decisions/0372-refund-gateway.md)).
 - 테스트가 아닌 프로필(`local`, `e2e`, `prod`)에서는 항상 승인한다. 그래서 화면에서 환불 거절을 일으키는 방법은 없다(8장).
 - 테스트에서는 다음을 할 수 있어야 한다. 아무것도 지정하지 않으면 승인한다.
   - 다음 호출의 결과를 거절로 지정한다(`402 REFUND_FAILED`).
@@ -646,8 +646,8 @@ Idempotency-Key: 6f1c2e7a-0b5d-4c1e-9a7f-2d3b4c5e6f70
 4~7번의 현재 시각은 같은 값이고, 잠금(2.4)을 모두 건 뒤에 읽는다(결제 6.7과 같다). 모의 환불이 승인되면 예매는 `CANCELED`, 좌석은 `AVAILABLE`, 결제는 `REFUNDED`가 된다(2.3).
 
 - 오류 응답의 모양은 다른 엔드포인트와 같다(3.1). 예: `{ "status": 409, "code": "CANCEL_DEADLINE_PASSED", "detail": "공연 시작 20분 전부터는 현장에서만 취소할 수 있습니다." }`
-- 새 오류 코드 두 개(`402 REFUND_FAILED`, `409 CANCEL_DEADLINE_PASSED`)는 이 명세에 먼저 정했다. 루트 `CLAUDE.md` 'API 오류 코드' 표, 백엔드 `ErrorCode`,
-  프론트엔드 문구 파일(7.6)에는 백엔드 Issue가 함께 더한다. 두 영역의 테스트(`ErrorCodeTest`, `errorMessages.test.ts`)가 그 표를 읽어, 표만 먼저 바꾸면 실패하기 때문이다.
+- 새 오류 코드 두 개(`402 REFUND_FAILED`, `409 CANCEL_DEADLINE_PASSED`)는 이 명세(Issue #102)에서 정하고, 루트 `CLAUDE.md` 'API 오류 코드' 표,
+  백엔드 `ErrorCode`, 프론트엔드 문구 파일(7.6)에는 Issue #104가 함께 더했다.
 - `PERFORMANCE_STARTED`(5번)가 `CANCEL_DEADLINE_PASSED`(6번)보다 먼저다. 시작한 공연은 마감도 지났지만, 현장에서도 취소할 수 없으므로 시작했다는 것을 알린다.
 - 이미 취소한 예매(4번)는 공연 시작·마감보다 먼저 본다. 같은 예매에 보낸 앞 요청이 취소를 마쳤으면 나중 요청도 같은 `204`를 받게 하려는 것이다(R9 "모두 같은 결과").
 - 같은 예매에 다시 보내도 환불이 두 번 되지 않는다. 그래서 화면은 응답을 받지 못했을 때 다시 보낼 수 있게 둔다(이미 취소됐으면 `204`, 7.12).
@@ -867,7 +867,6 @@ Idempotency-Key: 6f1c2e7a-0b5d-4c1e-9a7f-2d3b4c5e6f70
 | `INTERNAL_ERROR` | 일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요. |
 | (응답 없음) | 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요. |
 
-- `REFUND_FAILED`·`CANCEL_DEADLINE_PASSED`(R9) 두 줄은 이 명세에 먼저 적었고, 문구 파일에는 백엔드 Issue가 루트 `CLAUDE.md` 오류 코드 표와 함께 더한다(6.13).
 - 예매 취소(7.12)의 `409 PERFORMANCE_STARTED`에는 위 문구('예매할 수 없습니다')를 쓰지 않고 '시작한 공연은 취소할 수 없습니다.'를 보여 준다. 취소 화면에 맞지 않기 때문이다.
 
 ### 7.7 공연 목록

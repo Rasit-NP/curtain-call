@@ -4,6 +4,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -14,6 +15,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public class TestPayments {
 
     private final JdbcTemplate jdbcTemplate;
+    /** SQL로 직접 넣는 예매의 예매번호 뒤 8자리. 테스트마다 테이블을 비우지만 JVM 안에서 계속 늘려 쓰므로 언제나 겹치지 않는다. */
+    private final AtomicInteger reservationNumberSequence = new AtomicInteger();
 
     public TestPayments(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
@@ -35,10 +38,36 @@ public class TestPayments {
                 "SELECT seat_id FROM reservation_seats WHERE reservation_id = ? ORDER BY seat_id", Long.class, reservationId);
     }
 
-    /** 예매 행 하나(user_id, performance_id, hold_id, amount, reserved_at). */
+    /** 예매 행 하나(user_id, performance_id, hold_id, amount, reserved_at, status, canceled_at, reservation_number). */
     public Map<String, Object> reservation(long reservationId) {
-        return jdbcTemplate.queryForMap(
-                "SELECT user_id, performance_id, hold_id, amount, reserved_at FROM reservations WHERE id = ?", reservationId);
+        return jdbcTemplate.queryForMap("""
+                SELECT user_id, performance_id, hold_id, amount, reserved_at, status, canceled_at, reservation_number
+                FROM reservations WHERE id = ?""", reservationId);
+    }
+
+    /** 예매의 상태(CONFIRMED·CANCELED, 응답에 나오지 않는 내부 상태). */
+    public String reservationStatus(long reservationId) {
+        return jdbcTemplate.queryForObject("SELECT status FROM reservations WHERE id = ?", String.class, reservationId);
+    }
+
+    /** 예매의 취소 시각. 취소하지 않았으면 null. */
+    public @Nullable Timestamp reservationCanceledAt(long reservationId) {
+        return jdbcTemplate.queryForObject("SELECT canceled_at FROM reservations WHERE id = ?", Timestamp.class, reservationId);
+    }
+
+    /** 예매의 예매번호. */
+    public String reservationNumber(long reservationId) {
+        return jdbcTemplate.queryForObject("SELECT reservation_number FROM reservations WHERE id = ?", String.class, reservationId);
+    }
+
+    /** 모든 예매의 예매번호(예매 id 오름차순). */
+    public List<String> reservationNumbers() {
+        return jdbcTemplate.queryForList("SELECT reservation_number FROM reservations ORDER BY id", String.class);
+    }
+
+    /** 예매의 결제 상태(SUCCEEDED·REFUNDED). 예매 하나에 승인된 결제는 하나다(uk_payments_reservation). */
+    public String paymentStatusOfReservation(long reservationId) {
+        return jdbcTemplate.queryForObject("SELECT status FROM payments WHERE reservation_id = ?", String.class, reservationId);
     }
 
     /** 모든 결제 행의 수. */
@@ -87,11 +116,28 @@ public class TestPayments {
                 VALUES (?, ?, ?, ?, ?, ?)""", userId, idempotencyKey, holdId, responseStatus, responseBody, Timestamp.from(createdAt));
     }
 
-    /** 예매 행을 SQL로 직접 만들고 id를 돌려준다(스키마 제약 테스트용). 좌석은 {@link #insertReservationSeat}로 따로 넣는다. */
+    /**
+     * 취소하지 않은(CONFIRMED) 예매 행을 SQL로 직접 만들고 id를 돌려준다(스키마 제약 테스트용). 예매번호는 겹치지 않게 정해 준다.
+     * 좌석은 {@link #insertReservationSeat}로 따로 넣는다.
+     */
     public long insertReservation(long userId, long performanceId, long holdId, long amount, Instant reservedAt) {
+        String digits = String.format("%08d", reservationNumberSequence.incrementAndGet());
+        String number = "2026-0101-" + digits.substring(0, 4) + "-" + digits.substring(4);
+        return insertReservation(userId, performanceId, holdId, amount, reservedAt, number);
+    }
+
+    /** 예매번호를 정해 취소하지 않은(CONFIRMED) 예매 행을 SQL로 직접 만들고 id를 돌려준다(스키마 제약 테스트용). */
+    public long insertReservation(long userId, long performanceId, long holdId, long amount, Instant reservedAt, String reservationNumber) {
         return insert("""
-                INSERT INTO reservations (user_id, performance_id, hold_id, amount, reserved_at)
-                VALUES (?, ?, ?, ?, ?) RETURNING id""", userId, performanceId, holdId, amount, Timestamp.from(reservedAt));
+                INSERT INTO reservations (user_id, performance_id, hold_id, amount, reserved_at, status, reservation_number)
+                VALUES (?, ?, ?, ?, ?, 'CONFIRMED', ?) RETURNING id""",
+                userId, performanceId, holdId, amount, Timestamp.from(reservedAt), reservationNumber);
+    }
+
+    /** 예매 행의 상태·취소 시각을 SQL로 직접 바꾼다(스키마 제약 테스트용). */
+    public void updateReservationStatus(long reservationId, String status, @Nullable Instant canceledAt) {
+        jdbcTemplate.update("UPDATE reservations SET status = ?, canceled_at = ? WHERE id = ?",
+                status, canceledAt == null ? null : Timestamp.from(canceledAt), reservationId);
     }
 
     /** 예매에 좌석 하나를 SQL로 직접 넣는다(스키마 제약 테스트용). */

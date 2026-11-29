@@ -1,6 +1,6 @@
 # 뮤테이션 테스트(PIT) 보고서
 
-규칙 코드(R1~R6, 뒤에 R7·R8을 더함)의 테스트가 결과를 제대로 검증하는지 PIT로 잰 기록이다. Issue [#69](https://github.com/Rasit-NP/curtain-call/issues/69)에서 기준선을 재고,
+규칙 코드(R1~R6, 뒤에 R7·R8·R9를 더함)의 테스트가 결과를 제대로 검증하는지 PIT로 잰 기록이다. Issue [#69](https://github.com/Rasit-NP/curtain-call/issues/69)에서 기준선을 재고,
 살아남은 변이를 분류해 테스트를 보강한 뒤 다시 쟀다. 로드맵 7단계에서 같은 명령·설정으로 다시 재고 이 문서에 이어 적는다.
 
 뮤테이션 테스트는 운영 코드를 조금씩 바꾼 변이(예: `<=`를 `<`로, 조건을 늘 참으로, 반환값을 null로)를 만들고 테스트를 돌린다.
@@ -194,6 +194,11 @@ PIT는 컴파일된 바이트코드만 바꾼다. 다음은 바이트코드 밖(
 | R8 같은 닉네임은 대소문자 무시: 조회 | `UserRepository.existsByNicknameIgnoringCase`의 `lower(u.nickname) = lower(:nickname)` | JPQL 문자열 | `SignupApiTest` R8 대소문자 3개, `SignupConcurrencyTest` 대소문자 2개 | 위와 함께 확인 |
 | 회원가입 입력 규칙의 경계(4·20자, 8·64자, 2·10자, 허용 문자) | `NewAccount`의 정규식 | 문자열 | `NewAccountTest`(79개), `SignupApiTest`의 경계값·400 테스트 | 규칙 밖 명세 동작(뼈대로 25개 실패를 먼저 봄) |
 | R8 같은 닉네임은 NFC로 판정 | `NewAccount.parse`의 `Normalizer.normalize` 호출 | 반환값이 있는 호출이라 `STRONGER`의 void 호출 지우기 대상이 아니다 | `NewAccountTest` NFC 2개, `SignupApiTest`·`SignupConcurrencyTest`의 NFC 테스트 | NFC 바꾸기 빼기: 4개 실패(#83) |
+| R9 같은 예매의 취소는 환불 한 번: 예매 행 잠금 | `ReservationRepository.lockById`의 `@Lock(PESSIMISTIC_WRITE)` | 애노테이션 | `ReservationCancelConcurrencyTest` R9 '같은 예매 취소 10개 동시(5회)', '앞 취소의 환불 거절 뒤 나중 취소' | #104: 잠그지 않는 조회로 바꾸자 동시 취소 10건 중 9건이 500 |
+| R9 취소 중에는 그 좌석을 선점하지 못함: 좌석 잠금 | 취소가 부르는 `SeatRepository.lockByPerformanceIdAndIdInOrderById` | 애노테이션. 호출은 반환값이 있어 `STRONGER`의 void 호출 지우기 대상이 아니다 | `ReservationCancelConcurrencyTest` R9 '취소 중 선점'(환불 승인·거절) | #104: `findAllById`로 바꾸자 두 경우 모두 실패(선점이 기다리지 않음) |
+| R9 취소한 예매는 내 예매에서 뺌 | `ReservationRepository.findWithSeatIdsByUserIdLatestFirst`의 `r.status = CONFIRMED` | JPQL 문자열 | `ReservationApiTest` '취소한 예매는 내 예매에서 빠지고' | #104: 조건을 빼자 2건 대신 3건 |
+| R9 좌석 하나는 취소하지 않은 예매 하나에만, 취소한 좌석은 다시 판매 | `V10` `reservation_seats.reservation_status`의 `ON UPDATE CASCADE` 복합 외래 키와 `uk_reservation_seats_seat_confirmed`(부분 유니크) | 마이그레이션 | `ReservationSchemaTest` '좌석 하나는 취소하지 않은 예매 하나에만', `ReservationCancelApiTest` R9 '취소로 풀린 좌석은 곧바로' | #104: 부분 인덱스를 전체 유니크로 바꾸자 풀린 좌석의 결제가 201 대신 500 |
+| R9 마감은 시작 20분 전 | `Cancellation.DEADLINE_BEFORE_START = Duration.ofMinutes(20)` | 정적 초기화(위 R3의 5분과 같다) | `CancellationTest` R9 경계 2개, `ReservationCancelApiTest` 마감 경계 | 마감 비교를 '이후'로 바꾸자 경계 테스트 실패(#104) |
 | 요청 검증(400) | `CreateHoldRequest`·`PayRequest`의 `@Positive`, `@NotEmpty`, `@UniqueElements` | 애노테이션 | `HoldApiTest`·`PaymentApiTest`의 400 테스트 | 규칙 밖 명세 동작 |
 
 ## R7 대상 추가(#73, 2026-11-28)
@@ -270,10 +275,42 @@ PIT는 컴파일된 바이트코드만 바꾼다. 다음은 바이트코드 밖(
 - 살아남거나 덮이지 않은 16개는 위 #16~#31과 같은 클래스·분류다. 새로 남은 변이는 없다.
 - 작품별 목록의 R7 경계(`startsAt > :now`)는 공연 목록과 같은 JPQL 문자열이라 PIT가 바꾸지 못한다. 손으로 `>=`로 바꿔 보니 R7 테스트 4개가, 현재 시각 대신 1970년을 넘기게 바꾸니 3개가 실패했다(`docs/history/0096-works-backend.md`).
 
+## R9 대상 추가(#104, 2026-11-29)
+
+예매 취소 규칙 R9를 만들며 측정 대상에 `reservation.domain.Cancellation`(취소 마감 판정)과 `reservation.application.ReservationCancelService`
+(취소의 오류 코드와 순서, 잠금, 상태 전이)를 더했다([결정 0374](decisions/0374-pit-targets-r9.md)). 연산자·스레드·기준(93%)은 그대로다.
+이미 대상인 `Reservation`(취소 전이, R2 예매 몫에서 취소한 예매 빼기), `Seat`(판매 취소), `HoldService`(그 예매 몫), `PaymentService`(예매번호)도 바뀌었다.
+
+| | 작품별 공연 목록(#96) | R9 대상 추가(#104) |
+|---|---|---|
+| 대상 클래스 | 19 | 21 |
+| 변이 | 264 | 297 |
+| 죽음 | 248 | 278(+시간 초과 2, 감지 280) |
+| 살아남음 | 13 | 13 |
+| 덮이지 않음 | 3 | 4 |
+| 점수 | 94%(93.9) | 94%(94.3) |
+| 테스트 강도 | 95%(248/261) | 96%(280/293) |
+| 줄 커버리지(대상 클래스) | 97%(363/376) | 97%(422/435) |
+| PIT가 돌린 테스트 수 | 1,517(변이당 5.75) | 1,683(변이당 5.67) |
+| 실행 시간(`./gradlew pitest`) | 4분 44초 | 6분 0초(`--rerun`, 커버리지 47초) |
+
+- 새 대상 두 클래스의 변이 18개(`Cancellation` 6, `ReservationCancelService` 12) 중 17개가 죽었다. 기존 대상 클래스에서 늘어난 변이 15개도 모두 감지됐다.
+- 시간 초과 2개는 `PaymentService.process`의 시작 판정·만료 판정을 늘 참으로 바꾼 변이다(#96에서는 죽음). 결제가 늘 409가 되므로 모의 결제를 기다리는 동시성 테스트가
+  대기 시간까지 기다린 것으로 보인다. PIT는 감지로 센다.
+- 새로 남은 1개(결정 0374에서 분류):
+
+| # | 클래스·메서드 | 변이 | 분류 | 까닭 |
+|---|---|---|---|---|
+| 32 | `ReservationCancelService.cancel`의 람다 | 예매의 승인된 결제를 찾지 못할 때의 예외를 null로(덮이지 않음) | 죽은 코드 | 결제가 승인될 때 예매와 승인된 결제를 한 트랜잭션에서 함께 만들고, 결제 행을 지우는 기능이 없다 |
+
+- R9의 동시성·DB 보장(예매 행·좌석 잠금, 내 예매의 상태 거르기, 좌석 제약, 마감 20분)은 애노테이션·JPQL·마이그레이션·정적 초기화라 PIT가 바꾸지 못한다.
+  손으로 되돌려 확인했다(위 'PIT가 바꾸지 못하는 보장' 표, 결정 [0373](decisions/0373-r9-cancel-impl.md)).
+- 첫 측정은 도는 동안 같은 체크아웃에서 되돌림 확인 하나를 함께 돌려 `build/classes`가 바뀌어 버렸다. 그 결과는 쓰지 않고 `--rerun`으로 다시 쟀다(위 표의 값).
+
 ## 다시 잴 때(7단계)
 
 1. `main`에서 수동 실행 워크플로 `Mutation`을 돌린다(Actions 화면, 또는 `gh workflow run mutation.yml --ref main`). 로컬에서는 `./scripts/verify.sh mutation`.
 2. 산출물 `mutation-report-<시도>`의 `mutations.xml`로 위 '결과 요약'·'클래스별' 표를 다시 만들고, 이 문서에 날짜와 함께 이어 적는다.
-3. 남은 16개(#16~#31)와 같은지 비교한다. 새로 살아남은 변이는 위 다섯 갈래로 다시 나눈다.
+3. 남은 17개(#16~#32)와 같은지 비교한다. 새로 살아남은 변이는 위 다섯 갈래로 다시 나눈다.
 4. 스프링 시작 코드는 손으로 넣은 변이 S1~S4, J1~J6을 다시 넣어 확인한다.
 5. 측정 대상·연산자·스레드를 바꿨다면 점수를 그대로 비교하지 않는다(결정 0200, 0201).

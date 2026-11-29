@@ -58,12 +58,14 @@ class AuthenticationTest extends IntegrationTest {
                 Arguments.of(HttpMethod.GET, "/api/holds/1"),
                 Arguments.of(HttpMethod.DELETE, "/api/holds/1"),
                 Arguments.of(HttpMethod.POST, "/api/payments"),
-                Arguments.of(HttpMethod.GET, "/api/reservations"));
+                Arguments.of(HttpMethod.GET, "/api/reservations"),
+                Arguments.of(HttpMethod.GET, "/api/reservations/1"),
+                Arguments.of(HttpMethod.POST, "/api/reservations/1/cancel"));
     }
 
     @ParameterizedTest(name = "{0} {1}")
     @MethodSource("protectedFeatureEndpoints")
-    @DisplayName("R6: 토큰 없이 선점·선점 조회·해제·결제·내 예매를 부르면 401 AUTH_REQUIRED다")
+    @DisplayName("R6: 토큰 없이 선점·선점 조회·해제·결제·내 예매·예매 상세·예매 취소를 부르면 401 AUTH_REQUIRED다")
     void featureEndpointsRequireToken(HttpMethod method, String path) throws Exception {
         expectAuthRequired(mockMvc.perform(request(method, path)
                 .contentType(MediaType.APPLICATION_JSON)

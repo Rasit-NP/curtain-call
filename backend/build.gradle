@@ -114,14 +114,14 @@ tasks.named('jacocoTestReport', JacocoReport) {
     }
 }
 
-// 뮤테이션 테스트(PIT): 규칙 코드(R1~R8)의 변이를 테스트가 잡는지 잰다(Issue #69, 결정 0200. R7은 #73, 결정 0236. R8은 #83, 결정 0274).
+// 뮤테이션 테스트(PIT): 규칙 코드(R1~R9)의 변이를 테스트가 잡는지 잰다(Issue #69, 결정 0200. R7은 #73, 결정 0236. R8은 #83, 결정 0274. R9는 #104, 결정 0374).
 // ./gradlew pitest → build/reports/pitest/index.html, mutations.xml. 단위·통합 테스트를 모두 쓴다(서비스는 통합 테스트로만 덮여 있다). Docker가 필요하다.
 // 7단계에서 같은 설정으로 다시 잰다. 대상·연산자·스레드를 바꾸면 점수를 그대로 비교할 수 없으므로 결정 기록을 새로 남긴다.
 pitest {
     pitestVersion = '1.30.2'
     junit5PluginVersion = '1.2.3'
     // 규칙을 판정하거나 규칙의 오류 코드를 내는 클래스만 잰다. 고른 근거와 뺀 클래스는 docs/decisions/0201-pit-target-classes.md(R1~R6),
-    // 0236-pit-targets-r7.md(R7), 0274-pit-targets-r8.md(R8)에 있다.
+    // 0236-pit-targets-r7.md(R7), 0274-pit-targets-r8.md(R8), 0374-pit-targets-r9.md(R9)에 있다.
     targetClasses = [
             // R1·R2·R3: 선점, 한도, 지연 만료, 좌석 상태
             'com.curtaincall.hold.application.HoldService',
@@ -147,6 +147,9 @@ pitest {
             // R8: 같은 아이디·닉네임 가입은 한 명만(SignupService: 409 USERNAME_TAKEN·NICKNAME_TAKEN과 그 순서), 같은 닉네임 판정의 NFC와 가입 입력 규칙(NewAccount). 결정 0274
             'com.curtaincall.auth.application.SignupService',
             'com.curtaincall.auth.domain.NewAccount',
+            // R9: 취소 마감 판정(Cancellation: AVAILABLE·ON_SITE·CLOSED), 예매 취소의 오류 코드와 순서·잠금·환불 한 번(ReservationCancelService). 결정 0374
+            'com.curtaincall.reservation.domain.Cancellation',
+            'com.curtaincall.reservation.application.ReservationCancelService',
     ]
     targetTests = ['com.curtaincall.*']
     mutators = ['STRONGER']

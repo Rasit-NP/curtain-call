@@ -21,6 +21,7 @@ import com.curtaincall.performance.domain.PerformanceRepository;
 import com.curtaincall.performance.domain.Seat;
 import com.curtaincall.performance.domain.SeatOrder;
 import com.curtaincall.performance.domain.SeatRepository;
+import com.curtaincall.reservation.domain.Reservation;
 import com.curtaincall.reservation.domain.ReservationRepository;
 
 /**
@@ -82,10 +83,11 @@ public class HoldService {
             throw new ApiException(ErrorCode.PERFORMANCE_STARTED);
         }
 
-        // 보유 좌석 수(R2) = 유효한 선점의 좌석 + 예매 좌석. 두 문장으로 읽어도 그 사이에 같은 사용자의 결제가 커밋되지 않는다(결제도 사용자 행을
-        // 먼저 잠근다, 결정 0100). 해제는 끼어들 수 있지만 예매를 바꾸지 않으므로 결과는 해제 전이나 뒤 중 하나와 같다.
+        // 보유 좌석 수(R2) = 유효한 선점의 좌석 + 취소하지 않은 예매의 좌석. 두 문장으로 읽어도 그 사이에 같은 사용자의 결제가 커밋되지 않는다
+        // (결제도 사용자 행을 먼저 잠근다, 결정 0100). 해제는 예매를, 취소(R9)는 선점을 바꾸지 않으므로 끼어들어도 결과는 그 전이나 뒤 중 하나와 같다(결정 0361).
         List<Hold> activeHolds = holdRepository.findByUserIdAndPerformanceIdAndStatus(userId, performanceId, HoldStatus.ACTIVE);
-        long reservedSeats = reservationRepository.countSeatsByUserIdAndPerformanceId(userId, performanceId);
+        long reservedSeats = Reservation.confirmedSeatCount(
+                reservationRepository.findWithSeatIdsByUserIdAndPerformanceId(userId, performanceId));
         if (!HoldLimit.allows(HoldLimit.ownedSeatCount(activeHolds, reservedSeats, now), seatIds.size())) {
             throw new ApiException(ErrorCode.HOLD_LIMIT_EXCEEDED);
         }

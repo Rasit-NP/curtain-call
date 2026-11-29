@@ -161,7 +161,7 @@
 | [0271](0271-signup-impl.md) | 회원가입 구현: 입력 규칙은 NewAccount 한곳, 중복은 DB 유니크 제약(아이디, lower(닉네임))과 INSERT … ON CONFLICT DO NOTHING으로 판정하고 막혔을 때만 어느 쪽인지 조회한다 | 에이전트 결정 |
 | [0272](0272-seed-nicknames.md) | 기존 계정의 닉네임: 로컬 시드는 시연관객·E2E관객1·E2E관객2, 운영 시연 계정은 시연관객1~5. 배포 서버에 이미 있는 행은 V7이, 빈 DB는 시드·R__가 같은 값을 넣는다 | 에이전트 결정 |
 | [0273](0273-poster-url-storage.md) | 포스터 주소 저장: 공연 행의 poster_url(같은 출처 경로만 받는 CHECK), 공연 주기 생성은 작품의 경로를 함께 넣고, 이미 있는 공연은 V8이 제목으로 채운다 | 에이전트 결정 |
-| [0274](0274-pit-targets-r8.md) | 뮤테이션 측정 대상(개정): R1~R8을 판정하거나 규칙의 오류 코드를 내는 19개 클래스. R8의 SignupService와 NewAccount를 더하고 기준 93%는 그대로 | 에이전트 결정 |
+| [0274](0274-pit-targets-r8.md) | 뮤테이션 측정 대상(개정): R1~R8을 판정하거나 규칙의 오류 코드를 내는 19개 클래스. R8의 SignupService와 NewAccount를 더하고 기준 93%는 그대로 | 대체됨(→0374) |
 | [0280](0280-ui-direction-adopted.md) | UI 방향: 밝은 바탕에 버건디 강조색 하나, Pretendard, 라이트 모드만, 360px부터 반응형, 작품마다 직접 그린 SVG 포스터와 기본 이미지, 4단계 전까지 문구·화면 구조 유지 | 채택 |
 | [0281](0281-mobile-header-one-row.md) | 휴대폰 폭(360px)의 공통 헤더는 메뉴를 접지 않고 한 줄에 둔다(햄버거 메뉴·두 줄 헤더 아님) | 채택 |
 | [0282](0282-design-tokens-impl.md) | 디자인 토큰: CSS 변수 한 파일(tokens.css)과 얇은 전역 기본 스타일, 대비(WCAG AA)와 '토큰만 쓰기'를 Vitest로 검사 | 에이전트 결정 |
@@ -198,3 +198,8 @@
 | [0361](0361-cancel-locking.md) | 예매 취소의 잠금: 예매 행 → 좌석 id 오름차순, 잠금 순서는 사용자 행 → 선점 행 → 예매 행 → 좌석. 사용자 행·선점 행은 잠그지 않고, 현재 시각은 모두 잠근 뒤 읽는다 | 에이전트 결정 |
 | [0362](0362-cancel-internal-states.md) | 예매 취소의 내부 상태와 명세 세부: 예매 CONFIRMED·CANCELED, 결제 REFUNDED, 선점은 PAID 그대로, 환불 거절은 기록하지 않음, 명세의 자리와 화면 세부 | 에이전트 결정 |
 | [0363](0363-r9-test-matrix.md) | R9 대응표 구성: 백엔드 단위(판정 경계)·통합(정상·경계·실패·순서)·동시성(래치), 프론트(cancellation·응답별 처리), E2E(정상 흐름 하나), k6(같은 예매 동시 취소) | 에이전트 결정 |
+| [0370](0370-cancel-schema-migration.md) | 예매 취소 스키마(V10): 예매 상태·취소 시각·예매번호 열, 결제 REFUNDED, 좌석 제약은 예매 좌석 행의 예매 상태(ON UPDATE CASCADE 복합 외래 키)와 부분 유니크 인덱스 | 에이전트 결정 |
+| [0371](0371-reservation-number-generation.md) | 예매번호 만드는 방법: SecureRandom으로 8자리를 뽑고 DB에 있으면 다시 뽑는다(10번까지), 마지막은 유니크 제약 | 에이전트 결정 |
+| [0372](0372-refund-gateway.md) | 모의 환불: PaymentGateway와 따로 둔 RefundGateway, 모의 결제와 함께 쓰는 흉내 바탕(FakeGateway) | 에이전트 결정 |
+| [0373](0373-r9-cancel-impl.md) | R9 구현: 판정은 Cancellation 한 곳, 취소는 ReservationCancelService, R2의 예매 몫은 자바에서 세고, 동시성은 모의 환불 래치로, k6는 같은 예매 동시 취소 라운드 | 에이전트 결정 |
+| [0374](0374-pit-targets-r9.md) | 뮤테이션 측정 대상(개정): R1~R9를 판정하거나 규칙의 오류 코드를 내는 21개 클래스. R9의 Cancellation과 ReservationCancelService를 더하고 기준 93%는 그대로 | 에이전트 결정 |
