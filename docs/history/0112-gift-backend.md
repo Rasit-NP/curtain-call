@@ -1,7 +1,7 @@
 # #112 예매 선물하기 API(R10): 받는 사람 4석 제한, 선물받은 예매의 환불은 결제한 사람에게, 동시성, 새 오류 코드 세 개
 
 - 기간: 2026-11-30 ~
-- Issue: [#112](https://github.com/Rasit-NP/curtain-call/issues/112)
+- Issue: [#112](https://github.com/Rasit-NP/curtain-call/issues/112), PR: [#114](https://github.com/Rasit-NP/curtain-call/pull/114)
 - 짝 Issue: [#113](https://github.com/Rasit-NP/curtain-call/issues/113)(선물 창과 받은 선물 표시, 다른 워크트리 세션에서 동시에 진행. 새 오류 코드 때문에 이 PR이 먼저 병합된다)
 - 관련 결정: 명세 Issue #110의 [0400](../decisions/0400-gift-adopted.md)(사람), [0401](../decisions/0401-gift-locking.md)~[0403](../decisions/0403-r10-test-matrix.md)(에이전트).
   기존 [0100](../decisions/0100-hold-concurrency-v2.md), [0143](../decisions/0143-payment-concurrency-test-latch.md), [0361](../decisions/0361-cancel-locking.md), [0370](../decisions/0370-cancel-schema-migration.md),
