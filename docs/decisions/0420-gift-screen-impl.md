@@ -80,5 +80,7 @@
 
 - `frontend/src/pages/reservations/GiftDialog.tsx`, `ReservationDetailPage.tsx`, `MyReservationsPage.tsx`, 두 CSS Module, `src/paths.ts`, `src/api/reservations.ts`·`types.ts`, `src/components/Button.tsx`,
   `src/pages/signup/signupRules.ts`, MSW 핸들러·데이터. `frontend/CLAUDE.md` '구조'와 '화면과 접근성'에 적었다.
+- 2026-11-30 사람이 1280px·360px 스크린샷과 위 세부 중 화면에 보이는 셋(선물 창을 열 때 이전 응답 문구 지우기, 버튼 아래 안내를 줄마다 쌓기, 1단계 Enter·오류 뒤 초점·'이전'으로 오류 문구 지우기)을 보고 "네, 진행"이라고 답했다.
+  화면을 확인한 것이라 이 결정 전체(내부 구조 포함)의 상태는 바꾸지 않았다.
 - 새 오류 코드 세 개의 처리와 테스트는 #112가 병합된 뒤 main을 받아 더한다.
 - 명세 6.15·R10 예시의 받는 사람 닉네임 '밥'(1자)이 닉네임 규칙(2~10자)에 맞지 않는다. 명세의 예시 문제라 이 Issue에서는 고치지 않고 보고한다.
