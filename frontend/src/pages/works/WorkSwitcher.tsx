@@ -31,6 +31,10 @@ const PAGE_RATIO = 0.8;
 export function WorkSwitcher({ works, currentId, pathFor }: WorkSwitcherProps) {
   const listRef = useRef<HTMLUListElement>(null);
   const currentRef = useRef<HTMLAnchorElement>(null);
+  const previousRef = useRef<HTMLButtonElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
+  // 화면에 처음 놓을 때는 지금 포스터 자리로 바로 옮기고, 그 뒤(작품을 바꾸거나 뒤로가기)에는 부드럽게 넘긴다.
+  const placedRef = useRef(false);
   const [scroll, setScroll] = useState<ScrollState>({ overflow: false, atStart: true, atEnd: true });
 
   const measure = useCallback(() => {
@@ -46,6 +50,7 @@ export function WorkSwitcher({ works, currentId, pathFor }: WorkSwitcherProps) {
 
   // 지금 작품의 포스터가 줄 안에 다 보이게 옆으로만 넘긴다(작품을 바꾸면 그 포스터가 커진다). 화면을 세로로 움직이지 않으려고 scrollIntoView를 쓰지 않는다.
   // 줄의 안쪽 여백까지 비워 두어, 줄 끝의 포스터도 강조 테두리가 잘리지 않는다.
+  // 처음 놓을 때는 CSS의 부드러운 넘김(scroll-behavior)을 쓰지 않아, 화면을 열자마자 줄이 미끄러지지 않는다.
   useLayoutEffect(() => {
     const list = listRef.current;
     const item = currentRef.current;
@@ -55,9 +60,14 @@ export function WorkSwitcher({ works, currentId, pathFor }: WorkSwitcherProps) {
       const { paddingLeft, paddingRight } = getComputedStyle(list);
       const start = listBox.left + (parseFloat(paddingLeft) || 0);
       const end = listBox.right - (parseFloat(paddingRight) || 0);
-      if (itemBox.left < start) list.scrollLeft -= start - itemBox.left;
-      else if (itemBox.right > end) list.scrollLeft += itemBox.right - end;
+      const shift = itemBox.left < start ? itemBox.left - start : itemBox.right > end ? itemBox.right - end : 0;
+      if (shift !== 0) {
+        const left = list.scrollLeft + shift;
+        if (!placedRef.current && typeof list.scrollTo === 'function') list.scrollTo({ left, behavior: 'instant' });
+        else list.scrollLeft = left;
+      }
     }
+    placedRef.current = true;
     measure();
   }, [currentId, measure]);
 
@@ -74,8 +84,12 @@ export function WorkSwitcher({ works, currentId, pathFor }: WorkSwitcherProps) {
     const list = listRef.current;
     if (list === null) return;
     const max = list.scrollWidth - list.clientWidth;
+    const left = Math.min(max, Math.max(0, list.scrollLeft + direction * list.clientWidth * PAGE_RATIO));
     // 부드럽게 넘기는 것은 CSS(scroll-behavior)가 맡는다. 움직임 줄이기를 켠 사용자에게는 바로 넘어간다.
-    list.scrollLeft = Math.min(max, Math.max(0, list.scrollLeft + direction * list.clientWidth * PAGE_RATIO));
+    list.scrollLeft = left;
+    // 이 화살표가 끝에 닿아 누를 수 없게 되면, 초점이 문서 처음으로 빠지지 않도록 반대쪽 화살표로 옮긴다(키보드 사용자).
+    const reachedEnd = direction === 1 ? left >= max - 1 : left <= 1;
+    if (reachedEnd) (direction === 1 ? previousRef : nextRef).current?.focus();
     measure();
   }
 
@@ -83,6 +97,7 @@ export function WorkSwitcher({ works, currentId, pathFor }: WorkSwitcherProps) {
     <nav className={styles.switcher} aria-label="작품">
       {scroll.overflow && (
         <button
+          ref={previousRef}
           type="button"
           className={styles.arrow}
           aria-label="이전 작품 보기"
@@ -113,7 +128,14 @@ export function WorkSwitcher({ works, currentId, pathFor }: WorkSwitcherProps) {
         })}
       </ul>
       {scroll.overflow && (
-        <button type="button" className={styles.arrow} aria-label="다음 작품 보기" disabled={scroll.atEnd} onClick={() => scrollByPage(1)}>
+        <button
+          ref={nextRef}
+          type="button"
+          className={styles.arrow}
+          aria-label="다음 작품 보기"
+          disabled={scroll.atEnd}
+          onClick={() => scrollByPage(1)}
+        >
           <Chevron direction="right" />
         </button>
       )}

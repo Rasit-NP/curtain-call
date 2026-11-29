@@ -20,11 +20,19 @@
   padding: var(--space-2) var(--layout-gutter);
   overflow-x: auto;
   list-style: none;
-  scrollbar-width: none;
+  /* 마우스로 쓰는 화면에는 얇은 스크롤 막대를 남긴다. 화살표가 없는 좁은 창(48rem 미만)에서도 넘긴 포스터를 볼 수 있다. */
+  scrollbar-width: thin;
 }
 
-.list::-webkit-scrollbar {
-  display: none;
+/* 터치 화면은 밀어서 넘기므로 스크롤 막대를 숨긴다. */
+@media (hover: none) {
+  .list {
+    scrollbar-width: none;
+  }
+
+  .list::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -109,12 +117,13 @@
   }
 }
 
-/* 넓은 화면: 줄을 본문 폭 안에 두고 넘칠 때만 화살표를 보인다. */
+/* 넓은 화면: 줄을 본문 폭 안에 두고 넘칠 때만 화살표를 보인다.
+   안쪽 여백(8px)은 줄 끝 포스터의 키보드 초점(4px 띄운 2px 테두리, 6px)이 스크롤 상자에 잘리지 않을 만큼이다. */
 @media (min-width: 48rem) {
   .list {
     gap: var(--space-3);
     margin: 0;
-    padding: var(--space-2) var(--space-1);
+    padding: var(--space-2);
   }
 
   .arrow {

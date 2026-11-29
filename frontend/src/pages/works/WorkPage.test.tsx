@@ -595,6 +595,31 @@ describe('작품 화면: 위쪽 포스터 줄에서 다른 작품 고르기(#100
     expect(next).toBeEnabled();
   });
 
+  it('키보드로 화살표를 눌러 끝에 닿으면 그 화살표는 누를 수 없게 되고, 키보드 초점은 반대쪽 화살표로 옮겨 간다(초점이 문서 처음으로 빠지지 않는다)', async () => {
+    fakeOverflowingStrip(1000, 400);
+    server.use(worksHandler([HAMLET, SEAGULL, SISTERS]));
+    const { user } = renderApp('/works/1');
+    await findDateButtons();
+    const previous = within(workStrip()).getByRole('button', { name: '이전 작품 보기' });
+    const next = within(workStrip()).getByRole('button', { name: '다음 작품 보기' });
+
+    next.focus();
+    // 600px을 보이는 폭의 80%(320px)씩 넘기므로 두 번이면 끝이다.
+    await user.keyboard('{Enter}');
+    expect(next).toHaveFocus();
+    await user.keyboard('{Enter}');
+
+    expect(next).toBeDisabled();
+    expect(previous).toHaveFocus();
+
+    await user.keyboard('{Enter}');
+    expect(previous).toHaveFocus();
+    await user.keyboard('{Enter}');
+
+    expect(previous).toBeDisabled();
+    expect(next).toHaveFocus();
+  });
+
   it('포스터 줄이 넘치지 않으면 화살표를 두지 않는다', async () => {
     server.use(worksHandler([HAMLET, SEAGULL, SISTERS]));
 
