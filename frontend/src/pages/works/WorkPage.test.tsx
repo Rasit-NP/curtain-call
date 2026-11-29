@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkSummary } from '../../api/types';
 import { getAccessToken, saveAccessToken } from '../../auth/tokenStorage';
 import { DEFAULT_POSTER_URL } from '../../components/Poster';
@@ -26,6 +26,15 @@ const HAMLET: WorkSummary = aWork({
     aWorkPerformance({ id: 14, startsAt: '2026-12-03T10:30:00Z' }),
   ],
 });
+
+/**
+ * 기기 시각을 고정한다. 날짜 띠는 오늘 날짜에 '오늘'을 쓰므로, 테스트를 돌리는 날에 따라 글자가 바뀌지 않게 한다.
+ * Date만 가짜로 바꾸고 실제 시간만큼 흐르게 해(shouldAdvanceTime) MSW·user-event의 타이머는 그대로 둔다. 테스트가 끝나면 lifecycle이 되돌린다.
+ */
+function setNow(iso: string) {
+  vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+  vi.setSystemTime(new Date(iso));
+}
 
 /** 회차 선택 화면(화면 제목이 이름인 영역) */
 function screenRegion() {
@@ -57,6 +66,11 @@ function heldWorks(body: WorkSummary[]) {
 }
 
 describe('작품 화면(회차 선택)', () => {
+  beforeEach(() => {
+    // 한국 시간 2026. 11. 29.(일) 12:00. HAMLET의 회차는 모두 다음 날부터다.
+    setNow('2026-11-29T03:00:00Z');
+  });
+
   it('화면 제목은 "회차 선택"이고, 작품 제목과 포스터(꾸밈 그림), 모든 회차가 같은 장소·가격을 한 번 보여 준다', async () => {
     server.use(worksHandler([aWork({ id: 2, title: '다락방의 갈매기' }), HAMLET]));
 
@@ -86,15 +100,31 @@ describe('작품 화면(회차 선택)', () => {
     expect(dates.map((date) => date.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
   });
 
-  it('날짜 버튼은 일과 요일을 보여 주고, 첫 날과 달이 바뀌는 날에만 달을 붙인다', async () => {
+  it('날짜 버튼은 위에 요일, 아래에 두 자리 일을 보여 주고, 달이 바뀌는 날에만 "12.1"처럼 달을 붙인다(첫 날에는 붙이지 않는다)', async () => {
     server.use(worksHandler([HAMLET]));
 
     renderApp('/works/1');
 
     const [first, monthChanged, sameMonth] = await findDateButtons();
-    expect(first).toHaveTextContent(/^11월30월$/);
-    expect(monthChanged).toHaveTextContent(/^12월1화$/);
-    expect(sameMonth).toHaveTextContent(/^3목$/);
+    expect(first).toHaveTextContent(/^월30$/);
+    expect(monthChanged).toHaveTextContent(/^화12\.1$/);
+    expect(sameMonth).toHaveTextContent(/^목03$/);
+  });
+
+  it.each([
+    ['한국 시간 11. 30. 00:00(UTC 11. 29. 15:00)이면 11. 30.이 오늘이다', '2026-11-29T15:00:00Z', true],
+    ['한국 시간 11. 29. 23:59(UTC 11. 29. 14:59)이면 11. 30.은 오늘이 아니다', '2026-11-29T14:59:00Z', false],
+  ])('오늘 회차가 있으면 그 날짜 버튼의 요일 자리에 "오늘"을 쓰고 이름에도 붙인다: %s', async (_name, now, isToday) => {
+    setNow(now);
+    server.use(worksHandler([HAMLET]));
+
+    renderApp('/works/1');
+
+    const [first, second] = await findDateButtons();
+    expect(first).toHaveTextContent(isToday ? /^오늘30$/ : /^월30$/);
+    expect(first).toHaveAccessibleName(isToday ? '11. 30.(월) 오늘' : '11. 30.(월)');
+    expect(second).toHaveTextContent(/^화12\.1$/);
+    expect(second).toHaveAccessibleName('12. 1.(화)');
   });
 
   it('고른 날짜를 크게 쓰고 그날의 시간 버튼(시:분)을 시간순으로 보여 주며, 다른 날짜를 누르면 그날로 바뀐다', async () => {

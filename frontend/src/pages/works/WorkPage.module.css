@@ -59,44 +59,43 @@
   gap: var(--space-1);
 }
 
-/* 날짜 버튼: (첫 날과 달이 바뀌는 날만) 달, 일, 요일. 고른 날짜는 강조색으로 채운다. */
+/* 날짜 버튼: 위에 요일(또는 '오늘'), 아래에 일. 테두리 없이 글자만 두고, 고른 날짜만 강조색으로 채운다(결정 0346). */
 .date {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 0;
-  min-height: var(--size-control-lg);
+  min-height: var(--size-control-md);
   padding: var(--space-1) 0;
-  border: 1px solid var(--color-border-strong);
+  border: 0;
   border-radius: var(--radius-md);
-  background: var(--color-bg);
+  background: transparent;
   color: var(--color-text);
   line-height: var(--line-height-tight);
   transition:
-    border-color var(--duration-fast) var(--easing-standard),
     background-color var(--duration-fast) var(--easing-standard),
     color var(--duration-fast) var(--easing-standard);
 }
 
 .date[aria-pressed='true'] {
-  border-color: var(--color-accent);
   background: var(--color-accent);
   color: var(--color-on-accent);
 }
 
-.dateMonth {
-  font-size: var(--font-size-100);
-  font-weight: var(--font-weight-semibold);
+.dateWeekday {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-200);
+}
+
+.date[aria-pressed='true'] .dateWeekday {
+  color: inherit;
 }
 
 .dateDay {
   font-size: var(--font-size-600);
   font-weight: var(--font-weight-bold);
-}
-
-.dateWeekday {
-  font-size: var(--font-size-200);
+  white-space: nowrap;
 }
 
 /* 고른 날짜 */
@@ -157,8 +156,12 @@
 
 @media (hover: hover) {
   .date:hover:not([aria-pressed='true']) {
-    border-color: var(--color-accent);
+    background: var(--color-accent-soft);
     color: var(--color-text-accent);
+  }
+
+  .date:hover:not([aria-pressed='true']) .dateWeekday {
+    color: inherit;
   }
 
   .time:hover {

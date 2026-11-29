@@ -26,7 +26,7 @@ interface Day {
 
 /**
  * 작품 화면(회차 선택, 결정 0343). 작품 목록 API(GET /api/works)에서 주소의 작품을 찾아 그린다. 공개 API라 토큰을 붙이지 않는다(R6).
- * 날짜 띠에서 날짜를 고르면 그날의 시간 버튼이 나오고, 시간 버튼은 그 회차의 좌석 선택 화면 링크다(로그인은 그 화면의 가드가 맡는다).
+ * 날짜 띠(위에 요일 또는 '오늘', 아래에 두 자리 일, 달이 바뀌는 날은 '12.1')에서 날짜를 고르면 그날의 시간 버튼이 나오고, 시간 버튼은 그 회차의 좌석 선택 화면 링크다(로그인은 그 화면의 가드가 맡는다).
  * 없는 작품이거나 회차가 모두 시작해 목록에 없는 작품(R7)이면 '요청한 정보를 찾을 수 없습니다.'와 '공연 목록' 링크를 보여 준다.
  */
 function WorkPage({ workId }: { workId: string }) {
@@ -62,6 +62,8 @@ function WorkSessions({ work }: { work: WorkSummary }) {
   // 처음에는 가장 이른 날을 고른다(서버가 시작 시각순으로 준다).
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const selected = days.find((day) => day.date.key === selectedKey) ?? days[0];
+  // 오늘(한국 날짜)인 날짜 버튼은 요일 대신 '오늘'을 쓴다. 기기 시계로 화면을 그릴 때 정한다.
+  const todayKey = koreaDate(new Date().toISOString()).key;
 
   return (
     <>
@@ -82,19 +84,20 @@ function WorkSessions({ work }: { work: WorkSummary }) {
         <>
           <div className={styles.dates} role="group" aria-label="날짜">
             {days.map((day, index) => {
-              const showMonth = index === 0 || days[index - 1].date.month !== day.date.month;
+              const isToday = day.date.key === todayKey;
+              const monthChanged = index > 0 && days[index - 1].date.month !== day.date.month;
+              const date = formatShortDate(day.performances[0].startsAt);
               return (
                 <button
                   key={day.date.key}
                   type="button"
                   className={styles.date}
-                  aria-label={formatShortDate(day.performances[0].startsAt)}
+                  aria-label={isToday ? `${date} 오늘` : date}
                   aria-pressed={day === selected}
                   onClick={() => setSelectedKey(day.date.key)}
                 >
-                  {showMonth && <span className={styles.dateMonth}>{day.date.month}월</span>}
-                  <span className={styles.dateDay}>{day.date.day}</span>
-                  <span className={styles.dateWeekday}>{day.date.weekday}</span>
+                  <span className={styles.dateWeekday}>{isToday ? '오늘' : day.date.weekday}</span>
+                  <span className={styles.dateDay}>{monthChanged ? `${day.date.month}.${day.date.day}` : day.date.day.padStart(2, '0')}</span>
                 </button>
               );
             })}
