@@ -135,7 +135,7 @@ else
 fi
 
 echo "== 공연 포스터(/posters, 결정 0286)"
-for path in /posters/small-room-hamlet.svg /posters/attic-seagull.svg /posters/default.svg; do
+for path in /posters/small-room-hamlet.svg /posters/attic-seagull.svg /posters/rooftop-three-sisters.svg /posters/basement-midsummer-dream.svg /posters/default.svg; do
   expect_equal "GET $path 상태" "$(curl -s -o /dev/null -w '%{http_code}' "$base$path")" 200
   expect_equal "GET $path Content-Type" "$(header_values Content-Type "$base$path")" "image/svg+xml"
   expect_contains "GET $path 는 SVG" "$(curl -s "$base$path")" '<svg xmlns="http://www.w3.org/2000/svg"'

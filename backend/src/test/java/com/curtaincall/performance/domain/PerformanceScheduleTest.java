@@ -119,6 +119,32 @@ class PerformanceScheduleTest {
     }
 
     @Test
+    @DisplayName("작품은 둘보다 많고 제목이 서로 다르며, 공연장이 작품 수만큼 있으면 공연장마다 다른 작품을 하고 모든 작품이 쓰인다(Issue #96)")
+    void everyProductionIsUsedWhenVenuesSuffice() {
+        List<PerformanceSchedule.Production> productions = PerformanceSchedule.productions();
+        List<Long> venues = Stream.iterate(1L, id -> id + 1).limit(productions.size()).toList();
+
+        List<PlannedPerformance> plan = PerformanceSchedule.plan(NOW, venues);
+
+        assertThat(productions).hasSizeGreaterThan(2)
+                .extracting(PerformanceSchedule.Production::title).doesNotHaveDuplicates();
+        List<Set<String>> titlesByVenue = venues.stream().map(venue -> titlesOf(plan, venue)).toList();
+        assertThat(titlesByVenue).allSatisfy(titles -> assertThat(titles).hasSize(1));
+        assertThat(titlesByVenue.stream().map(titles -> titles.iterator().next()).toList())
+                .containsExactlyElementsOf(productions.stream().map(PerformanceSchedule.Production::title).toList());
+        assertThat(plan).allSatisfy(show -> assertThat(show.posterUrl())
+                .isEqualTo(productions.stream().filter(production -> production.title().equals(show.title())).findFirst().orElseThrow().posterUrl()));
+    }
+
+    @Test
+    @DisplayName("작품마다 포스터 경로가 있고 서로 다르며, 같은 출처의 /posters/ 아래 SVG다(Issue #96)")
+    void productionPostersAreDistinctSvgPaths() {
+        assertThat(PerformanceSchedule.productions()).extracting(PerformanceSchedule.Production::posterUrl)
+                .doesNotHaveDuplicates()
+                .allSatisfy(posterUrl -> assertThat(posterUrl).matches("/posters/[a-z0-9-]+\\.svg"));
+    }
+
+    @Test
     @DisplayName("공연장이 없으면 만들 공연이 없다")
     void noVenuesNoShows() {
         assertThat(PerformanceSchedule.plan(NOW, List.of())).isEmpty();

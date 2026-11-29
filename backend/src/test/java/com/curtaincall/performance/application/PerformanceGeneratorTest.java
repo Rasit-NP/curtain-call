@@ -85,13 +85,61 @@ class PerformanceGeneratorTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("만든 공연에는 작품의 포스터 경로가 들어간다('작은 방의 햄릿'은 /posters/small-room-hamlet.svg, '다락방의 갈매기'는 /posters/attic-seagull.svg)")
+    @DisplayName("만든 공연은 작품을 가리키고, 작품에는 포스터 경로가 있다('작은 방의 햄릿'은 /posters/small-room-hamlet.svg, '다락방의 갈매기'는 /posters/attic-seagull.svg)")
     void createdPerformancesHavePosters() {
         generator.generateUpcoming();
 
-        assertThat(jdbcTemplate.queryForList("SELECT DISTINCT title || ' ' || poster_url FROM performances ORDER BY 1", String.class))
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT DISTINCT w.title || ' ' || w.poster_url FROM performances p JOIN works w ON w.id = p.work_id ORDER BY 1""", String.class))
                 .containsExactly("다락방의 갈매기 /posters/attic-seagull.svg", "작은 방의 햄릿 /posters/small-room-hamlet.svg");
-        assertThat(count("SELECT count(*) FROM performances WHERE poster_url IS NULL")).isZero();
+        assertThat(count("SELECT count(*) FROM performances WHERE work_id IS NULL")).isZero();
+    }
+
+    @Test
+    @DisplayName("작품은 제목마다 하나만 만들고(공연장의 회차가 모두 한 작품을 가리킴), 다시 돌리거나 다음 날 돌려도 작품이 늘지 않는다(Issue #96)")
+    void worksAreCreatedOncePerTitle() {
+        generator.generateUpcoming();
+        List<Map<String, Object>> worksBefore = jdbcTemplate.queryForList("SELECT * FROM works ORDER BY id");
+        assertThat(worksBefore).hasSize(2);
+        for (long venue : List.of(hall, attic)) {
+            assertThat(count("SELECT count(DISTINCT work_id) FROM performances WHERE venue_id = ?", venue)).as("공연장 %d의 작품 수", venue).isEqualTo(1);
+        }
+
+        generator.generateUpcoming();
+        clock.advance(Duration.ofDays(1));
+        generator.generateUpcoming();
+
+        assertThat(jdbcTemplate.queryForList("SELECT * FROM works ORDER BY id")).isEqualTo(worksBefore);
+    }
+
+    @Test
+    @DisplayName("같은 제목의 작품이 이미 있으면(배포 서버에서 옮겨진 작품) 그 작품을 쓰고 새로 만들지 않는다. 그 작품의 포스터는 건드리지 않는다(Issue #96)")
+    void existingWorkWithSameTitleIsReused() {
+        long existing = performances.createWork("작은 방의 햄릿", "/posters/moved.svg");
+
+        generator.generateUpcoming();
+
+        assertThat(count("SELECT count(*) FROM works WHERE title = '작은 방의 햄릿'")).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM performances WHERE venue_id = ? AND work_id = ?", hall, existing))
+                .isEqualTo(PerformanceSchedule.DAYS_AHEAD);
+        assertThat(jdbcTemplate.queryForObject("SELECT poster_url FROM works WHERE id = ?", String.class, existing)).isEqualTo("/posters/moved.svg");
+    }
+
+    @Test
+    @DisplayName("공연장이 작품 수만큼 있으면 작품마다 공연장 하나씩 회차가 생기고, 모든 작품에 포스터가 있다(Issue #96)")
+    void everyProductionGetsVenueAndPoster() {
+        for (int i = 2; i < PerformanceSchedule.productions().size(); i++) {
+            long venue = performances.createVenue("생성 " + i + "관");
+            performances.addVenueSeat(venue, "A", 1, 1, 1);
+        }
+
+        generator.generateUpcoming();
+
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT w.title || ' ' || w.poster_url FROM works w
+                WHERE EXISTS (SELECT 1 FROM performances p WHERE p.work_id = w.id) ORDER BY w.id""", String.class))
+                .containsExactlyElementsOf(PerformanceSchedule.productions().stream()
+                        .map(production -> production.title() + " " + production.posterUrl()).toList());
     }
 
     @Test
@@ -159,7 +207,8 @@ class PerformanceGeneratorTest extends IntegrationTest {
         assertThat(created).isEqualTo(PerformanceSchedule.DAYS_AHEAD * 2 - 1);
         assertThat(count("SELECT count(*) FROM performances WHERE venue_id = ? AND starts_at = ?",
                 slot.venueId(), Timestamp.from(slot.startsAt()))).isEqualTo(1);
-        assertThat(jdbcTemplate.queryForObject("SELECT title FROM performances WHERE id = ?", String.class, existing))
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT w.title FROM performances p JOIN works w ON w.id = p.work_id WHERE p.id = ?", String.class, existing))
                 .isEqualTo("먼저 있던 공연");
         assertThat(count("SELECT count(*) FROM seats WHERE performance_id = ?", existing)).isEqualTo(1);
         assertThat(holds.seatStatus(sold)).isEqualTo("SOLD");

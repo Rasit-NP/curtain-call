@@ -5,13 +5,19 @@ import { DEFAULT_POSTER_URL } from './Poster';
 
 /**
  * 공연 포스터 파일(frontend/public/posters/, 결정 0280·0286). 빌드하면 /posters/...로 그대로 나간다.
- * 백엔드(#83)가 공연 응답의 posterUrl로 앞의 두 경로를 준다. 포스터가 없는 공연은 기본 이미지를 보여 준다.
+ * 백엔드(#83, #96)가 작품의 posterUrl로 앞의 네 경로를 준다(공연 주기 생성의 작품, backend PosterFilesTest가 반대쪽에서 확인). 포스터가 없는 공연은 기본 이미지를 보여 준다.
  */
 const PUBLIC_DIR = join(import.meta.dirname, '..', '..', 'public');
 const POSTERS_DIR = join(PUBLIC_DIR, 'posters');
 
 /** posterUrl로 오는 경로와 기본 이미지 */
-const REQUIRED = ['/posters/small-room-hamlet.svg', '/posters/attic-seagull.svg', DEFAULT_POSTER_URL];
+const REQUIRED = [
+  '/posters/small-room-hamlet.svg',
+  '/posters/attic-seagull.svg',
+  '/posters/rooftop-three-sisters.svg',
+  '/posters/basement-midsummer-dream.svg',
+  DEFAULT_POSTER_URL,
+];
 
 const posterFiles = existsSync(POSTERS_DIR) ? readdirSync(POSTERS_DIR).filter((name) => name.endsWith('.svg')) : [];
 

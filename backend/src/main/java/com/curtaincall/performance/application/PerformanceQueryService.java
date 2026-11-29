@@ -2,6 +2,9 @@ package com.curtaincall.performance.application;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -20,7 +23,7 @@ import com.curtaincall.performance.domain.Seat;
 import com.curtaincall.performance.domain.SeatRepository;
 
 /**
- * 공연 조회(spec 6.2, 6.3). 돌려주는 엔티티는 응답에 필요한 값(공연장 포함)을 모두 읽어 둔 상태다(open-in-view를 끔).
+ * 공연 조회(spec 6.2, 6.3)와 작품별 공연 목록(spec 6.12). 돌려주는 엔티티는 응답에 필요한 값(공연장, 작품 포함)을 모두 읽어 둔 상태다(open-in-view를 끔).
  *
  * <p>좌석 status는 API 상태다(spec 2.2, R3 지연 만료): 저장 상태가 HELD라도 좌석을 잡은 선점(holdId)이 조회 시각에 만료됐으면
  * AVAILABLE이다. 만료를 저장하지 않으므로 조회할 때마다 판정한다.
@@ -46,7 +49,26 @@ public class PerformanceQueryService {
 
     /** 시작하지 않은 공연(R7)만 시작 시각 오름차순, 같으면 id 오름차순. 없으면 빈 목록. */
     public List<Performance> findUpcoming() {
-        return performanceRepository.findUpcomingWithVenue(clock.instant());
+        return performanceRepository.findUpcomingWithVenueAndWork(clock.instant());
+    }
+
+    /**
+     * 작품별 공연 목록(spec 6.12). 시작하지 않은 회차(R7)를 작품별로 묶는다. 작품의 회차는 시작 시각 오름차순, 같으면 id 오름차순이고,
+     * 작품은 첫 회차의 시작 시각 오름차순, 같으면 작품 id 오름차순이다. 시작하지 않은 회차가 없는 작품은 넣지 않는다. 없으면 빈 목록.
+     *
+     * <p>회차는 공연 목록과 같은 쿼리로 읽어(경계 {@code startsAt > now}) 그 순서 그대로 작품별로 나눈다. 그래서 작품마다 첫 회차가 가장 이른 회차다.
+     * 작품 순서는 첫 회차가 같은 시각일 때 회차 id가 아니라 작품 id로 정하므로 따로 정렬한다.
+     */
+    public List<UpcomingWork> findUpcomingWorks() {
+        Map<Long, List<Performance>> performancesByWork = new LinkedHashMap<>();
+        for (Performance performance : performanceRepository.findUpcomingWithVenueAndWork(clock.instant())) {
+            performancesByWork.computeIfAbsent(performance.getWork().getId(), workId -> new ArrayList<>()).add(performance);
+        }
+        return performancesByWork.values().stream()
+                .map(performances -> new UpcomingWork(performances.getFirst().getWork(), List.copyOf(performances)))
+                .sorted(Comparator.comparing((UpcomingWork work) -> work.performances().getFirst().getStartsAt())
+                        .thenComparing(work -> work.work().getId()))
+                .toList();
     }
 
     /**
@@ -54,7 +76,7 @@ public class PerformanceQueryService {
      * 시작한 공연은 좌석을 읽지 않는다. 좌석 상태와 R7 판정은 같은 현재 시각으로 한다.
      */
     public PerformanceDetail getDetail(long performanceId) {
-        Performance performance = performanceRepository.findWithVenueById(performanceId)
+        Performance performance = performanceRepository.findWithVenueAndWorkById(performanceId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "공연을 찾을 수 없습니다."));
         Instant now = clock.instant();
         if (performance.hasStartedAt(now)) {
