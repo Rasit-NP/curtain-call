@@ -1,0 +1,242 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  max-width: var(--layout-content-width);
+  margin: var(--space-8) auto 0;
+}
+
+.page > a {
+  align-self: flex-start;
+}
+
+/*
+ * 티켓 카드를 올려 두는 무대: 포스터를 흐리게 깔고 그 위에 어두운 막을 덮는다(CGV 앱의 모바일 티켓 참고, 결정 0381).
+ * 포스터는 무대 밖으로 번지지 않게 잘라 낸다.
+ */
+.stage {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+  padding: var(--space-8) var(--space-5) var(--space-10);
+  border-radius: var(--radius-lg);
+  background: var(--color-ink);
+}
+
+.stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--color-scrim);
+}
+
+/* 공통 Poster의 3:4 비율·모서리를 무대 전체를 덮는 배경으로 바꾼다(포스터 파일의 스타일보다 앞서도록 두 클래스로 고른다). */
+.stage .backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+  object-fit: cover;
+  filter: blur(var(--blur-backdrop));
+  /* 흐림이 가장자리를 투명하게 만들지 않도록 조금 키운다. */
+  transform: scale(1.2);
+}
+
+/*
+ * 티켓 카드의 그림자. 마스크(톱니)는 같은 요소의 그림자까지 잘라 내므로, 카드를 감싼 요소에 drop-shadow로 주어
+ * 톱니 가장자리를 따라 드리우게 한다.
+ */
+.ticketShadow {
+  width: 100%;
+  max-width: var(--size-ticket-width);
+  filter: drop-shadow(var(--shadow-ticket));
+}
+
+.ticket {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-5) calc(var(--space-6) + var(--size-ticket-tooth));
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--color-bg);
+  /*
+   * 아래 가장자리의 톱니: 칸마다 아래 가운데에서 위로 벌어지는 90도 부채꼴만 남겨, 맨 아래 --size-ticket-tooth 높이가 V자로 잘린다.
+   * 마스크는 불투명한 부분만 남기므로 색은 아무 불투명한 색이면 된다.
+   */
+  -webkit-mask: conic-gradient(from -45deg at bottom, transparent, var(--color-bg) 1deg 89deg, transparent 90deg) 50% /
+    calc(var(--size-ticket-tooth) * 2) 100%;
+  mask: conic-gradient(from -45deg at bottom, transparent, var(--color-bg) 1deg 89deg, transparent 90deg) 50% /
+    calc(var(--size-ticket-tooth) * 2) 100%;
+}
+
+.number {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-200);
+}
+
+.numberValue {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-semibold);
+}
+
+.title {
+  margin-top: var(--space-3);
+  font-size: var(--font-size-900);
+  font-weight: var(--font-weight-bold);
+}
+
+.when {
+  font-size: var(--font-size-700);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 장소·매수·좌석·금액. 절취선(점선) 아래에 항목 이름과 값을 한 줄씩 쓴다. */
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding-top: var(--space-4);
+  border-top: 1px dashed var(--color-border-strong);
+  font-size: var(--font-size-400);
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: var(--space-10) minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.facts dt {
+  color: var(--color-text-muted);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.amount {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-600);
+  font-weight: var(--font-weight-bold);
+}
+
+.amount dt {
+  align-self: center;
+  font-size: var(--font-size-400);
+  font-weight: var(--font-weight-regular);
+}
+
+/* 버튼 세 개는 360px에서도 한 줄에 같은 폭으로 둔다. 공통 버튼의 좌우 여백을 줄여 글자가 들어가게 한다. */
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.actions > button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 var(--space-2);
+}
+
+.alert {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-soft);
+  color: var(--color-text-danger);
+  font-size: var(--font-size-400);
+}
+
+/* 초점은 창이 닫힐 때 옮겨 오는 것이라 테두리로 따로 보이지 않는다(문구 상자가 이미 눈에 띈다). */
+.alert:focus {
+  outline: none;
+}
+
+.link {
+  align-self: flex-start;
+}
+
+.status {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-400);
+}
+
+/* 화면 맨 아래 안내 목록 */
+.guide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-8);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-300);
+}
+
+/* 확인 창의 내용: 공연 제목, 일시·장소, 좌석, 환불 금액 */
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-400);
+}
+
+.confirmTitle {
+  margin-bottom: var(--space-1);
+  color: var(--color-text);
+  font-size: var(--font-size-600);
+  font-weight: var(--font-weight-bold);
+}
+
+.refund {
+  margin-top: var(--space-2);
+  color: var(--color-text);
+  font-size: var(--font-size-600);
+  font-weight: var(--font-weight-bold);
+}
+
+.dialogActions {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.dialogActions > button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 var(--space-3);
+}
+
+/* 좌석 보기 창의 좌석: 내 좌석만 강조색으로 채우고, 다른 좌석은 상태 없이 모두 같은 모양이다. 범례 견본도 같은 클래스를 쓴다. */
+.mySeat {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.otherSeat {
+  border-color: var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+}
+
+@media (min-width: 48rem) {
+  .stage {
+    padding: var(--space-12) var(--space-8) var(--space-16);
+  }
+
+  .ticket {
+    padding: var(--space-8) var(--space-8) calc(var(--space-8) + var(--size-ticket-tooth));
+  }
+}

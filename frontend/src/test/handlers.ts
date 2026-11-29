@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import type { Hold, PerformanceDetail, Reservation, WorkSummary } from '../api/types';
+import type { Hold, PerformanceDetail, Reservation, ReservationDetail, WorkSummary } from '../api/types';
 
 // API별 MSW 핸들러. server.ts는 기본 핸들러를 두지 않으므로 테스트가 server.use(...)로 필요한 것만 더한다.
 
@@ -9,6 +9,8 @@ export const HOLDS_PATH = '/api/holds';
 export const HOLD_PATH = '/api/holds/:holdId';
 export const PAYMENTS_PATH = '/api/payments';
 export const RESERVATIONS_PATH = '/api/reservations';
+export const RESERVATION_PATH = '/api/reservations/:reservationId';
+export const RESERVATION_CANCEL_PATH = '/api/reservations/:reservationId/cancel';
 
 /** 오류 응답(spec 3.1의 ProblemDetail + code) */
 export function problem(status: number, code: string) {
@@ -97,6 +99,37 @@ export function paymentHandler(
       idempotencyKey: request.headers.get('Idempotency-Key'),
       body: (await request.json()) as PaymentRequestBody,
     });
+    return respond();
+  });
+}
+
+/** GET /api/reservations/{reservationId} 내 예매 상세(spec 6.14). 토큰이 없으면 서버처럼 401 AUTH_REQUIRED, 다른 예매 번호면 404 NOT_FOUND를 준다. */
+export function reservationDetailHandler(detail: ReservationDetail) {
+  return http.get(RESERVATION_PATH, ({ request, params }) => {
+    if (request.headers.get('Authorization') === null) return problem(401, 'AUTH_REQUIRED');
+    return params.reservationId === String(detail.id) ? HttpResponse.json(detail) : problem(404, 'NOT_FOUND');
+  });
+}
+
+/** 받은 예매 취소 요청: 예매 번호(경로), Authorization 헤더, 본문 */
+export interface CancelRequestRecord {
+  reservationId: string;
+  authorization: string | null;
+  body: string;
+}
+
+/**
+ * POST /api/reservations/{reservationId}/cancel 예매 취소(spec 6.13). 토큰이 없으면 서버처럼 401 AUTH_REQUIRED를 주고,
+ * 있으면 받은 요청을 requests에 쌓은 뒤 respond가 만든 응답(기본은 204)을 돌려준다.
+ */
+export function cancelHandler(
+  respond: () => Response | Promise<Response> = () => new HttpResponse(null, { status: 204 }),
+  requests: CancelRequestRecord[] = [],
+) {
+  return http.post(RESERVATION_CANCEL_PATH, async ({ request, params }) => {
+    const authorization = request.headers.get('Authorization');
+    if (authorization === null) return problem(401, 'AUTH_REQUIRED');
+    requests.push({ reservationId: String(params.reservationId), authorization, body: await request.text() });
     return respond();
   });
 }

@@ -1,0 +1,45 @@
+/* 앱 안의 창. 화면 전체를 덮는 막 위 가운데에 둔다. 내용이 화면보다 길면 창 안에서 스크롤한다. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--layout-dialog-margin);
+  background: var(--color-backdrop);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  width: 100%;
+  max-width: var(--layout-dialog-width);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: var(--space-6) var(--space-4) var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-lg);
+}
+
+/* 창 자체에 둔 초점(열 때 누를 요소가 없거나 요청 중)은 테두리로 보이지 않는다. 창 전체가 이미 눈에 띈다. */
+.dialog:focus {
+  outline: none;
+}
+
+.wide {
+  max-width: var(--layout-dialog-wide-width);
+}
+
+.title {
+  font-size: var(--font-size-700);
+  font-weight: var(--font-weight-bold);
+}
+
+@media (min-width: 48rem) {
+  .dialog {
+    padding: var(--space-8) var(--space-6) var(--space-6);
+  }
+}

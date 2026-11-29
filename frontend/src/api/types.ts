@@ -88,6 +88,35 @@ export interface Reservation {
   reservedAt: string;
 }
 
+/**
+ * 예매 취소 가능 여부(spec 2.2, R9). 서버가 응답을 만들 때의 시각으로 판정한다. 화면은 기기 시계로 다시 판단하지 않는다.
+ * AVAILABLE: 이 화면에서 취소할 수 있다(시작 20분 전까지). ON_SITE: 시작 20분 전부터 시작 전까지(현장 취소만). CLOSED: 시작했다(R7).
+ */
+export type Cancellation = 'AVAILABLE' | 'ON_SITE' | 'CLOSED';
+
+/** 좌석 위치(spec 5 SeatPlace). Seat에서 status를 뺀 것이다. 다른 사용자가 산 좌석을 드러내지 않으려고 상태를 담지 않는다. */
+export interface SeatPlace {
+  id: number;
+  row: string;
+  number: number;
+  /** 격자의 몇 번째 줄인지. 1번째 줄이 무대 쪽이다. */
+  gridRow: number;
+  /** 격자의 몇 번째 칸인지 */
+  gridColumn: number;
+}
+
+/**
+ * 내 예매 상세(GET /api/reservations/{id}, spec 5 ReservationDetail, 6.14). id·performance·seats·amount·reservedAt은 Reservation과 같다.
+ * 취소한 예매는 오지 않는다(404).
+ */
+export interface ReservationDetail extends Reservation {
+  /** 예매번호(예: 2026-1201-4839-2071, spec 2.1) */
+  reservationNumber: string;
+  cancellation: Cancellation;
+  /** 그 공연의 모든 좌석 위치(row, number 오름차순). 내 좌석은 seats의 id로 찾는다. */
+  seatMap: SeatPlace[];
+}
+
 /** 결제 승인 응답(POST /api/payments의 201, spec 6.7) */
 export interface PaymentResult {
   paymentId: number;

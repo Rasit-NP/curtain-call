@@ -203,3 +203,6 @@
 | [0372](0372-refund-gateway.md) | 모의 환불: PaymentGateway와 따로 둔 RefundGateway, 모의 결제와 함께 쓰는 흉내 바탕(FakeGateway) | 에이전트 결정 |
 | [0373](0373-r9-cancel-impl.md) | R9 구현: 판정은 Cancellation 한 곳, 취소는 ReservationCancelService, R2의 예매 몫은 자바에서 세고, 동시성은 모의 환불 래치로, k6는 같은 예매 동시 취소 라운드 | 에이전트 결정 |
 | [0374](0374-pit-targets-r9.md) | 뮤테이션 측정 대상(개정): R1~R9를 판정하거나 규칙의 오류 코드를 내는 21개 클래스. R9의 Cancellation과 ReservationCancelService를 더하고 기준 93%는 그대로 | 에이전트 결정 |
+| [0380](0380-app-dialog-a11y.md) | 앱 안의 창(확인 창·좌석 보기 창): 직접 만든 role="dialog"(aria-modal), 열면 '닫기'에 초점, Esc로 닫기(요청 중 제외), Tab은 창 안에서 돌기, 닫히면 여는 버튼(막혔으면 안내 문구)으로 초점 | 에이전트 결정 |
+| [0381](0381-ticket-card-layout.md) | 예매 상세의 모양: 흐린 포스터 무대 위 흰 티켓 카드(최대 26rem), 아래 가장자리 V자 톱니(마스크), 점선 아래 항목 줄, 같은 폭 버튼 세 개, 내 좌석은 강조색 채움 | 에이전트 결정 |
+| [0382](0382-reservation-detail-impl.md) | 예매 상세 구현: 배치도는 공통 SeatMap으로 나눠 함께 쓰기, 좌석 보기의 좌석은 이름 있는 그림(img), 취소 안내는 라우터 기록 state로 넘기고 보여 준 뒤 지우기, 응답별 처리와 테스트 방법 | 에이전트 결정 |
