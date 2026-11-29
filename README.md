@@ -60,14 +60,15 @@ npm run dev
 
 ## 검증
 
-저장소 루트에서 실행합니다. 전체 검증과 E2E에는 Docker가 떠 있어야 합니다.
+저장소 루트에서 실행합니다. 전체 검증, E2E, 부하 검사에는 Docker가 떠 있어야 합니다.
 
 ```bash
 ./scripts/verify.sh quick   # 백엔드 단위 테스트 + 프론트엔드 테스트
-./scripts/verify.sh         # 전체: 검증 스크립트 자체 테스트 → 백엔드 → 프론트엔드 → E2E
+./scripts/verify.sh         # 전체: 검증 스크립트 자체 테스트 → 백엔드 → 프론트엔드 → E2E → 부하 검사
 ./scripts/verify.sh e2e     # E2E(Playwright)만
+./scripts/verify.sh load    # 부하 검사(k6, 같은 좌석·같은 결제 키·같은 아이디 동시 요청)만
 ```
 
-- E2E는 실행마다 빈 포트에 백엔드·프론트엔드·임시 DB를 새로 띄우고 끝나면 내립니다. 위에서 띄운 앱과 개발 DB는 쓰지 않으므로 꺼 두지 않아도 됩니다.
-  처음 실행하면 npm 의존성과 Playwright의 Chromium을 설치합니다.
+- E2E와 부하 검사는 실행마다 빈 포트에 백엔드(E2E는 프론트엔드도)·임시 DB를 새로 띄우고 끝나면 내립니다. 위에서 띄운 앱과 개발 DB는 쓰지 않으므로 꺼 두지 않아도 됩니다.
+  처음 실행하면 npm 의존성과 Playwright의 Chromium, k6를 받습니다.
 - 단계별 로그는 `.verify-logs/`에 남고, 실패하면 출력 끝에 실패 요약과 리포트 위치가 나옵니다.

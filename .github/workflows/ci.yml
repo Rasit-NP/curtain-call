@@ -139,5 +139,6 @@ jobs:
             frontend/coverage/
             e2e/playwright-report/
             e2e/test-results/
+            load/results/
           if-no-files-found: ignore
           retention-days: 7

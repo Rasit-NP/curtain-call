@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # 커튼콜 검증 스크립트: 모든 검증의 단일 진입점
 #
-# 사용법: ./scripts/verify.sh [quick|harness|backend|frontend|e2e|mutation|all]
+# 사용법: ./scripts/verify.sh [quick|harness|backend|frontend|e2e|load|mutation|load-full|all]
 #   quick     백엔드 단위 테스트 + 프론트엔드 테스트 (작업 중 수시로, Stop 훅)
 #   harness   검증 스크립트와 Stop 훅 자체 테스트 (scripts/harness.test.sh)
 #   backend   백엔드 단위·통합 테스트, 빌드, 커버리지
 #   frontend  프론트엔드 타입 검사, 린트, 테스트(커버리지), 빌드
 #   e2e       Playwright E2E 테스트(이 체크아웃의 백엔드·프론트엔드·임시 DB를 빈 포트에 띄운다. 개발 DB는 쓰지 않는다)
+#   load      k6 동시성 정확성 검사(R1·R5·R8, 1분 안쪽). 이 체크아웃의 백엔드·임시 DB를 빈 포트에 띄운다(load/run.sh check, 결정 0311)
 #   mutation  백엔드 규칙 코드의 뮤테이션 테스트(PIT, 3분 남짓). 점수가 기준값보다 낮으면 실패한다. all·quick에는 넣지 않는다(결정 0202)
-#   all       harness → backend → frontend → e2e (기본값, PR 전에 반드시 통과)
+#   load-full k6 전체 측정(수동, 5분 남짓). 정합성이 깨지면 실패하고 지연 시간은 기록만 한다. all·quick에는 넣지 않는다(결정 0312)
+#   all       harness → backend → frontend → e2e → load (기본값, PR 전에 반드시 통과)
 #
 # - 단계별 전체 로그는 .verify-logs/<단계>.log 에 남는다.
 # - 실패하면 마지막에 실패한 단계마다 첫 오류로 보이는 줄(줄 번호 포함), 로그 끝부분, 리포트 경로를 출력한다.
@@ -31,9 +33,9 @@ LOG_DIR="$ROOT/.verify-logs"
 MODE="${1:-all}"
 TAIL_LINES=40
 FIRST_ERROR_LINES=10
-# 첫 오류로 보이는 줄의 패턴: Gradle·Vitest·Playwright의 실패 표시(FAIL, FAILED, ✘, ×),
+# 첫 오류로 보이는 줄의 패턴: Gradle·Vitest·Playwright·k6의 실패 표시(FAIL, FAILED, ✘, ×, ✗),
 # javac·tsc·ESLint·npm의 error, 예외 이름. 대소문자를 구분해 일반 출력(errorMessages.ts 등)과 덜 겹치게 한다.
-ERROR_PATTERN='FAIL|(^|[[:space:]])error([[:space:]]|:)|Error:|Exception|✘|×'
+ERROR_PATTERN='FAIL|(^|[[:space:]])error([[:space:]]|:)|Error:|Exception|✘|×|✗'
 
 SUMMARY=""
 FAILED_STEPS=""
@@ -136,6 +138,15 @@ frontend_all() {
   run_step frontend-build frontend "-" npm run build
 }
 
+# k6 부하 테스트(load/run.sh)는 이 체크아웃의 백엔드를 임시 DB와 함께 띄우므로 백엔드와 Docker가 필요하다(결정 0311).
+# load_step <단계 이름> <run.sh 모드> <리포트 경로>
+load_step() {
+  area_ready load load/run.sh || return 0
+  area_ready load backend/gradlew || return 0
+  run_step load-docker . "-" docker info || return 1
+  run_step "$1" load "$3" bash run.sh "$2"
+}
+
 e2e_all() {
   area_ready e2e e2e/package.json || return 0
   # E2E 백엔드는 실행마다 임시 DB를 Docker 컨테이너로 띄운다(결정 0162). 개발 DB(compose db)는 띄우지 않는다(결정 0161).
@@ -148,9 +159,9 @@ e2e_all() {
 }
 
 case "$MODE" in
-  quick|harness|backend|frontend|e2e|mutation|all) ;;
+  quick|harness|backend|frontend|e2e|load|mutation|load-full|all) ;;
   *)
-    echo "사용법: $0 [quick|harness|backend|frontend|e2e|mutation|all]" >&2
+    echo "사용법: $0 [quick|harness|backend|frontend|e2e|load|mutation|load-full|all]" >&2
     exit 2
     ;;
 esac
@@ -174,18 +185,31 @@ case "$MODE" in
   e2e)
     e2e_all
     ;;
+  load)
+    load_step load-check check "load/results/check-backend.log"
+    ;;
   mutation)
     backend_mutation
+    ;;
+  load-full)
+    load_step load-full full "load/results/full-report.md (백엔드 로그: load/results/full-backend.log)"
     ;;
   all)
     harness_all
     backend_all
     frontend_all
+    # 실제 서버를 띄우는 느린 단계(E2E, 부하 검사)는 앞 단계가 모두 통과했을 때만 돌린다.
     if [ "$FAILED" -eq 0 ]; then
       e2e_all
     else
       echo "SKIP  e2e (앞 단계 실패)"
       record "e2e" "SKIP" "-" "-"
+    fi
+    if [ "$FAILED" -eq 0 ]; then
+      load_step load-check check "load/results/check-backend.log"
+    else
+      echo "SKIP  load (앞 단계 실패)"
+      record "load" "SKIP" "-" "-"
     fi
     ;;
 esac

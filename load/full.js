@@ -1,0 +1,367 @@
+// 전체 측정(수동, ./scripts/verify.sh load-full → load/run.sh full, 워크플로 Load). Issue #91, 결정 0312·0313.
+//
+// 판정은 정합성만 한다: 5xx·연결 실패, 정해지지 않은 응답(엔드포인트마다 허용한 상태·code 밖), 중복 판매와 끝난 뒤의 데이터 불일치.
+// 지연 시간과 처리량은 기록만 한다(load/results/full-report.md, full-summary.json). 결과 해석은 docs/load-testing.md.
+//
+// 0. warmup(0~20초): 막 뜬 JVM은 클래스 로딩·JIT 전이라 느리다. churn과 같은 일을 초당 50회 해 데운다. 이 구간은 보고서의 지연 시간에 넣지 않는다.
+// 1. rush(매진 경쟁, 25초~): 가상 사용자 200명이 한꺼번에 들어와 가장 이른 공연 3개의 좌석을 노린다. 사용자마다 1~2석을 한 번 예매하면 끝이고,
+//    좌석이 다 팔리면 포기한다. 선점 → 결제 정보를 입력하는 1~2초 → 결제 → 내 예매 확인. 결제의 30%는 같은 멱등 키로 한 번 더 보내 같은 응답인지 본다(R5).
+// 2. churn(선점·해제 반복, 60초~): 나머지 공연에서 도착률을 30초마다 올린다(초당 50 → 100 → 200 → 400회, 마지막 30초는 400회 유지).
+//    한 회는 공연 목록 → 상세 → 선점 → 선점 조회 → 해제다. 좌석을 소모하지 않아 끝까지 같은 조건으로 쓰기 경로(사용자 행·좌석 행 잠금)에 부하를 건다.
+//    단계(stage 태그)마다 지연 시간을 따로 모아 어디서 늘어나는지 본다.
+// 3. 끝난 뒤(teardown): 모든 공연의 좌석과 모든 계정의 예매를 읽어 한 좌석이 두 예매에 들어가지 않았는지, SOLD 좌석과 예매 좌석이 같은지,
+//    사용자마다 공연 하나에 4석을 넘지 않는지(R2) 본다.
+//
+// 가상 사용자마다 계정을 따로 만든다(setup). 계정 하나로 부하를 걸면 사용자 행 잠금에서 요청이 줄을 선다(Issue #91 '이미 정한 정책').
+
+import { check, sleep } from 'k6';
+import exec from 'k6/execution';
+import { Counter, Trend } from 'k6/metrics';
+
+import {
+  availableSeatIds, body, code, getHold, holdRequest, idempotencyKey, listPerformances, myReservations, paymentRequest,
+  performanceDetail, release, send, sendBatch, signUpAll,
+} from './lib/api.js';
+
+const RUSH_USERS = 200;
+const HOT_PERFORMANCES = 3;
+const WARMUP_VUS = 50;
+const CHURN_MAX_VUS = 300;
+const RUSH_START = 25; // 초. 데우기(20초)가 끝난 뒤
+const CHURN_START = 60; // 초. rush가 끝난 뒤(매진은 보통 10초 안쪽, rush의 상한은 30초)
+const CHURN_STAGE_SECONDS = 30;
+const CHURN_STAGES = [100, 200, 400, 400]; // 단계마다 끝의 도착률(초당). 시작은 50
+const ACCOUNTS = WARMUP_VUS + RUSH_USERS + CHURN_MAX_VUS; // 시나리오 사이에 가상 사용자를 다시 쓰지 않아도 모자라지 않게
+
+const unexpected = new Counter('unexpected_responses');
+const integrityViolations = new Counter('integrity_violations');
+const r5Mismatches = new Counter('r5_retry_mismatches');
+const rushBooked = new Counter('rush_booked');
+const rushSoldOut = new Counter('rush_sold_out');
+const rushAttempts = new Trend('rush_attempts');
+const rushBookedAt = new Trend('rush_booked_at', true);
+const leftoverHolds = new Counter('leftover_held_seats');
+const auditedSeats = new Counter('audited_sold_seats');
+
+// 지연 시간을 요약(handleSummary)에 남기려고 부분 지표를 만든다. 임계값이 아니라 기록용이다(늘 참인 조건).
+// 측정 구간(phase:measure, rush·churn)만 모은다. 데우기와 setup·teardown은 넣지 않는다. 가입은 setup에서만 하므로 따로 모은다.
+const ENDPOINTS = [
+  'GET /api/performances', 'GET /api/performances/{id}', 'POST /api/holds', 'GET /api/holds/{id}',
+  'DELETE /api/holds/{id}', 'POST /api/payments', 'GET /api/reservations',
+];
+const recordOnly = {};
+function recordSubmetric(selector) {
+  recordOnly[`http_req_duration{${selector}}`] = ['max>=0'];
+  recordOnly[`http_reqs{${selector}}`] = ['count>=0'];
+}
+recordSubmetric('phase:measure');
+recordSubmetric('name:POST /api/auth/signup');
+ENDPOINTS.forEach((name) => recordSubmetric(`name:${name},phase:measure`));
+['rush', 'churn'].forEach((s) => recordSubmetric(`scenario:${s}`));
+['201', '409'].forEach((st) => {
+  recordSubmetric(`name:POST /api/holds,scenario:rush,status:${st}`);
+  recordSubmetric(`name:POST /api/holds,scenario:churn,status:${st}`);
+});
+CHURN_STAGES.forEach((_, i) => recordSubmetric(`scenario:churn,stage:${i + 1}`));
+
+export const options = {
+  scenarios: {
+    warmup: {
+      executor: 'constant-arrival-rate', exec: 'churn', rate: 50, timeUnit: '1s', duration: '20s',
+      preAllocatedVUs: 20, maxVUs: WARMUP_VUS, tags: { phase: 'warmup' },
+    },
+    rush: {
+      executor: 'per-vu-iterations', vus: RUSH_USERS, iterations: 1, exec: 'rush', startTime: `${RUSH_START}s`,
+      maxDuration: '30s', gracefulStop: '5s', tags: { phase: 'measure' },
+    },
+    churn: {
+      executor: 'ramping-arrival-rate', exec: 'churn', startTime: `${CHURN_START}s`,
+      startRate: 50, timeUnit: '1s', preAllocatedVUs: 100, maxVUs: CHURN_MAX_VUS,
+      stages: CHURN_STAGES.map((target) => ({ target, duration: `${CHURN_STAGE_SECONDS}s` })),
+      gracefulStop: '15s', tags: { phase: 'measure' },
+    },
+  },
+  batch: 50,
+  batchPerHost: 50,
+  setupTimeout: '5m',
+  teardownTimeout: '5m',
+  thresholds: Object.assign({
+    server_errors: ['count==0'],
+    unexpected_responses: ['count==0'],
+    integrity_violations: ['count==0'],
+    r5_retry_mismatches: ['count==0'],
+    'checks{rule:R5}': ['rate==1'],
+  }, recordOnly),
+  summaryTrendStats: ['avg', 'min', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
+};
+
+let loggedUnexpected = 0; // 가상 사용자마다 처음 몇 건만 로그에 남긴다
+
+/** 허용한 응답이 아니면 센다. allowed는 '200'처럼 상태(2xx), 또는 '409 SEAT_ALREADY_HELD'처럼 '상태 code'(4xx·5xx). */
+function expect(res, endpoint, allowed) {
+  const key = res.status >= 400 ? `${res.status} ${code(res)}` : String(res.status);
+  if (allowed.indexOf(key) >= 0) return true;
+  unexpected.add(1, { endpoint, response: key });
+  if (loggedUnexpected < 3) {
+    loggedUnexpected += 1;
+    console.error(`정해지지 않은 응답: ${endpoint} → ${key} ${String(res.body).slice(0, 200)}`);
+  }
+  return false;
+}
+
+function pick(list, n) {
+  const copy = list.slice();
+  const out = [];
+  while (out.length < n && copy.length > 0) {
+    out.push(copy.splice(Math.floor(Math.random() * copy.length), 1)[0]);
+  }
+  return out;
+}
+
+function between(min, max) {
+  return min + Math.random() * (max - min);
+}
+
+export function setup() {
+  const pad = (n) => String(n).padStart(3, '0');
+  const tokens = signUpAll(
+    Array.from({ length: ACCOUNTS }, (_, i) => ({ username: `fu${pad(i)}`, nickname: `부하관객${pad(i)}` })), 20);
+  const performances = listPerformances().map((p) => p.id);
+  if (performances.length <= HOT_PERFORMANCES) {
+    throw new Error(`공연이 ${HOT_PERFORMANCES + 1}개 이상 있어야 한다: ${performances.length}개`);
+  }
+  return {
+    tokens,
+    performances,
+    hot: performances.slice(0, HOT_PERFORMANCES),
+    others: performances.slice(HOT_PERFORMANCES),
+  };
+}
+
+function tokenOf(data) {
+  return data.tokens[(exec.vu.idInTest - 1) % data.tokens.length];
+}
+
+/** 매진 경쟁: 사용자 한 명이 인기 공연의 좌석을 한 번 예매할 때까지(또는 매진까지) 시도한다. */
+export function rush(data) {
+  const token = tokenOf(data);
+  expect(send('GET', '/api/performances', 'GET /api/performances'), 'GET /api/performances', ['200']);
+  const soldOut = {};
+  for (let attempt = 1; attempt <= 15; attempt++) {
+    const candidates = data.hot.filter((id) => !soldOut[id]);
+    if (candidates.length === 0) {
+      rushSoldOut.add(1);
+      rushAttempts.add(attempt - 1);
+      return;
+    }
+    const perf = pick(candidates, 1)[0];
+    const detail = performanceDetail(perf);
+    if (!expect(detail, 'GET /api/performances/{id}', ['200'])) continue;
+    const free = availableSeatIds(detail);
+    if (free.length === 0) {
+      soldOut[perf] = true;
+      continue;
+    }
+    const want = Math.random() < 0.5 ? 1 : 2;
+    const hold = sendBatch([holdRequest(token, perf, pick(free, want))])[0];
+    if (!expect(hold, 'POST /api/holds', ['201', '409 SEAT_ALREADY_HELD'])) return;
+    if (hold.status === 409) {
+      sleep(between(0.1, 0.4)); // 다른 사람이 먼저 잡았다: 좌석을 다시 고른다
+      continue;
+    }
+    sleep(between(1, 2)); // 결제 정보를 입력하는 시간. 그동안 좌석은 HELD다
+    const holdId = body(hold).id;
+    const key = idempotencyKey(`rush-${exec.vu.idInTest}`);
+    const paid = sendBatch([paymentRequest(token, holdId, key)])[0];
+    if (!expect(paid, 'POST /api/payments', ['201'])) return;
+    if (Math.random() < 0.3) {
+      // 응답을 받지 못했다고 여긴 클라이언트가 같은 키로 다시 보낸다(R5): 같은 201이어야 한다.
+      const again = sendBatch([paymentRequest(token, holdId, key)])[0];
+      const same = check(again, { 'R5: 같은 멱등 키로 다시 보낸 결제는 처음과 같은 201이다': (r) => r.status === 201 && r.body === paid.body }, { rule: 'R5' });
+      if (!same) r5Mismatches.add(1);
+    }
+    const mine = myReservations(token);
+    if (expect(mine, 'GET /api/reservations', ['200'])) {
+      const reservationId = body(paid).reservation.id;
+      if (!(body(mine) || []).some((r) => r.id === reservationId)) integrityViolations.add(1, { kind: 'reservation_missing' });
+    }
+    rushBooked.add(1);
+    rushAttempts.add(attempt);
+    rushBookedAt.add(Date.now() - exec.scenario.startTime);
+    return;
+  }
+  rushAttempts.add(15);
+}
+
+/** 선점·해제 반복: 공연 목록 → 상세 → 선점 → 선점 조회 → 해제. 좌석을 소모하지 않는다. 데우기(warmup)도 이것을 쓴다. */
+export function churn(data) {
+  const token = tokenOf(data);
+  if (exec.scenario.name === 'churn') {
+    // 도착률 단계(1~4)를 이 반복의 요청에 태그로 붙인다. 단계마다 지연 시간을 따로 모은다.
+    const stage = Math.min(CHURN_STAGES.length, Math.floor((Date.now() - exec.scenario.startTime) / (CHURN_STAGE_SECONDS * 1000)) + 1);
+    exec.vu.metrics.tags.stage = String(stage);
+  }
+  expect(send('GET', '/api/performances', 'GET /api/performances'), 'GET /api/performances', ['200']);
+  const perf = pick(data.others, 1)[0];
+  const detail = performanceDetail(perf);
+  if (!expect(detail, 'GET /api/performances/{id}', ['200'])) return;
+  const free = availableSeatIds(detail);
+  if (free.length === 0) return;
+  const hold = sendBatch([holdRequest(token, perf, pick(free, Math.random() < 0.5 ? 1 : 2))])[0];
+  if (!expect(hold, 'POST /api/holds', ['201', '409 SEAT_ALREADY_HELD']) || hold.status !== 201) return;
+  const holdId = body(hold).id;
+  expect(getHold(token, holdId), 'GET /api/holds/{id}', ['200']);
+  expect(release(token, holdId), 'DELETE /api/holds/{id}', ['204']);
+}
+
+/** 끝난 뒤 정합성: 중복 판매, SOLD 좌석과 예매 좌석의 일치, 사용자별 4석 한도(R2). */
+export function teardown(data) {
+  const statusBySeat = {};
+  data.performances.forEach((id) => {
+    // 끝난 뒤 확인하는 요청은 이름을 따로 붙여 측정한 엔드포인트의 지연 시간에 섞지 않는다.
+    const detail = send('GET', `/api/performances/${id}`, 'audit');
+    if (detail.status !== 200) {
+      integrityViolations.add(1, { kind: 'audit_read_failed' });
+      return;
+    }
+    body(detail).seats.forEach((s) => {
+      statusBySeat[s.id] = s.status;
+    });
+  });
+
+  const reservedBy = {}; // 좌석 id → 예매 수
+  for (let i = 0; i < data.tokens.length; i += 50) {
+    const part = data.tokens.slice(i, i + 50);
+    const responses = sendBatch(part.map((t) => ({
+      method: 'GET', url: `${__ENV.BASE_URL}/api/reservations`,
+      params: { headers: { Authorization: `Bearer ${t}` }, tags: { name: 'audit' } },
+    })));
+    responses.forEach((res) => {
+      if (res.status !== 200) {
+        integrityViolations.add(1, { kind: 'audit_read_failed' });
+        return;
+      }
+      const perPerformance = {};
+      body(res).forEach((r) => {
+        perPerformance[r.performance.id] = (perPerformance[r.performance.id] || 0) + r.seats.length;
+        r.seats.forEach((s) => {
+          reservedBy[s.id] = (reservedBy[s.id] || 0) + 1;
+        });
+      });
+      Object.keys(perPerformance).forEach((p) => {
+        if (perPerformance[p] > 4) integrityViolations.add(1, { kind: 'over_limit' });
+      });
+    });
+  }
+
+  Object.keys(reservedBy).forEach((seatId) => {
+    if (reservedBy[seatId] > 1) integrityViolations.add(reservedBy[seatId] - 1, { kind: 'double_sold' });
+    if (statusBySeat[seatId] !== 'SOLD') integrityViolations.add(1, { kind: 'reserved_not_sold' });
+  });
+  Object.keys(statusBySeat).forEach((seatId) => {
+    if (statusBySeat[seatId] === 'SOLD') {
+      auditedSeats.add(1);
+      if (!reservedBy[seatId]) integrityViolations.add(1, { kind: 'sold_without_reservation' });
+    }
+    if (statusBySeat[seatId] === 'HELD') leftoverHolds.add(1);
+  });
+}
+
+// ---------- 결과 파일 ----------
+
+function metric(data, name) {
+  return data.metrics[name] ? data.metrics[name].values : null;
+}
+
+function ms(v) {
+  return v === undefined || v === null ? '-' : v.toFixed(1);
+}
+
+function count(data, name) {
+  const m = metric(data, name);
+  return m ? (m.count || 0) : 0;
+}
+
+/** 지연 시간 표의 한 줄. selector는 부분 지표의 태그 조건(예: 'name:POST /api/holds,phase:measure'). */
+function latencyRow(data, label, selector, seconds) {
+  const v = metric(data, `http_req_duration{${selector}}`);
+  const reqs = metric(data, `http_reqs{${selector}}`);
+  const n = reqs ? reqs.count : 0;
+  const rate = seconds ? ` | ${(n / seconds).toFixed(0)}` : '';
+  if (!v || n === 0) return `| ${label} | 0${seconds ? ' | 0' : ''} | - | - | - | - | - |`;
+  return `| ${label} | ${n}${rate} | ${ms(v.med)} | ${ms(v['p(95)'])} | ${ms(v['p(99)'])} | ${ms(v.max)} | ${ms(v.avg)} |`;
+}
+
+function report(data) {
+  const passed = Object.keys(data.metrics).every((k) => !data.metrics[k].thresholds
+    || Object.keys(data.metrics[k].thresholds).every((t) => data.metrics[k].thresholds[t].ok));
+  const reqs = metric(data, 'http_reqs');
+  const lines = [];
+  lines.push('# k6 전체 측정 결과');
+  lines.push('');
+  lines.push(`- 판정(정합성): ${passed ? '통과' : '실패'}`);
+  lines.push(`- 환경: ${__ENV.RUN_ENV || '-'}`);
+  lines.push(`- k6: ${__ENV.K6_LABEL || '-'}`);
+  lines.push(`- 시작: ${__ENV.RUN_STARTED || '-'}, 길이: ${(data.state.testRunDurationMs / 1000).toFixed(1)}초`);
+  lines.push(`- 요청: ${reqs ? reqs.count : 0}건(초당 ${reqs ? reqs.rate.toFixed(1) : 0}건, setup·teardown 포함)`);
+  lines.push('');
+  lines.push('## 정합성');
+  lines.push('');
+  lines.push('| 항목 | 값 | 기준 |');
+  lines.push('|---|---|---|');
+  lines.push(`| 5xx·연결 실패 | ${count(data, 'server_errors')} | 0 |`);
+  lines.push(`| 정해지지 않은 응답 | ${count(data, 'unexpected_responses')} | 0 |`);
+  lines.push(`| 끝난 뒤 불일치(중복 판매, SOLD·예매 불일치, 4석 초과) | ${count(data, 'integrity_violations')} | 0 |`);
+  lines.push(`| 같은 키 재결제의 응답 불일치(R5) | ${count(data, 'r5_retry_mismatches')} | 0 |`);
+  lines.push(`| 확인한 SOLD 좌석 | ${count(data, 'audited_sold_seats')} | - |`);
+  lines.push(`| 끝난 뒤 HELD로 남은 좌석 | ${count(data, 'leftover_held_seats')} | 기록만 |`);
+  lines.push('');
+  lines.push('## rush(매진 경쟁)');
+  lines.push('');
+  const at = metric(data, 'rush_booked_at');
+  const attempts = metric(data, 'rush_attempts');
+  lines.push(`- 사용자 ${RUSH_USERS}명, 인기 공연 ${HOT_PERFORMANCES}개. 예매 성공 ${count(data, 'rush_booked')}명, 매진으로 포기 ${count(data, 'rush_sold_out')}명`);
+  lines.push(`- 예매가 끝난 시각(시작부터): 중앙값 ${at ? (at.med / 1000).toFixed(1) : '-'}초, 마지막 ${at ? (at.max / 1000).toFixed(1) : '-'}초`);
+  lines.push(`- 사용자당 시도: 평균 ${attempts ? attempts.avg.toFixed(1) : '-'}회, 최대 ${attempts ? attempts.max : '-'}회`);
+  lines.push('');
+  lines.push('## churn(선점·해제 반복)');
+  lines.push('');
+  lines.push(`- 도착률을 ${CHURN_STAGE_SECONDS}초마다 올린다(초당 50 → ${CHURN_STAGES.join(' → ')}회). 한 회는 요청 5개(목록, 상세, 선점, 선점 조회, 해제. 선점이 409면 3개)`);
+  lines.push(`- 가상 사용자(최대 ${CHURN_MAX_VUS}명)가 모자라 버린 반복: ${count(data, 'dropped_iterations')}회(데우기 포함). 0이 아니면 그 단계의 도착률을 내지 못한 것이다`);
+  lines.push('');
+  lines.push('| 단계(끝의 도착률) | 요청 수 | 초당 요청 | 중앙값 | p95 | p99 | 최대 | 평균 |');
+  lines.push('|---|---|---|---|---|---|---|---|');
+  CHURN_STAGES.forEach((target, i) => {
+    const from = i === 0 ? 50 : CHURN_STAGES[i - 1];
+    const label = from === target ? `${i + 1}(초당 ${target}회 유지)` : `${i + 1}(초당 ${from} → ${target}회)`;
+    lines.push(latencyRow(data, label, `scenario:churn,stage:${i + 1}`, CHURN_STAGE_SECONDS));
+  });
+  lines.push('');
+  lines.push('## 지연 시간(ms, 기록만)');
+  lines.push('');
+  lines.push('측정 구간(rush, churn)만 모았다. 데우기와 setup·teardown(계정 만들기, 끝난 뒤 확인)은 넣지 않았다. 가입만 setup에서 잰 값이다.');
+  lines.push('');
+  lines.push('| 대상 | 요청 수 | 중앙값 | p95 | p99 | 최대 | 평균 |');
+  lines.push('|---|---|---|---|---|---|---|');
+  lines.push(latencyRow(data, '측정 구간 전체', 'phase:measure'));
+  lines.push(latencyRow(data, 'rush 전체', 'scenario:rush'));
+  lines.push(latencyRow(data, 'churn 전체', 'scenario:churn'));
+  ENDPOINTS.forEach((name) => lines.push(latencyRow(data, name, `name:${name},phase:measure`)));
+  ['rush', 'churn'].forEach((sc) => ['201', '409'].forEach((st) => {
+    lines.push(latencyRow(data, `POST /api/holds → ${st}(${sc})`, `name:POST /api/holds,scenario:${sc},status:${st}`));
+  }));
+  lines.push(latencyRow(data, 'POST /api/auth/signup(setup, 20건씩 동시)', 'name:POST /api/auth/signup'));
+  lines.push('');
+  return lines.join('\n');
+}
+
+export function handleSummary(data) {
+  const text = report(data);
+  const dir = __ENV.RESULTS_DIR;
+  const out = { stdout: `${text}\n` };
+  if (dir) {
+    out[`${dir}/full-report.md`] = `${text}\n`;
+    out[`${dir}/full-summary.json`] = JSON.stringify(data, null, 2);
+  }
+  return out;
+}

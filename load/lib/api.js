@@ -1,0 +1,157 @@
+// k6 시나리오가 함께 쓰는 API 도우미. 요청 모양과 오류 응답(ProblemDetail + code)은 docs/spec.md 6장을 따른다.
+//
+// - 주소는 load/run.sh가 넘기는 BASE_URL 하나다(127.0.0.1의 빈 포트에 띄운 이 체크아웃의 백엔드). 배포 서버 주소를 넣지 않는다.
+// - 요청마다 name 태그를 붙여 id가 들어간 경로(/api/holds/31)도 한 줄로 모아 지연 시간을 본다.
+// - 계정은 가상 사용자마다 따로 만든다(Issue #91: 선점·결제는 사용자 행을 먼저 잠가 계정 하나로는 요청이 줄을 선다).
+
+import http from 'k6/http';
+import { Counter } from 'k6/metrics';
+
+export const BASE_URL = __ENV.BASE_URL;
+if (!BASE_URL) {
+  throw new Error('BASE_URL이 없다. load/run.sh(./scripts/verify.sh load)로 실행한다.');
+}
+
+// 테스트 계정의 비밀번호. 실행마다 새로 만드는 임시 DB에만 들어가는 시험용 값이다(가입 규칙: ASCII 출력 문자 8~64자, 아이디와 다름).
+export const PASSWORD = 'load-test-pw';
+
+// 5xx와 연결 실패(status 0)는 어느 시나리오에서든 0건이어야 한다. 임계값 count==0으로 건다.
+export const serverErrors = new Counter('server_errors');
+
+// 409는 규칙대로 거절한 응답이라 실패로 세지 않는다. http_req_failed는 그 밖의 상태(4xx·5xx·연결 실패)만 센다.
+http.setResponseCallback(http.expectedStatuses(200, 201, 204, 409));
+
+const JSON_HEADERS = { 'Content-Type': 'application/json' };
+
+export function auth(token, extra) {
+  return Object.assign({ Authorization: `Bearer ${token}` }, extra || {});
+}
+
+/** http.batch에 넣을 요청 하나. name은 지연 시간을 모으는 태그다. */
+export function req(method, path, name, body, headers) {
+  return {
+    method,
+    url: `${BASE_URL}${path}`,
+    body: body === undefined ? null : JSON.stringify(body),
+    params: { headers: Object.assign({}, body === undefined ? {} : JSON_HEADERS, headers || {}), tags: { name } },
+  };
+}
+
+/** 요청 하나를 보내고 5xx·연결 실패를 센다. */
+export function send(method, path, name, body, headers) {
+  const r = req(method, path, name, body, headers);
+  const res = http.request(r.method, r.url, r.body, r.params);
+  countServerError(res);
+  return res;
+}
+
+/** 요청 여러 개를 동시에 보낸다(연결을 따로 열어 함께 보낸다). 응답 순서는 요청 순서와 같다. */
+export function sendBatch(requests) {
+  const responses = http.batch(requests);
+  responses.forEach(countServerError);
+  return responses;
+}
+
+function countServerError(res) {
+  if (res.status === 0 || res.status >= 500) {
+    serverErrors.add(1, { status: String(res.status) });
+  }
+}
+
+export function body(res) {
+  try {
+    return res.json();
+  } catch (e) {
+    return null;
+  }
+}
+
+/** 오류 응답의 code. 없으면 빈 문자열. */
+export function code(res) {
+  const b = body(res);
+  return b && typeof b.code === 'string' ? b.code : '';
+}
+
+/** "201×1, 409 SEAT_ALREADY_HELD×19"처럼 응답을 상태·code별로 센 글. 실패한 검사의 원인을 로그에 남길 때 쓴다. */
+export function tally(responses) {
+  const counts = {};
+  responses.forEach((res) => {
+    const key = res.status >= 400 ? `${res.status} ${code(res)}`.trim() : String(res.status);
+    counts[key] = (counts[key] || 0) + 1;
+  });
+  return Object.keys(counts).sort().map((k) => `${k}×${counts[k]}`).join(', ');
+}
+
+export function signupRequest(username, nickname) {
+  return req('POST', '/api/auth/signup', 'POST /api/auth/signup', { username, password: PASSWORD, nickname });
+}
+
+/**
+ * 계정을 만들고 액세스 토큰을 돌려준다. accounts는 [{username, nickname}]. 가입은 비밀번호 해시 때문에 무거우므로 chunk개씩 동시에 보낸다.
+ * 하나라도 201이 아니면 멈춘다(시나리오가 전제를 갖추지 못했다).
+ */
+export function signUpAll(accounts, chunk) {
+  const tokens = [];
+  for (let i = 0; i < accounts.length; i += chunk) {
+    const part = accounts.slice(i, i + chunk);
+    const responses = sendBatch(part.map((a) => signupRequest(a.username, a.nickname)));
+    responses.forEach((res, j) => {
+      if (res.status !== 201) {
+        throw new Error(`계정을 만들지 못했다(${part[j].username}): ${res.status} ${res.body}`);
+      }
+      tokens.push(body(res).accessToken);
+    });
+  }
+  return tokens;
+}
+
+export function listPerformances() {
+  const res = send('GET', '/api/performances', 'GET /api/performances');
+  if (res.status !== 200) {
+    throw new Error(`공연 목록을 읽지 못했다: ${res.status} ${res.body}`);
+  }
+  return body(res);
+}
+
+export function performanceDetail(id) {
+  return send('GET', `/api/performances/${id}`, 'GET /api/performances/{id}');
+}
+
+/** 공연의 좌석을 id로 찾는 표. */
+export function seatsById(detailRes) {
+  const map = {};
+  (body(detailRes).seats || []).forEach((s) => {
+    map[s.id] = s;
+  });
+  return map;
+}
+
+export function availableSeatIds(detailRes) {
+  const b = body(detailRes);
+  return b && b.seats ? b.seats.filter((s) => s.status === 'AVAILABLE').map((s) => s.id) : [];
+}
+
+export function holdRequest(token, performanceId, seatIds) {
+  return req('POST', '/api/holds', 'POST /api/holds', { performanceId, seatIds }, auth(token));
+}
+
+export function paymentRequest(token, holdId, key) {
+  return req('POST', '/api/payments', 'POST /api/payments', { holdId }, auth(token, { 'Idempotency-Key': key }));
+}
+
+export function release(token, holdId) {
+  return send('DELETE', `/api/holds/${holdId}`, 'DELETE /api/holds/{id}', undefined, auth(token));
+}
+
+export function getHold(token, holdId) {
+  return send('GET', `/api/holds/${holdId}`, 'GET /api/holds/{id}', undefined, auth(token));
+}
+
+export function myReservations(token) {
+  return send('GET', '/api/reservations', 'GET /api/reservations', undefined, auth(token));
+}
+
+/** 멱등 키(ASCII 출력 문자 1~100자, spec 6.7.1). 실행 안에서 겹치지 않으면 된다. */
+export function idempotencyKey(prefix) {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
