@@ -20,10 +20,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import com.curtaincall.support.HoldRequests;
 import com.curtaincall.support.IntegrationTest;
+import com.curtaincall.support.ReservationRequests;
 import com.curtaincall.support.TestPerformances;
 
 /**
- * 내 예매 API(spec 6.8). 예매는 결제 API로 만든다(선점 → 결제 승인). 토큰이 없으면 401인 것은 {@code PaymentApiTest}의 R6 테스트와
+ * 내 예매 API(spec 6.8). 취소한 예매(R9)는 빠진다. 예매는 결제 API로 만든다(선점 → 결제 승인). 토큰이 없으면 401인 것은 {@code PaymentApiTest}의 R6 테스트와
  * {@code AuthenticationTest}가 본다.
  */
 class ReservationApiTest extends IntegrationTest {
@@ -121,6 +122,36 @@ class ReservationApiTest extends IntegrationTest {
         long seat = performances.addSeat(hamlet, "A", 1, 1, 1);
         createHold(alice, hamlet, seat);
 
+        mockMvc.perform(reservations(alice))
+                .andExpect(status().isOk())
+                .andExpect(content().string("[]"));
+    }
+
+    @Test
+    @DisplayName("취소한 예매는 내 예매에서 빠지고, 남은 예매의 순서·모양(Reservation)은 그대로다")
+    void canceledReservationsAreExcluded() throws Exception {
+        long h1 = performances.addSeat(hamlet, "A", 1, 1, 1);
+        long h2 = performances.addSeat(hamlet, "A", 2, 1, 2);
+        long s1 = performances.addSeat(seagull, "A", 1, 1, 1);
+        clock.setInstant(Instant.parse("2026-12-01T10:01:00Z"));
+        long first = reserve(alice, hamlet, h1);
+        clock.setInstant(Instant.parse("2026-12-01T10:02:00Z"));
+        long canceled = reserve(alice, seagull, s1);
+        clock.setInstant(Instant.parse("2026-12-01T10:03:00Z"));
+        long third = reserve(alice, hamlet, h2);
+
+        mockMvc.perform(ReservationRequests.cancel(alice, canceled)).andExpect(status().isNoContent());
+
+        mockMvc.perform(reservations(alice))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[*].id", contains(asInt(third), asInt(first))))
+                .andExpect(jsonPath("$[0].*", hasSize(5)))
+                .andExpect(jsonPath("$[0].seats[*].id", contains(asInt(h2))))
+                .andExpect(jsonPath("$[1].performance.title").value("작은 방의 햄릿"));
+        // 모두 취소하면 빈 목록이다.
+        mockMvc.perform(ReservationRequests.cancel(alice, first)).andExpect(status().isNoContent());
+        mockMvc.perform(ReservationRequests.cancel(alice, third)).andExpect(status().isNoContent());
         mockMvc.perform(reservations(alice))
                 .andExpect(status().isOk())
                 .andExpect(content().string("[]"));

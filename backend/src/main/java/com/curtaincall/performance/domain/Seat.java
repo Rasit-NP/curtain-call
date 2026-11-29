@@ -81,7 +81,7 @@ public class Seat {
     }
 
     /**
-     * 결제 승인(spec 2.3): 결제하는 선점이 잡은 좌석을 SOLD로 바꾸고 holdId를 비운다. 판매한 좌석은 다시 바뀌지 않는다(취소 없음, spec 8).
+     * 결제 승인(spec 2.3): 결제하는 선점이 잡은 좌석을 SOLD로 바꾸고 holdId를 비운다. 판매한 좌석은 예매를 취소할 때만 바뀐다({@link #cancelSale}, R9).
      * 호출하는 쪽은 좌석을 잠근 뒤, 판정 시각에 유효한 선점의 좌석만 판다. 유효한 선점의 좌석은 언제나 그 선점이 잡고 있다.
      *
      * @throws IllegalStateException 저장 상태가 HELD가 아니거나 다른 선점이 잡은 좌석이면
@@ -91,6 +91,20 @@ public class Seat {
             throw new IllegalStateException("결제하는 선점(" + holdId + ")이 잡은 좌석만 판다: " + status + ", holdId " + this.holdId);
         }
         this.status = SeatStatus.SOLD;
+        this.holdId = null;
+    }
+
+    /**
+     * 예매 취소 승인(R9, spec 2.3): 판매한 좌석을 AVAILABLE로 되돌린다. 곧바로 다른 사용자가 선점할 수 있다. holdId는 판매할 때 이미 비웠다.
+     * 예매의 좌석은 예매가 취소되기 전까지 늘 SOLD이고, SOLD 좌석을 바꾸는 일은 이것뿐이다. 호출하는 쪽은 좌석을 잠근 뒤 부른다.
+     *
+     * @throws IllegalStateException 저장 상태가 SOLD가 아니면
+     */
+    public void cancelSale() {
+        if (status != SeatStatus.SOLD) {
+            throw new IllegalStateException("판매한 좌석만 판매를 취소한다: " + status);
+        }
+        this.status = SeatStatus.AVAILABLE;
         this.holdId = null;
     }
 

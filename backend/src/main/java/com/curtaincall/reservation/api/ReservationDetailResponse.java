@@ -1,0 +1,38 @@
+package com.curtaincall.reservation.api;
+
+import java.time.Instant;
+import java.util.List;
+
+import com.curtaincall.performance.api.PerformanceSummaryResponse;
+import com.curtaincall.performance.api.SeatPlaceResponse;
+import com.curtaincall.performance.api.SeatRefResponse;
+import com.curtaincall.reservation.application.ReservationTicket;
+import com.curtaincall.reservation.domain.Cancellation;
+
+/**
+ * spec 5 {@code ReservationDetail}. id·performance·seats·amount·reservedAt은 {@link ReservationResponse}와 같고, 예매번호, 취소 가능 여부(R9),
+ * 그 공연의 모든 좌석 위치를 더한다. 예매번호는 이 응답에만 둔다(결제 응답의 Reservation에 더하면 이미 저장된 멱등 응답과 모양이 달라진다).
+ */
+public record ReservationDetailResponse(
+        long id,
+        String reservationNumber,
+        PerformanceSummaryResponse performance,
+        List<SeatRefResponse> seats,
+        long amount,
+        Instant reservedAt,
+        Cancellation cancellation,
+        List<SeatPlaceResponse> seatMap) {
+
+    public static ReservationDetailResponse from(ReservationTicket ticket) {
+        ReservationResponse reservation = ReservationResponse.from(ticket.reservation());
+        return new ReservationDetailResponse(
+                reservation.id(),
+                ticket.reservation().reservation().getReservationNumber(),
+                reservation.performance(),
+                reservation.seats(),
+                reservation.amount(),
+                reservation.reservedAt(),
+                ticket.cancellation(),
+                ticket.seatMap().stream().map(SeatPlaceResponse::from).toList());
+    }
+}

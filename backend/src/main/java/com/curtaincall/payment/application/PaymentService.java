@@ -28,6 +28,7 @@ import com.curtaincall.performance.domain.Seat;
 import com.curtaincall.performance.domain.SeatOrder;
 import com.curtaincall.performance.domain.SeatRepository;
 import com.curtaincall.reservation.application.ReservationDetail;
+import com.curtaincall.reservation.application.ReservationNumbers;
 import com.curtaincall.reservation.domain.Reservation;
 import com.curtaincall.reservation.domain.ReservationRepository;
 
@@ -58,10 +59,12 @@ public class PaymentService {
     private final PaymentRepository paymentRepository;
     private final PaymentGateway paymentGateway;
     private final IdempotencyRecordRepository idempotencyRecordRepository;
+    private final ReservationNumbers reservationNumbers;
 
     public PaymentService(Clock clock, UserRepository userRepository, HoldRepository holdRepository, SeatRepository seatRepository,
             PerformanceRepository performanceRepository, ReservationRepository reservationRepository,
-            PaymentRepository paymentRepository, PaymentGateway paymentGateway, IdempotencyRecordRepository idempotencyRecordRepository) {
+            PaymentRepository paymentRepository, PaymentGateway paymentGateway, IdempotencyRecordRepository idempotencyRecordRepository,
+            ReservationNumbers reservationNumbers) {
         this.clock = clock;
         this.userRepository = userRepository;
         this.holdRepository = holdRepository;
@@ -71,6 +74,7 @@ public class PaymentService {
         this.paymentRepository = paymentRepository;
         this.paymentGateway = paymentGateway;
         this.idempotencyRecordRepository = idempotencyRecordRepository;
+        this.reservationNumbers = reservationNumbers;
     }
 
     /**
@@ -118,7 +122,8 @@ public class PaymentService {
      *   <li>409 PERFORMANCE_STARTED: 잠근 뒤의 현재 시각 ≥ 공연 startsAt(R7). 선점이 만료됐어도 이것이 먼저다. 모의 결제를 부르지 않고 아무것도 바꾸지 않는다.</li>
      *   <li>409 HOLD_EXPIRED: 잠근 뒤의 현재 시각 ≥ expiresAt(R4). 모의 결제를 부르지 않고 아무것도 바꾸지 않는다.</li>
      *   <li>402 PAYMENT_FAILED: 모의 결제 거절. 결제 FAILED만 남기고 선점·좌석·만료 시각은 그대로다.</li>
-     *   <li>승인(201): 선점 PAID, 좌석 SOLD(holdId 비움), 예매, 결제 SUCCEEDED. 예매 시각은 판정 시각이다.</li>
+     *   <li>승인(201): 선점 PAID, 좌석 SOLD(holdId 비움), 예매(CONFIRMED, 예매번호), 결제 SUCCEEDED. 예매 시각은 판정 시각이고,
+     *       예매번호의 앞 8자리는 그 시각의 한국 날짜다(spec 2.1).</li>
      * </ul>
      */
     private PaymentOutcome process(long userId, long holdId) {
@@ -149,7 +154,7 @@ public class PaymentService {
 
         seats.forEach(seat -> seat.sell(hold.getId()));
         hold.pay(now);
-        Reservation reservation = reservationRepository.save(Reservation.of(hold, amount, now));
+        Reservation reservation = reservationRepository.save(Reservation.of(hold, amount, now, reservationNumbers.issue(now)));
         Payment payment = paymentRepository.save(Payment.succeeded(userId, hold.getId(), amount, reservation.getId(), now));
         List<Seat> sortedSeats = seats.stream().sorted(SeatOrder.BY_ROW_AND_NUMBER).toList();
         return new Approved(payment.getId(), amount, new ReservationDetail(reservation, performance, sortedSeats));

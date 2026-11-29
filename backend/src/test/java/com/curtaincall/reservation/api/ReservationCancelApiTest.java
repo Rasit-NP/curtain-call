@@ -1,0 +1,320 @@
+package com.curtaincall.reservation.api;
+
+import static com.curtaincall.support.HoldRequests.hold;
+import static com.curtaincall.support.HoldRequests.holdId;
+import static com.curtaincall.support.PaymentRequests.pay;
+import static com.curtaincall.support.PaymentRequests.reservationId;
+import static com.curtaincall.support.PaymentRequests.reservations;
+import static com.curtaincall.support.ReservationRequests.cancel;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Duration;
+import java.time.Instant;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.test.json.JsonCompareMode;
+import org.springframework.test.web.servlet.ResultActions;
+
+import com.curtaincall.payment.domain.RefundGateway;
+import com.curtaincall.support.AuthRequests;
+import com.curtaincall.support.IntegrationTest;
+import com.curtaincall.support.TestHolds;
+import com.curtaincall.support.TestPayments;
+import com.curtaincall.support.TestPerformances;
+import com.curtaincall.support.TestTokens;
+
+/**
+ * 예매 취소 API(spec 6.13)와 R9. 공연 시작 20분 전까지 예매 전체를 취소하고 결제 금액 전액을 모의 환불한다. 승인되면 예매 CANCELED(+취소 시각),
+ * 좌석 AVAILABLE, 결제 REFUNDED이고 선점은 PAID 그대로다(spec 2.3). 오류 검사 순서는 401 → 400 → 404 → 이미 취소함(204) → 409 PERFORMANCE_STARTED
+ * → 409 CANCEL_DEADLINE_PASSED → 402 REFUND_FAILED다.
+ *
+ * <p>경계는 R3·R7처럼 '1초 전'과 '같은 시각'이다. 19:00(한국 시간) 공연이면 18:39:59까지 취소할 수 있고 18:40:00부터 18:59:59까지는 CANCEL_DEADLINE_PASSED,
+ * 19:00:00부터는 PERFORMANCE_STARTED다(시작한 공연의 취소는 {@code StartedPerformanceApiTest}의 R7 행). 동시에 오는 요청은 {@code ReservationCancelConcurrencyTest}가 본다.
+ * 예매는 결제 API로 만든다(선점 → 결제 승인). 결과는 응답과 DB 최종 상태로 함께 확인한다.
+ */
+class ReservationCancelApiTest extends IntegrationTest {
+
+    /** 한국 시간 2026-12-20 19:00. 시계의 기본 시각(2026-12-01T10:00:00Z)보다 뒤다. */
+    private static final Instant STARTS_AT = Instant.parse("2026-12-20T10:00:00Z");
+    /** R9: 시작 20분 전부터는 앱으로 취소할 수 없다(18:40:00). 구현의 상수를 쓰지 않고 명세 값을 그대로 쓴다. */
+    private static final Instant DEADLINE = STARTS_AT.minus(Duration.ofMinutes(20));
+    private static final int PRICE = 30000;
+
+    @Autowired
+    private TestPerformances performances;
+
+    @Autowired
+    private TestHolds holds;
+
+    @Autowired
+    private TestPayments payments;
+
+    @Autowired
+    private JwtEncoder jwtEncoder;
+
+    private long alice;
+    private long bob;
+    private long performance;
+    private long a1;
+    private long a2;
+    private long a3;
+    private long a4;
+    private long a5;
+
+    @BeforeEach
+    void createUsersAndSeats() {
+        alice = testUsers.create("alice", "alice-password");
+        bob = testUsers.create("bob", "bob-password");
+        long venue = performances.createVenue("취소홀");
+        performance = performances.createPerformance("취소 공연", venue, STARTS_AT, PRICE);
+        a1 = performances.addSeat(performance, "A", 1, 1, 1);
+        a2 = performances.addSeat(performance, "A", 2, 1, 2);
+        a3 = performances.addSeat(performance, "A", 3, 1, 3);
+        a4 = performances.addSeat(performance, "A", 4, 1, 4);
+        a5 = performances.addSeat(performance, "A", 5, 1, 5);
+    }
+
+    @Test
+    @DisplayName("R9: 시작 20분 1초 전에 취소하면 204이고, 예매는 내 예매에서 빠지며 좌석은 AVAILABLE, 결제는 REFUNDED이고 모의 환불을 결제 금액 전액으로 한 번 부른다")
+    void cancelOneSecondBeforeDeadline() throws Exception {
+        long reservation = reserve(alice, a1, a2);
+        long hold = holdOf(reservation);
+        Instant canceledAt = DEADLINE.minusSeconds(1);
+        clock.setInstant(canceledAt);
+
+        mockMvc.perform(cancel(alice, reservation))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        mockMvc.perform(reservations(alice))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]", JsonCompareMode.STRICT));
+        assertThat(payments.reservationStatus(reservation)).isEqualTo("CANCELED");
+        assertThat(payments.reservationCanceledAt(reservation).toInstant()).isEqualTo(canceledAt);
+        assertThat(payments.paymentStatusOfReservation(reservation)).isEqualTo("REFUNDED");
+        for (long seat : new long[] {a1, a2}) {
+            assertThat(holds.seatStatus(seat)).as("좌석 " + seat).isEqualTo("AVAILABLE");
+            assertThat(holds.seatHoldId(seat)).as("좌석 " + seat).isNull();
+        }
+        // 선점은 PAID 그대로이고, 취소한 예매는 지우지 않는다(좌석 목록·예매번호도 남는다).
+        assertThat(holds.holdStatus(hold)).isEqualTo("PAID");
+        assertThat(payments.reservationSeatIds(reservation)).containsExactly(a1, a2);
+        assertThat(payments.reservationNumber(reservation)).isNotBlank();
+        assertThat(refundGateway.callCount()).isEqualTo(1);
+        assertThat(refundGateway.requests()).containsExactly(new RefundGateway.Request(alice, reservation, 2L * PRICE));
+    }
+
+    @Test
+    @DisplayName("R9: 취소로 풀린 좌석은 곧바로 다른 사용자가 선점할 수 있다(201)")
+    void canceledSeatsCanBeHeldRightAway() throws Exception {
+        long reservation = reserve(alice, a1, a2);
+
+        mockMvc.perform(cancel(alice, reservation)).andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/performances/{performanceId}", performance))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.seats[0:2].status", contains("AVAILABLE", "AVAILABLE")));
+        long bobsHold = holdId(mockMvc.perform(hold(bob, performance, a1, a2)).andExpect(status().isCreated()).andReturn());
+        // 다시 팔 수도 있다: 좌석 하나는 취소하지 않은 예매 하나에만 들어간다(spec 2.1).
+        long bobsReservation = reservationId(mockMvc.perform(pay(bob, bobsHold)).andExpect(status().isCreated()).andReturn());
+        assertThat(payments.reservationSeatIds(bobsReservation)).containsExactly(a1, a2);
+        assertThat(holds.seatStatus(a1)).isEqualTo("SOLD");
+        assertThat(payments.reservationSeatIds(reservation)).containsExactly(a1, a2);
+        assertThat(payments.reservationStatus(reservation)).isEqualTo("CANCELED");
+    }
+
+    @ParameterizedTest(name = "마감 {0}초 뒤")
+    @ValueSource(longs = {0, 1199})
+    @DisplayName("R9: 시작 20분 전과 같은 시각과 시작 1초 전의 취소는 409 CANCEL_DEADLINE_PASSED이고, 모의 환불을 부르지 않으며 예매·좌석·결제는 그대로다")
+    void cancelIsRejectedFromDeadlineUntilStart(long secondsAfterDeadline) throws Exception {
+        long reservation = reserve(alice, a1, a2);
+        clock.setInstant(DEADLINE.plusSeconds(secondsAfterDeadline));
+
+        expectProblem(mockMvc.perform(cancel(alice, reservation)), 409, "CANCEL_DEADLINE_PASSED")
+                .andExpect(jsonPath("$.detail").value("공연 시작 20분 전부터는 현장에서만 취소할 수 있습니다."));
+
+        assertThat(refundGateway.callCount()).isZero();
+        assertNotCanceled(reservation, a1, a2);
+    }
+
+    @Test
+    @DisplayName("R9: 모의 환불이 거절되면 402 REFUND_FAILED이고 예매·좌석·결제는 그대로이며(내 예매에 남고 좌석은 SOLD), 다시 취소하면 승인될 수 있다")
+    void declinedRefundKeepsReservationAndCanBeRetried() throws Exception {
+        long reservation = reserve(alice, a1, a2);
+        refundGateway.declineNext();
+
+        expectProblem(mockMvc.perform(cancel(alice, reservation)), 402, "REFUND_FAILED");
+
+        assertThat(refundGateway.callCount()).isEqualTo(1);
+        assertNotCanceled(reservation, a1, a2);
+
+        mockMvc.perform(cancel(alice, reservation)).andExpect(status().isNoContent());
+
+        assertThat(refundGateway.callCount()).isEqualTo(2);
+        assertThat(payments.reservationStatus(reservation)).isEqualTo("CANCELED");
+        assertThat(payments.paymentStatusOfReservation(reservation)).isEqualTo("REFUNDED");
+        assertThat(holds.seatStatus(a1)).isEqualTo("AVAILABLE");
+    }
+
+    @Test
+    @DisplayName("R9: 모의 환불이 예상하지 못한 오류로 끝나면 500이고 되돌려져 예매·좌석·결제는 그대로다")
+    void unexpectedRefundErrorRollsBack() throws Exception {
+        long reservation = reserve(alice, a1, a2);
+        refundGateway.failNext();
+
+        expectProblem(mockMvc.perform(cancel(alice, reservation)), 500, "INTERNAL_ERROR");
+
+        assertThat(refundGateway.callCount()).isEqualTo(1);
+        assertNotCanceled(reservation, a1, a2);
+        // 되돌려졌으므로 다시 취소할 수 있다(spec 6.7.3).
+        mockMvc.perform(cancel(alice, reservation)).andExpect(status().isNoContent());
+        assertThat(payments.reservationStatus(reservation)).isEqualTo("CANCELED");
+    }
+
+    @Test
+    @DisplayName("R9: 이미 취소한 예매를 다시 취소하면 모의 환불을 부르지 않고 204다(그 뒤 마감이 지났거나 공연이 시작했어도)")
+    void cancelingCanceledReservationIsNoContentWithoutRefund() throws Exception {
+        long reservation = reserve(alice, a1, a2);
+        Instant canceledAt = clock.instant();
+        mockMvc.perform(cancel(alice, reservation)).andExpect(status().isNoContent());
+        // 풀린 좌석을 다른 사용자가 잡았다. 다시 취소해도 그 좌석을 건드리지 않는다.
+        long bobsHold = holdId(mockMvc.perform(hold(bob, performance, a1)).andExpect(status().isCreated()).andReturn());
+
+        mockMvc.perform(cancel(alice, reservation)).andExpect(status().isNoContent());
+        clock.setInstant(DEADLINE);
+        mockMvc.perform(cancel(alice, reservation)).andExpect(status().isNoContent());
+        clock.setInstant(STARTS_AT.plus(Duration.ofDays(1)));
+        mockMvc.perform(cancel(alice, reservation)).andExpect(status().isNoContent());
+
+        assertThat(refundGateway.callCount()).isEqualTo(1);
+        assertThat(payments.reservationCanceledAt(reservation).toInstant()).isEqualTo(canceledAt);
+        assertThat(payments.paymentStatusOfReservation(reservation)).isEqualTo("REFUNDED");
+        assertThat(holds.seatStatus(a1)).isEqualTo("HELD");
+        assertThat(holds.seatHoldId(a1)).isEqualTo(bobsHold);
+        assertThat(holds.seatStatus(a2)).isEqualTo("AVAILABLE");
+    }
+
+    @Test
+    @DisplayName("R9: reservationId가 정수가 아니면 400 INVALID_INPUT, 없는 예매와 다른 사용자의 예매는 404 NOT_FOUND이고, 모의 환불을 부르지 않으며 다른 사용자의 예매는 그대로다")
+    void invalidMissingAndOthersReservations() throws Exception {
+        long bobs = reserve(bob, a1, a2);
+
+        expectProblem(mockMvc.perform(post("/api/reservations/{reservationId}/cancel", "abc").with(AuthRequests.asUser(alice))),
+                400, "INVALID_INPUT");
+        expectProblem(mockMvc.perform(post("/api/reservations/{reservationId}/cancel", "1.5").with(AuthRequests.asUser(alice))),
+                400, "INVALID_INPUT");
+        expectProblem(mockMvc.perform(cancel(alice, bobs + 1000)), 404, "NOT_FOUND");
+        expectProblem(mockMvc.perform(cancel(alice, bobs)), 404, "NOT_FOUND");
+
+        assertThat(refundGateway.callCount()).isZero();
+        assertNotCanceled(bobs, a1, a2);
+        mockMvc.perform(reservations(bob)).andExpect(jsonPath("$[*].id", contains(asInt(bobs))));
+    }
+
+    @Test
+    @DisplayName("R9: 오류 검사 순서는 404 → 이미 취소함(204) → 409 PERFORMANCE_STARTED → 409 CANCEL_DEADLINE_PASSED → 402 REFUND_FAILED다"
+            + "(다른 사용자의 예매는 시작한 공연이어도 404, 마감이 지났으면 모의 환불이 거절할 차례여도 409)")
+    void errorOrder() throws Exception {
+        long bobs = reserve(bob, a1);
+        long alices = reserve(alice, a2);
+        long alicesCanceled = reserve(alice, a3);
+        mockMvc.perform(cancel(alice, alicesCanceled)).andExpect(status().isNoContent());
+        int refundsBefore = refundGateway.callCount();
+
+        // 마감이 지났으면 모의 환불이 거절할 차례여도 409 CANCEL_DEADLINE_PASSED다(모의 환불을 부르지 않는다).
+        clock.setInstant(DEADLINE);
+        refundGateway.declineNext();
+        expectProblem(mockMvc.perform(cancel(alice, alices)), 409, "CANCEL_DEADLINE_PASSED");
+        // 시작한 공연은 마감도 지났지만 PERFORMANCE_STARTED가 먼저다.
+        clock.setInstant(STARTS_AT);
+        expectProblem(mockMvc.perform(cancel(alice, alices)), 409, "PERFORMANCE_STARTED");
+        // 다른 사용자의 예매는 시작한 공연이어도 404, 이미 취소한 예매는 시작한 공연이어도 204다.
+        expectProblem(mockMvc.perform(cancel(alice, bobs)), 404, "NOT_FOUND");
+        mockMvc.perform(cancel(alice, alicesCanceled)).andExpect(status().isNoContent());
+
+        assertThat(refundGateway.callCount()).isEqualTo(refundsBefore);
+        assertNotCanceled(alices, a2);
+        assertNotCanceled(bobs, a1);
+    }
+
+    @Test
+    @DisplayName("R2: 예매 4석을 취소하면 그 좌석은 보유 좌석 수에서 빠져 같은 공연에 다시 4석을 선점할 수 있다. 환불이 거절된 예매는 그대로 센다")
+    void canceledReservationLeavesHoldLimit() throws Exception {
+        long reservation = reserve(alice, a1, a2, a3, a4);
+        refundGateway.declineNext();
+        expectProblem(mockMvc.perform(cancel(alice, reservation)), 402, "REFUND_FAILED");
+
+        expectProblem(mockMvc.perform(hold(alice, performance, a5)), 409, "HOLD_LIMIT_EXCEEDED");
+
+        mockMvc.perform(cancel(alice, reservation)).andExpect(status().isNoContent());
+        mockMvc.perform(hold(alice, performance, a1, a2, a3, a5)).andExpect(status().isCreated());
+        assertThat(holds.heldSeatIds(performance)).containsExactly(a1, a2, a3, a5);
+    }
+
+    @Test
+    @DisplayName("R6: 유효한 토큰이면 예매 상세·예매 취소를 쓸 수 있다(같은 요청에 토큰이 없으면 401 AUTH_REQUIRED이고 취소되지 않는다)")
+    void validTokenCanReadAndCancel() throws Exception {
+        long reservation = reserve(alice, a1, a2);
+        String token = TestTokens.sign(jwtEncoder, alice, clock.instant(), clock.instant().plus(Duration.ofHours(1)));
+
+        expectProblem(mockMvc.perform(get("/api/reservations/{reservationId}", reservation)), 401, "AUTH_REQUIRED");
+        expectProblem(mockMvc.perform(post("/api/reservations/{reservationId}/cancel", reservation)), 401, "AUTH_REQUIRED");
+        assertThat(refundGateway.callCount()).isZero();
+        assertNotCanceled(reservation, a1, a2);
+
+        mockMvc.perform(get("/api/reservations/{reservationId}", reservation).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(reservation));
+        mockMvc.perform(post("/api/reservations/{reservationId}/cancel", reservation).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent());
+        assertThat(payments.reservationStatus(reservation)).isEqualTo("CANCELED");
+    }
+
+    /** 예매·좌석·결제가 그대로다: 예매 CONFIRMED(취소 시각 없음)이고 내 예매에 남으며, 좌석은 SOLD, 결제는 SUCCEEDED다. */
+    private void assertNotCanceled(long reservation, long... seats) throws Exception {
+        assertThat(payments.reservationStatus(reservation)).isEqualTo("CONFIRMED");
+        assertThat(payments.reservationCanceledAt(reservation)).isNull();
+        assertThat(payments.paymentStatusOfReservation(reservation)).isEqualTo("SUCCEEDED");
+        for (long seat : seats) {
+            assertThat(holds.seatStatus(seat)).as("좌석 " + seat).isEqualTo("SOLD");
+        }
+        long owner = ((Number) payments.reservation(reservation).get("user_id")).longValue();
+        mockMvc.perform(reservations(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == " + reservation + ")]").isNotEmpty());
+    }
+
+    /** 선점하고 결제해 예매를 만들고 예매 id를 돌려준다. */
+    private long reserve(long userId, long... seatIds) throws Exception {
+        long holdId = holdId(mockMvc.perform(hold(userId, performance, seatIds)).andExpect(status().isCreated()).andReturn());
+        return reservationId(mockMvc.perform(pay(userId, holdId)).andExpect(status().isCreated()).andReturn());
+    }
+
+    private long holdOf(long reservation) {
+        return ((Number) payments.reservation(reservation).get("hold_id")).longValue();
+    }
+
+    private static ResultActions expectProblem(ResultActions result, int status, String code) throws Exception {
+        return result.andExpect(status().is(status))
+                .andExpect(jsonPath("$.status").value(status))
+                .andExpect(jsonPath("$.code").value(code));
+    }
+
+    /** JsonPath는 작은 정수를 Integer로 읽는다. 테스트 데이터의 id는 작으므로 int로 바꿔 비교한다. */
+    private static int asInt(long id) {
+        return Math.toIntExact(id);
+    }
+}

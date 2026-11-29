@@ -27,6 +27,7 @@ import com.curtaincall.support.AuthRequests;
 import com.curtaincall.support.HoldRequests;
 import com.curtaincall.support.IntegrationTest;
 import com.curtaincall.support.PaymentRequests;
+import com.curtaincall.support.ReservationRequests;
 import com.curtaincall.support.TestHolds;
 import com.curtaincall.support.TestPayments;
 import com.curtaincall.support.TestPerformances;
@@ -354,6 +355,29 @@ class PaymentIdempotencyApiTest extends IntegrationTest {
         return holdId(mockMvc.perform(hold(userId, performance, seatIds))
                 .andExpect(status().isCreated())
                 .andReturn());
+    }
+
+    @Test
+    @DisplayName("R5: 승인된 결제의 예매를 취소(R9)한 뒤 같은 키로 다시 결제하면 저장한 201을 그대로 주고, 예매가 다시 생기거나 좌석이 팔리지 않는다")
+    void sameKeyAfterCancellationReturnsStoredApproval() throws Exception {
+        long hold = createHold(alice, a1, a2);
+        String key = "pay-cancel-pay";
+        MvcResult first = payWith(alice, hold, key);
+        assertThat(first.getResponse().getStatus()).isEqualTo(201);
+        long reservation = PaymentRequests.reservationId(first);
+        mockMvc.perform(ReservationRequests.cancel(alice, reservation)).andExpect(status().isNoContent());
+
+        MvcResult again = payWith(alice, hold, key);
+
+        assertSameResponse(again, first);
+        assertThat(paymentGateway.callCount()).isEqualTo(1);
+        assertThat(refundGateway.callCount()).isEqualTo(1);
+        assertThat(payments.countReservations()).isEqualTo(1);
+        assertThat(payments.reservationStatus(reservation)).isEqualTo("CANCELED");
+        assertThat(payments.paymentStatusOfReservation(reservation)).isEqualTo("REFUNDED");
+        assertThat(holds.seatStatus(a1)).isEqualTo("AVAILABLE");
+        assertThat(holds.seatStatus(a2)).isEqualTo("AVAILABLE");
+        assertThat(holds.holdStatus(hold)).isEqualTo("PAID");
     }
 
     private MvcResult payWith(long userId, long holdId, String key) throws Exception {

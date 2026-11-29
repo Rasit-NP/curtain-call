@@ -29,13 +29,16 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.curtaincall.support.IntegrationTest;
+import com.curtaincall.support.PaymentRequests;
+import com.curtaincall.support.ReservationRequests;
 import com.curtaincall.support.TestHolds;
 import com.curtaincall.support.TestPayments;
 import com.curtaincall.support.TestPerformances;
 
 /**
  * R7: 현재 시각이 공연 startsAt과 같거나 이후면 시작한 공연이다. 공연 목록(spec 6.2)에 나오지 않고, 공연 상세와 좌석(6.3)·선점(6.4)·결제(6.7)는
- * {@code 409 PERFORMANCE_STARTED}다. 선점 조회(6.5)·해제(6.6)와 내 예매(6.8)는 그대로다.
+ * {@code 409 PERFORMANCE_STARTED}다. 선점 조회(6.5)·해제(6.6)와 내 예매(6.8)·예매 상세(6.14)는 그대로다. 시작한 공연의 예매 취소(6.13)도
+ * {@code 409 PERFORMANCE_STARTED}다(R9의 마감보다 먼저).
  *
  * <p>경계값은 시작 1초 전(된다)과 시작 시각(거절)이다. 오류 검사 순서는 404 다음, 다른 409 앞이다(결정 0231): 선점은 404 → R7 → 4석 한도 → 좌석,
  * 결제는 저장된 응답(멱등 키) → 404 → R7 → 만료 → 결제 거절. 테스트 데이터는 테스트마다 직접 만들고, 시각은 테스트 시계로 옮긴다.
@@ -355,6 +358,52 @@ class StartedPerformanceApiTest extends IntegrationTest {
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].performance.id").value(performance))
                 .andExpect(jsonPath("$[0].seats[*].id", contains(asInt(a1))));
+    }
+
+    // ---- 내 예매 상세(spec 6.14)와 예매 취소(spec 6.13) ----
+
+    @Test
+    @DisplayName("R7: 공연이 시작해도 내 예매 상세는 200이고 공연 정보와 seatMap을 그대로 담으며 cancellation은 CLOSED다")
+    void reservationDetailIsUnchangedAfterStart() throws Exception {
+        clock.setInstant(STARTS_AT.minusSeconds(3600));
+        long reservation = reserve(alice, a1, a2);
+        clock.setInstant(STARTS_AT.plus(Duration.ofDays(1)));
+
+        mockMvc.perform(ReservationRequests.detail(alice, reservation))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(reservation))
+                .andExpect(jsonPath("$.performance.id").value(performance))
+                .andExpect(jsonPath("$.performance.title").value("시작 공연"))
+                .andExpect(jsonPath("$.seats[*].id", contains(asInt(a1), asInt(a2))))
+                .andExpect(jsonPath("$.seatMap[*].id", contains(asInt(a1), asInt(a2), asInt(a3), asInt(a4), asInt(a5))))
+                .andExpect(jsonPath("$.cancellation").value("CLOSED"));
+    }
+
+    @ParameterizedTest(name = "시작 시각 + {0}초")
+    @ValueSource(longs = {0, 1, 86400})
+    @DisplayName("R7: 공연이 시작했으면(0초, 1초, 하루) 예매 취소는 409 PERFORMANCE_STARTED이고, 모의 환불을 부르지 않으며 예매·좌석·결제는 그대로다"
+            + "(시작 1초 전은 R9의 CANCEL_DEADLINE_PASSED)")
+    void cancelIsRejectedAtOrAfterStart(long secondsAfterStart) throws Exception {
+        clock.setInstant(STARTS_AT.minusSeconds(3600));
+        long reservation = reserve(alice, a1, a2);
+        clock.setInstant(ONE_SECOND_BEFORE);
+        expectProblem(mockMvc.perform(ReservationRequests.cancel(alice, reservation)), 409, "CANCEL_DEADLINE_PASSED");
+        clock.setInstant(STARTS_AT.plusSeconds(secondsAfterStart));
+
+        expectProblem(mockMvc.perform(ReservationRequests.cancel(alice, reservation)), 409, "PERFORMANCE_STARTED");
+
+        assertThat(refundGateway.callCount()).isZero();
+        assertThat(payments.reservationStatus(reservation)).isEqualTo("CONFIRMED");
+        assertThat(payments.paymentStatusOfReservation(reservation)).isEqualTo("SUCCEEDED");
+        assertThat(holds.seatStatus(a1)).isEqualTo("SOLD");
+        assertThat(holds.seatStatus(a2)).isEqualTo("SOLD");
+        mockMvc.perform(reservations(alice)).andExpect(jsonPath("$[*].id", contains(asInt(reservation))));
+    }
+
+    /** 선점하고 결제해 예매를 만들고 예매 id를 돌려준다. */
+    private long reserve(long userId, long... seatIds) throws Exception {
+        long hold = createHold(userId, seatIds);
+        return PaymentRequests.reservationId(mockMvc.perform(pay(userId, hold)).andExpect(status().isCreated()).andReturn());
     }
 
     private long createHold(long userId, long... seatIds) throws Exception {

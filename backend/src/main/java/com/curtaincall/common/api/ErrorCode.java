@@ -12,11 +12,13 @@ public enum ErrorCode {
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "아이디 또는 비밀번호가 올바르지 않습니다."),
     AUTH_REQUIRED(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다."),
     PAYMENT_FAILED(HttpStatus.PAYMENT_REQUIRED, "결제가 승인되지 않았습니다."),
+    REFUND_FAILED(HttpStatus.PAYMENT_REQUIRED, "환불이 승인되지 않았습니다."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 대상을 찾을 수 없습니다."),
     SEAT_ALREADY_HELD(HttpStatus.CONFLICT, "이미 선점되거나 판매된 좌석입니다."),
     HOLD_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "한 공연에서 최대 4석까지 가질 수 있습니다."),
     HOLD_EXPIRED(HttpStatus.CONFLICT, "선점 시간이 만료되었습니다."),
     PERFORMANCE_STARTED(HttpStatus.CONFLICT, "이미 시작된 공연입니다."),
+    CANCEL_DEADLINE_PASSED(HttpStatus.CONFLICT, "공연 시작 20분 전부터는 현장에서만 취소할 수 있습니다."),
     USERNAME_TAKEN(HttpStatus.CONFLICT, "이미 사용 중인 아이디입니다."),
     NICKNAME_TAKEN(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.");

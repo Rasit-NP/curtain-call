@@ -646,8 +646,8 @@ Idempotency-Key: 6f1c2e7a-0b5d-4c1e-9a7f-2d3b4c5e6f70
 4~7번의 현재 시각은 같은 값이고, 잠금(2.4)을 모두 건 뒤에 읽는다(결제 6.7과 같다). 모의 환불이 승인되면 예매는 `CANCELED`, 좌석은 `AVAILABLE`, 결제는 `REFUNDED`가 된다(2.3).
 
 - 오류 응답의 모양은 다른 엔드포인트와 같다(3.1). 예: `{ "status": 409, "code": "CANCEL_DEADLINE_PASSED", "detail": "공연 시작 20분 전부터는 현장에서만 취소할 수 있습니다." }`
-- 새 오류 코드 두 개(`402 REFUND_FAILED`, `409 CANCEL_DEADLINE_PASSED`)는 이 명세에 먼저 정했다. 루트 `CLAUDE.md` 'API 오류 코드' 표, 백엔드 `ErrorCode`,
-  프론트엔드 문구 파일(7.6)에는 백엔드 Issue가 함께 더한다. 두 영역의 테스트(`ErrorCodeTest`, `errorMessages.test.ts`)가 그 표를 읽어, 표만 먼저 바꾸면 실패하기 때문이다.
+- 새 오류 코드 두 개(`402 REFUND_FAILED`, `409 CANCEL_DEADLINE_PASSED`)는 이 명세(Issue #102)에서 정하고, 루트 `CLAUDE.md` 'API 오류 코드' 표,
+  백엔드 `ErrorCode`, 프론트엔드 문구 파일(7.6)에는 Issue #104가 함께 더했다.
 - `PERFORMANCE_STARTED`(5번)가 `CANCEL_DEADLINE_PASSED`(6번)보다 먼저다. 시작한 공연은 마감도 지났지만, 현장에서도 취소할 수 없으므로 시작했다는 것을 알린다.
 - 이미 취소한 예매(4번)는 공연 시작·마감보다 먼저 본다. 같은 예매에 보낸 앞 요청이 취소를 마쳤으면 나중 요청도 같은 `204`를 받게 하려는 것이다(R9 "모두 같은 결과").
 - 같은 예매에 다시 보내도 환불이 두 번 되지 않는다. 그래서 화면은 응답을 받지 못했을 때 다시 보낼 수 있게 둔다(이미 취소됐으면 `204`, 7.12).
@@ -867,7 +867,6 @@ Idempotency-Key: 6f1c2e7a-0b5d-4c1e-9a7f-2d3b4c5e6f70
 | `INTERNAL_ERROR` | 일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요. |
 | (응답 없음) | 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요. |
 
-- `REFUND_FAILED`·`CANCEL_DEADLINE_PASSED`(R9) 두 줄은 이 명세에 먼저 적었고, 문구 파일에는 백엔드 Issue가 루트 `CLAUDE.md` 오류 코드 표와 함께 더한다(6.13).
 - 예매 취소(7.12)의 `409 PERFORMANCE_STARTED`에는 위 문구('예매할 수 없습니다')를 쓰지 않고 '시작한 공연은 취소할 수 없습니다.'를 보여 준다. 취소 화면에 맞지 않기 때문이다.
 
 ### 7.7 공연 목록
