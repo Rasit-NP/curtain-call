@@ -63,6 +63,7 @@ const MESSAGE = {
   CLOSED: '시작한 공연은 취소할 수 없습니다.',
   PERFORMANCE_STARTED: '이미 시작된 공연이라 예매할 수 없습니다.',
   NOT_FOUND: '요청한 정보를 찾을 수 없습니다.',
+  REFUND_FAILED: '환불이 처리되지 않아 예매를 취소하지 못했습니다. 다시 시도해 주세요.',
   INVALID_INPUT: '입력한 내용을 확인해 주세요.',
   INTERNAL_ERROR: '일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.',
   NO_RESPONSE: '서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.',
@@ -510,6 +511,47 @@ describe('예매 상세 화면: 취소 응답별 처리', () => {
     // 누를 수 없게 된 '예매 취소' 대신 안내 문구로 초점을 옮긴다.
     expect(page().getByRole('alert')).toHaveFocus();
     expect(requests).toHaveLength(1);
+  });
+
+  it('R9: 취소 응답이 409 CANCEL_DEADLINE_PASSED면 확인 창을 닫고 ON_SITE와 같이 보여 준다(버튼을 누를 수 없고 현장 취소 안내)', async () => {
+    const { user } = await openPage();
+    const requests = cancels(() => problem(409, 'CANCEL_DEADLINE_PASSED'));
+    const dialog = await openConfirm(user);
+
+    await user.click(dialog.getByRole('button', { name: '예매 취소' }));
+
+    expect(await page().findByRole('alert')).toHaveTextContent(MESSAGE.ON_SITE);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(cancelButton()).toBeDisabled();
+    expect(seatViewButton()).toBeEnabled();
+    expect(giftButton()).toBeEnabled();
+    // 누를 수 없게 된 '예매 취소' 대신 안내 문구로 초점을 옮긴다.
+    expect(page().getByRole('alert')).toHaveFocus();
+    expect(requests).toHaveLength(1);
+  });
+
+  it('R9: 취소 응답이 402 REFUND_FAILED면 확인 창을 닫고 문구를 보여 주며, 다시 "예매 취소"를 누르면 문구를 지우고 다시 취소할 수 있다', async () => {
+    const { router, user } = await openPage();
+    const requests = cancels(() => problem(402, 'REFUND_FAILED'), noContent);
+    server.use(reservationsHandler([]));
+    let dialog = await openConfirm(user);
+
+    await user.click(dialog.getByRole('button', { name: '예매 취소' }));
+
+    expect(await page().findByRole('alert')).toHaveTextContent(MESSAGE.REFUND_FAILED);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(cancelButton()).toBeEnabled();
+    expect(cancelButton()).toHaveFocus();
+
+    dialog = await openConfirm(user);
+
+    expect(page().queryByRole('alert')).not.toBeInTheDocument();
+
+    await user.click(dialog.getByRole('button', { name: '예매 취소' }));
+
+    expect(await page().findByRole('heading', { level: 1, name: '내 예매' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/reservations');
+    expect(requests).toHaveLength(2);
   });
 
   it('취소 응답이 404 NOT_FOUND면 확인 창을 닫고 문구와 "내 예매" 링크를 보여 준다', async () => {

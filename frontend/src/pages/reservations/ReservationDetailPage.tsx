@@ -22,11 +22,11 @@ const GUIDE = [
 ];
 
 /**
- * '예매 취소'를 누를 수 없을 때 버튼 아래에 보여 주는 안내(spec 7.12 표). CLOSED에는 7.6의 PERFORMANCE_STARTED 문구
- * ('예매할 수 없습니다')를 쓰지 않는다. 취소 화면에 맞지 않기 때문이다(spec 7.6).
+ * '예매 취소'를 누를 수 없을 때 버튼 아래에 보여 주는 안내(spec 7.12 표). ON_SITE는 7.6의 CANCEL_DEADLINE_PASSED 문구다.
+ * CLOSED에는 7.6의 PERFORMANCE_STARTED 문구('예매할 수 없습니다')를 쓰지 않는다. 취소 화면에 맞지 않기 때문이다(spec 7.6).
  */
 const CANCELLATION_NOTICE: Record<Exclude<Cancellation, 'AVAILABLE'>, string> = {
-  ON_SITE: '공연 시작 20분 전부터는 현장에서만 취소할 수 있습니다.',
+  ON_SITE: errorMessage('CANCEL_DEADLINE_PASSED'),
   CLOSED: '시작한 공연은 취소할 수 없습니다.',
 };
 
@@ -50,7 +50,7 @@ type OpenDialog = 'cancel' | 'seats' | null;
 /**
  * 예매 하나를 티켓 모양으로 보여 주고, 예매 취소(R9)·좌석 보기·선물하기(준비 중 안내)를 둔다(spec 7.12, 결정 0360·0362).
  * - '예매 취소'를 누를 수 있는지는 서버가 준 cancellation으로만 정한다. 기기 시계로 마감을 다시 판단하지 않는다(R9).
- *   취소 응답이 409면 그 응답대로 바꾼다(CANCEL_DEADLINE_PASSED → ON_SITE, PERFORMANCE_STARTED → CLOSED, R7).
+ *   취소 응답이 409면 그 응답대로 바꾼다(CANCEL_DEADLINE_PASSED → ON_SITE, PERFORMANCE_STARTED → CLOSED, R7). 402는 문구만 보여 주고 다시 취소할 수 있다.
  * - 취소는 확인 창을 거친다. 요청 중에는 창의 버튼을 막지만 화면을 떠나는 것은 막지 않는다(다시 보내도 204, spec 6.13).
  *   204면 내 예매로 지금 기록을 바꿔 옮기고, 그 밖의 응답은 창을 닫고 버튼 아래에 보여 준다. 떠난 뒤 온 응답으로는 옮기지 않는다(결정 0132).
  * - 401 AUTH_REQUIRED는 따로 처리하지 않고 공통 처리에 맡긴다(결정 0043).
@@ -123,8 +123,11 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
       if (error.code === 'PERFORMANCE_STARTED') {
         // 시작한 공연은 현장에서도 취소할 수 없다. CLOSED와 같이 보여 준다(R7).
         setClosedBy('CLOSED');
+      } else if (error.code === 'CANCEL_DEADLINE_PASSED') {
+        // 화면을 연 뒤 마감(시작 20분 전)이 지났다. 현장 취소만 남아 ON_SITE와 같이 보여 준다(R9).
+        setClosedBy('ON_SITE');
       } else {
-        // 404, 그 밖의 오류와 응답 없음: 문구만 보여 주고 다시 취소할 수 있게 둔다(이미 취소됐으면 204).
+        // 402 REFUND_FAILED, 404, 그 밖의 오류와 응답 없음: 문구만 보여 주고 다시 취소할 수 있게 둔다(이미 취소됐으면 204).
         showNotice(error.code);
       }
     }

@@ -23,8 +23,9 @@
   - 화면을 떠나는 것은 막지 않는다(`useBlocker` 없음). 다시 보내도 204이기 때문이다(spec 6.13).
 - **내 예매의 취소 안내**: 예매 상세가 라우터 기록 state(`canceledReservationState(amount)`, `src/paths.ts`)로 금액을 넘긴다.
   내 예매는 처음 그릴 때 그 값을 화면 상태로 옮기고, 지금 기록의 state를 지운다(같은 주소로 `replace`). 그래서 다른 화면에 갔다가 메뉴로 오든 뒤로가기로 오든, 새로 고쳐도 다시 보이지 않는다.
-- **새 오류 코드 두 개에 기대는 처리**(`402 REFUND_FAILED`, `409 CANCEL_DEADLINE_PASSED`)와 그 테스트는 백엔드 #104가 `errors.ts`·`errorMessages.ts`에 코드를 더해 병합된 뒤 main을 받아 쓴다.
-  그 전에는 ON_SITE 안내 문구를 화면 파일에 두었다(7.6의 `CANCEL_DEADLINE_PASSED` 문구와 같은 글자).
+- **새 오류 코드 두 개에 기대는 처리**(`402 REFUND_FAILED`, `409 CANCEL_DEADLINE_PASSED`)와 그 테스트는 백엔드 #104가 `errors.ts`·`errorMessages.ts`에 코드를 더해 병합된 뒤 main을 받아 썼다.
+  `409 CANCEL_DEADLINE_PASSED`는 ON_SITE로(`closedBy`), `402`는 다른 오류처럼 문구만 보여 주고 다시 취소할 수 있게 둔다.
+  ON_SITE 안내는 7.6의 `CANCEL_DEADLINE_PASSED` 문구(`errorMessage`)를 그대로 쓰고, CLOSED 안내('시작한 공연은 취소할 수 없습니다.')만 화면 파일에 둔다(7.6 표에 없는 취소 화면 전용 문구).
 - **테스트**: MSW 핸들러 `reservationDetailHandler`(토큰 없으면 401, 다른 번호 404), `cancelHandler`(토큰 없으면 401, 받은 요청의 번호·인증 헤더·본문을 쌓음), 데이터 `aReservationDetail`·`aSeatPlace`.
   - 늦게 온 응답은 응답을 붙잡아 둔 채(`gate`) `router.navigate(-1)`로 떠난 뒤 풀고 `settleRequests`로 기다린다.
   - 같은 순간의 두 클릭은 한 `act` 안에서 `click()`을 두 번 불러 흉내 낸다. user-event의 `dblClick`은 첫 클릭 뒤 버튼이 이미 막혀 가드까지 닿지 않는다.
@@ -44,5 +45,5 @@
 
 ## 적용과 남은 점
 
-- 되돌림 확인 스무 가지(아래 PR 본문과 history)에서 모두 노린 테스트가 실패했다. 처음에는 '두 번째 클릭 막기'를 빼도 실패하는 테스트가 없어 같은 순간의 두 클릭 테스트를 더했다.
+- 되돌림 확인 스물세 가지(PR 본문과 history)에서 모두 노린 테스트가 실패했다. 처음에는 '두 번째 클릭 막기'를 빼도 실패하는 테스트가 없어 같은 순간의 두 클릭 테스트를 더했다.
 - 새 E2E 시나리오(취소 흐름, 360px 예매 상세·좌석 보기)는 5단계 E2E Issue가 쓴다.
