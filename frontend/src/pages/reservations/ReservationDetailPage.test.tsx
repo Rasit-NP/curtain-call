@@ -66,6 +66,8 @@ const MESSAGE = {
   CLOSED: '시작한 공연은 취소하거나 선물할 수 없습니다.',
   REGIFT: '선물받은 예매는 다시 선물할 수 없습니다.',
   GIFT_HOLD_LIMIT: '받는 분이 이 공연에서 가질 수 있는 좌석(4석)을 넘어 선물할 수 없습니다.',
+  RECIPIENT_NOT_FOUND: '이 닉네임의 회원을 찾을 수 없습니다.',
+  GIFT_TO_SELF: '본인에게는 선물할 수 없습니다.',
   HOLD_LIMIT_EXCEEDED: '한 공연에서 최대 4석까지 예매할 수 있습니다.',
   PERFORMANCE_STARTED: '이미 시작된 공연이라 예매할 수 없습니다.',
   NOT_FOUND: '요청한 정보를 찾을 수 없습니다.',
@@ -1133,27 +1135,35 @@ describe('예매 상세 화면: 선물 요청', () => {
 });
 
 describe('예매 상세 화면: 선물 응답별 처리', () => {
-  it('R10: 선물 응답이 409 HOLD_LIMIT_EXCEEDED면 입력을 둔 1단계로 돌아가 칸 아래(안내 글자 아래)에 선물 창 전용 문구를 보여 주고 초점은 칸이며, 칸을 고치면 문구가 사라진다', async () => {
-    const { user } = await openPage();
-    const requests = gifts(() => problem(409, 'HOLD_LIMIT_EXCEEDED'));
-    const dialog = await openGiftConfirm(user, '밥밥');
+  it.each([
+    ['404 RECIPIENT_NOT_FOUND', () => problem(404, 'RECIPIENT_NOT_FOUND'), MESSAGE.RECIPIENT_NOT_FOUND],
+    ['400 GIFT_TO_SELF', () => problem(400, 'GIFT_TO_SELF'), MESSAGE.GIFT_TO_SELF],
+    // 내 한도가 아니라 받는 사람의 한도라 7.6 문구('한 공연에서 최대 4석까지…') 대신 선물 창 전용 문구다.
+    ['409 HOLD_LIMIT_EXCEEDED', () => problem(409, 'HOLD_LIMIT_EXCEEDED'), MESSAGE.GIFT_HOLD_LIMIT],
+  ])(
+    'R10: 선물 응답이 %s면 입력을 둔 1단계로 돌아가 칸 아래(안내 글자 아래)에 문구를 보여 주고 초점은 칸이며, 칸을 고치면 문구가 사라진다',
+    async (_name, respond, message) => {
+      const { user } = await openPage();
+      const requests = gifts(respond);
+      const dialog = await openGiftConfirm(user, '밥밥');
 
-    await user.click(dialog.getByRole('button', { name: '선물하기' }));
+      await user.click(dialog.getByRole('button', { name: '선물하기' }));
 
-    expect(await screen.findByRole('dialog', { name: GIFT_TITLE })).toBeInTheDocument();
-    expect(nicknameInput()).toHaveValue('밥밥');
-    expect(nicknameInput()).toHaveAttribute('aria-invalid', 'true');
-    expect(nicknameInput()).toHaveAccessibleDescription(`${NICKNAME_HINT} ${MESSAGE.GIFT_HOLD_LIMIT}`);
-    expect(nicknameInput()).toHaveFocus();
-    expect(screen.queryByText(MESSAGE.HOLD_LIMIT_EXCEEDED)).not.toBeInTheDocument();
-    expect(page().queryByRole('alert')).not.toBeInTheDocument();
-    expect(requests).toHaveLength(1);
+      expect(await screen.findByRole('dialog', { name: GIFT_TITLE })).toBeInTheDocument();
+      expect(nicknameInput()).toHaveValue('밥밥');
+      expect(nicknameInput()).toHaveAttribute('aria-invalid', 'true');
+      expect(nicknameInput()).toHaveAccessibleDescription(`${NICKNAME_HINT} ${message}`);
+      expect(nicknameInput()).toHaveFocus();
+      expect(screen.queryByText(MESSAGE.HOLD_LIMIT_EXCEEDED)).not.toBeInTheDocument();
+      expect(page().queryByRole('alert')).not.toBeInTheDocument();
+      expect(requests).toHaveLength(1);
 
-    await user.type(nicknameInput(), '밥');
+      await user.type(nicknameInput(), '밥');
 
-    expect(nicknameInput()).not.toHaveAttribute('aria-invalid');
-    expect(nicknameInput()).toHaveAccessibleDescription(NICKNAME_HINT);
-  });
+      expect(nicknameInput()).not.toHaveAttribute('aria-invalid');
+      expect(nicknameInput()).toHaveAccessibleDescription(NICKNAME_HINT);
+    },
+  );
 
   it('R10: HOLD_LIMIT_EXCEEDED 뒤 다른 받는 분으로 다시 "다음"·"선물하기"를 누르면 선물할 수 있다', async () => {
     const { router, user } = await openPage();
@@ -1191,6 +1201,39 @@ describe('예매 상세 화면: 선물 응답별 처리', () => {
     // 누를 수 없게 된 '선물하기' 대신 안내 문구로 초점을 옮긴다.
     expect(page().getByRole('alert')).toHaveFocus();
     expect(requests).toHaveLength(1);
+  });
+
+  it('R10: 선물 응답이 409 REGIFT_NOT_ALLOWED면 창을 닫고 선물받은 예매처럼 "선물하기"를 막고 다시 선물 안내를 보여 주며, 보낸 사람을 모르므로 "…님이 보낸 선물"은 쓰지 않는다', async () => {
+    const { user } = await openPage();
+    const requests = gifts(() => problem(409, 'REGIFT_NOT_ALLOWED'));
+    const dialog = await openGiftConfirm(user);
+
+    await user.click(dialog.getByRole('button', { name: '선물하기' }));
+
+    expect(await page().findByRole('alert')).toHaveTextContent(MESSAGE.REGIFT);
+    expectAlertLines([MESSAGE.REGIFT]);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(giftButton()).toBeDisabled();
+    // '예매 취소'는 cancellation대로다.
+    expect(cancelButton()).toBeEnabled();
+    expect(seatViewButton()).toBeEnabled();
+    expect(page().queryByText(/님이 보낸 선물/)).not.toBeInTheDocument();
+    // 누를 수 없게 된 '선물하기' 대신 안내 문구로 초점을 옮긴다.
+    expect(page().getByRole('alert')).toHaveFocus();
+    expect(requests).toHaveLength(1);
+  });
+
+  it('R10: ON_SITE에서 선물 응답이 409 REGIFT_NOT_ALLOWED면 현장 취소 안내와 다시 선물 안내 두 줄을 보여 준다', async () => {
+    const { user } = await openPage(PAGE_PATH, detail({ cancellation: 'ON_SITE' }));
+    gifts(() => problem(409, 'REGIFT_NOT_ALLOWED'));
+    const dialog = await openGiftConfirm(user);
+
+    await user.click(dialog.getByRole('button', { name: '선물하기' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expectAlertLines([MESSAGE.ON_SITE, MESSAGE.REGIFT]);
+    expect(giftButton()).toBeDisabled();
+    expect(cancelButton()).toBeDisabled();
   });
 
   it('R10: 선물 응답이 404 NOT_FOUND면 창을 닫고 문구와 "내 예매" 링크를 보여 주며, 초점은 "선물하기"로 돌아간다', async () => {

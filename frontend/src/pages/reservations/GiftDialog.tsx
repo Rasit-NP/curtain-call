@@ -17,15 +17,20 @@ const NICKNAME_STEP_TITLE = '예매 선물하기';
 const RECIPIENT_REQUIRED = '받는 분 닉네임을 입력해 주세요.';
 
 /**
- * 선물 응답 중 입력을 둔 1단계로 돌아가 닉네임 칸 아래에 문구를 보여 줄 code(spec 7.12).
- * HOLD_LIMIT_EXCEEDED는 내 한도가 아니라 받는 사람의 한도라 7.6 문구 대신 선물 창 전용 문구를 쓴다(spec 7.6 아래).
+ * 선물 응답 중 입력을 둔 1단계로 돌아가 닉네임 칸 아래에 문구를 보여 줄 code(spec 7.12). 받는 분을 바꾸면 선물할 수 있는 경우다.
+ * RECIPIENT_NOT_FOUND·GIFT_TO_SELF는 7.6 문구, HOLD_LIMIT_EXCEEDED는 내 한도가 아니라 받는 사람의 한도라 선물 창 전용 문구다(spec 7.6 아래).
  */
 const BACK_TO_NICKNAME: Partial<Record<ApiErrorCode, string>> = {
+  RECIPIENT_NOT_FOUND: errorMessage('RECIPIENT_NOT_FOUND'),
+  GIFT_TO_SELF: errorMessage('GIFT_TO_SELF'),
   HOLD_LIMIT_EXCEEDED: '받는 분이 이 공연에서 가질 수 있는 좌석(4석)을 넘어 선물할 수 없습니다.',
 };
 
-/** 선물 응답 중 창을 닫고 상세 화면에 보여 줄 code(spec 7.12). 화면이 어떻게 바꿀지는 예매 상세가 정한다. */
-const CLOSING_CODES = ['PERFORMANCE_STARTED', 'NOT_FOUND'] as const;
+/**
+ * 선물 응답 중 창을 닫고 상세 화면에 보여 줄 code(spec 7.12). 받는 분을 바꿔도 이 예매는 선물할 수 없는 경우다.
+ * 화면이 어떻게 바꿀지(CLOSED, 선물받은 예매, 404 문구)는 예매 상세가 정한다.
+ */
+const CLOSING_CODES = ['PERFORMANCE_STARTED', 'REGIFT_NOT_ALLOWED', 'NOT_FOUND'] as const;
 
 export type GiftClosingCode = (typeof CLOSING_CODES)[number];
 
@@ -60,7 +65,7 @@ export interface GiftDialogProps {
   onClose: () => void;
   /** 선물 응답 204. recipient는 보낸 받는 분 닉네임(NFC)이다. 화면이 떠 있을 때만 부른다. */
   onGifted: (recipient: string) => void;
-  /** 창을 닫을 선물 응답(409 PERFORMANCE_STARTED, 404 NOT_FOUND). 화면이 떠 있을 때만 부른다. */
+  /** 창을 닫을 선물 응답(409 PERFORMANCE_STARTED, 409 REGIFT_NOT_ALLOWED, 404 NOT_FOUND). 화면이 떠 있을 때만 부른다. */
   onRejected: (code: GiftClosingCode) => void;
   /** 창이 닫힐 때 '선물하기'를 누를 수 없게 됐으면 초점을 줄 곳(결정 0380) */
   returnFocusFallback: () => HTMLElement | null;
@@ -72,7 +77,8 @@ export interface GiftDialogProps {
  *   문구가 뜬 뒤에는 고치는 동안 다시 검사한다(회원가입과 같다). 맞으면 서버에 묻지 않고 2단계로 간다. 초점은 칸이다.
  * - 2단계 '{닉네임}님에게 선물할까요?': 공연 제목, 일시·장소, 좌석, 되돌릴 수 없다는 안내, '이전'·'선물하기'. 초점은 되돌리기 쉬운 '이전'이다.
  *   '선물하기'가 요청을 보내고 자동으로 다시 보내지 않는다. 요청 중에는 두 버튼을 막고(Esc도) '예매를 선물하는 중입니다.'를 보여 준다.
- * - 응답: 204와 창을 닫는 응답은 예매 상세에 넘긴다. HOLD_LIMIT_EXCEEDED는 입력을 둔 1단계 칸 아래에, 그 밖의 오류와 응답 없음은 2단계 버튼 위에 보여 주고
+ * - 응답: 204와 창을 닫는 응답은 예매 상세에 넘긴다. RECIPIENT_NOT_FOUND·GIFT_TO_SELF·HOLD_LIMIT_EXCEEDED는 입력을 둔 1단계 칸 아래에,
+ *   그 밖의 오류와 응답 없음은 2단계 버튼 위에 보여 주고
  *   '선물하기'를 다시 누를 수 있게 둔다(다시 누르면 문구를 지운다). 401 AUTH_REQUIRED는 그리지 않고 공통 처리에 맡긴다(결정 0132).
  * - 요청 중에 화면을 떠나면 이 창도 사라진다. 떠난 뒤 온 응답으로는 아무것도 하지 않는다(결정 0132).
  * 닫았다가 다시 열면 빈 칸의 1단계부터다(예매 상세가 창을 새로 만든다).

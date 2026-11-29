@@ -33,8 +33,8 @@ const CANCELLATION_NOTICE: Record<Exclude<Cancellation, 'AVAILABLE'>, string> = 
   CLOSED: '시작한 공연은 취소하거나 선물할 수 없습니다.',
 };
 
-/** 선물받은 예매의 '선물하기'를 누를 수 없을 때 버튼 아래에 보여 주는 안내(spec 7.12 표, R10). 7.6의 REGIFT_NOT_ALLOWED 문구와 같다. */
-const REGIFT_NOTICE = '선물받은 예매는 다시 선물할 수 없습니다.';
+/** 선물받은 예매의 '선물하기'를 누를 수 없을 때 버튼 아래에 보여 주는 안내(spec 7.12 표, R10). 7.6의 REGIFT_NOT_ALLOWED 문구다. */
+const REGIFT_NOTICE = errorMessage('REGIFT_NOT_ALLOWED');
 
 /**
  * 예매 상세 화면 라우트(/reservations/:reservationId, 로그인 필요, spec 7.12). 가드(RequireAuth) 아래에 둔다(R6).
@@ -72,6 +72,8 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
   const [canceling, setCanceling] = useState(false);
   // 취소 응답(409)으로 알게 된 취소 가능 여부. 있으면 불러온 cancellation 대신 쓴다.
   const [closedBy, setClosedBy] = useState<Exclude<Cancellation, 'AVAILABLE'> | null>(null);
+  // 선물 응답(409 REGIFT_NOT_ALLOWED)으로 알게 된 '선물받은 예매'. 보낸 사람은 모르므로 꼬리표는 쓰지 않는다(결정 0402).
+  const [regiftBlocked, setRegiftBlocked] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const noticeCount = useRef(0);
   // 창이 닫힐 때 여는 버튼('예매 취소'·'선물하기')을 누를 수 없게 됐으면 이 안내로 초점을 옮긴다.
@@ -124,6 +126,10 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
     if (code === 'PERFORMANCE_STARTED') {
       // 화면을 연 뒤 공연이 시작했다. 두 버튼을 막고 CLOSED와 같이 보여 준다(R7).
       setClosedBy('CLOSED');
+    } else if (code === 'REGIFT_NOT_ALLOWED') {
+      // 선물받은 예매다. '선물하기'를 막고 다시 선물 안내를 보여 준다. 상세를 다시 불러오지 않는다(결정 0402).
+      // 화면이 선물할 수 있다고 본 예매(giftedBy가 null)가 나중에 선물받은 예매가 되는 일은 없어 실제로는 생기지 않는다.
+      setRegiftBlocked(true);
     } else {
       // 404 NOT_FOUND: 취소의 404와 같은 자리에 문구와 '내 예매' 링크를 보여 준다.
       showNotice(code);
@@ -170,8 +176,8 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
 
   const reservation = state.status === 'success' ? state.data : null;
   const cancellation = closedBy ?? reservation?.cancellation ?? null;
-  // 선물받은 예매는 다시 선물할 수 없다(R10).
-  const regift = reservation !== null && reservation.giftedBy !== null;
+  // 선물받은 예매는 다시 선물할 수 없다(R10). 선물 응답으로 알게 된 경우도 같다.
+  const regift = (reservation !== null && reservation.giftedBy !== null) || regiftBlocked;
   const giftable = cancellation !== null && cancellation !== 'CLOSED' && !regift;
   const alert = alertOf(cancellation, regift, notice);
 
