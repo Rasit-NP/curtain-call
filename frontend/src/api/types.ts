@@ -89,6 +89,15 @@ export interface Reservation {
 }
 
 /**
+ * 내 예매(GET /api/reservations, spec 5 MyReservation, 6.8)의 항목. Reservation의 항목에 giftedBy를 더한 것이다.
+ * 결제 응답(Reservation)에는 giftedBy가 없다. 이미 저장된 멱등 응답과 모양이 달라지기 때문이다(spec 5, 결정 0400).
+ */
+export interface MyReservation extends Reservation {
+  /** 선물받은 예매(R10)면 보낸 사람의 닉네임, 아니면 null. null이어도 항목은 늘 있다. */
+  giftedBy: string | null;
+}
+
+/**
  * 예매 취소 가능 여부(spec 2.2, R9). 서버가 응답을 만들 때의 시각으로 판정한다. 화면은 기기 시계로 다시 판단하지 않는다.
  * AVAILABLE: 이 화면에서 취소할 수 있다(시작 20분 전까지). ON_SITE: 시작 20분 전부터 시작 전까지(현장 취소만). CLOSED: 시작했다(R7).
  */
@@ -115,6 +124,11 @@ export interface ReservationDetail extends Reservation {
   cancellation: Cancellation;
   /** 그 공연의 모든 좌석 위치(row, number 오름차순). 내 좌석은 seats의 id로 찾는다. */
   seatMap: SeatPlace[];
+  /**
+   * 선물받은 예매(R10)면 보낸 사람의 닉네임, 아니면 null. 화면은 이 값과 cancellation으로 '선물하기'를 누를 수 있는지 정한다(spec 5, 7.12).
+   * 선물할 수 있는지를 따로 담는 항목은 없다.
+   */
+  giftedBy: string | null;
 }
 
 /** 결제 승인 응답(POST /api/payments의 201, spec 6.7) */

@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import type { Hold, PerformanceDetail, Reservation, ReservationDetail, WorkSummary } from '../api/types';
+import type { Hold, MyReservation, PerformanceDetail, ReservationDetail, WorkSummary } from '../api/types';
 
 // API별 MSW 핸들러. server.ts는 기본 핸들러를 두지 않으므로 테스트가 server.use(...)로 필요한 것만 더한다.
 
@@ -11,6 +11,7 @@ export const PAYMENTS_PATH = '/api/payments';
 export const RESERVATIONS_PATH = '/api/reservations';
 export const RESERVATION_PATH = '/api/reservations/:reservationId';
 export const RESERVATION_CANCEL_PATH = '/api/reservations/:reservationId/cancel';
+export const RESERVATION_GIFT_PATH = '/api/reservations/:reservationId/gift';
 
 /** 오류 응답(spec 3.1의 ProblemDetail + code) */
 export function problem(status: number, code: string) {
@@ -47,8 +48,8 @@ export function holdCreatedHandler(hold: Hold, requests: HoldRequestBody[] = [])
   });
 }
 
-/** GET /api/reservations 내 예매(spec 6.8). 토큰이 없으면 서버처럼 401 AUTH_REQUIRED를 준다. */
-export function reservationsHandler(reservations: Reservation[]) {
+/** GET /api/reservations 내 예매(spec 6.8, MyReservation[]). 토큰이 없으면 서버처럼 401 AUTH_REQUIRED를 준다. */
+export function reservationsHandler(reservations: MyReservation[]) {
   return http.get(RESERVATIONS_PATH, ({ request }) =>
     request.headers.get('Authorization') === null ? problem(401, 'AUTH_REQUIRED') : HttpResponse.json(reservations),
   );
@@ -130,6 +131,35 @@ export function cancelHandler(
     const authorization = request.headers.get('Authorization');
     if (authorization === null) return problem(401, 'AUTH_REQUIRED');
     requests.push({ reservationId: String(params.reservationId), authorization, body: await request.text() });
+    return respond();
+  });
+}
+
+/** 받은 예매 선물 요청: 예매 번호(경로), Authorization·Content-Type 헤더, 본문(글자 그대로) */
+export interface GiftRequestRecord {
+  reservationId: string;
+  authorization: string | null;
+  contentType: string | null;
+  body: string;
+}
+
+/**
+ * POST /api/reservations/{reservationId}/gift 예매 선물(spec 6.15). 토큰이 없으면 서버처럼 401 AUTH_REQUIRED를 주고,
+ * 있으면 받은 요청을 requests에 쌓은 뒤 respond가 만든 응답(기본은 204)을 돌려준다.
+ */
+export function giftHandler(
+  respond: () => Response | Promise<Response> = () => new HttpResponse(null, { status: 204 }),
+  requests: GiftRequestRecord[] = [],
+) {
+  return http.post(RESERVATION_GIFT_PATH, async ({ request, params }) => {
+    const authorization = request.headers.get('Authorization');
+    if (authorization === null) return problem(401, 'AUTH_REQUIRED');
+    requests.push({
+      reservationId: String(params.reservationId),
+      authorization,
+      contentType: request.headers.get('Content-Type'),
+      body: await request.text(),
+    });
     return respond();
   });
 }

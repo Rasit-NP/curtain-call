@@ -11,7 +11,8 @@ import { Poster } from '../../components/Poster';
 import { SeatMap } from '../../components/SeatMap';
 import { useLoad } from '../../components/useLoad';
 import { formatDateTime, formatPrice, formatSeats, seatName } from '../../format';
-import { canceledReservationState, RESERVATIONS_PATH } from '../../paths';
+import { RESERVATIONS_PATH, reservationsNoticeState } from '../../paths';
+import { GiftDialog, type GiftClosingCode } from './GiftDialog';
 import styles from './ReservationDetailPage.module.css';
 
 /** 화면 맨 아래에 늘 보여 주는 안내 목록(spec 7.12) */
@@ -19,16 +20,21 @@ const GUIDE = [
   '공연 시작 20분 전까지 이 화면에서 예매를 취소할 수 있습니다.',
   '공연 시작 20분 전부터 공연 시작 전까지는 현장에서 취소할 수 있습니다.',
   '취소하면 결제 금액 전액이 환불됩니다.',
+  '공연 시작 전까지 다른 회원에게 닉네임으로 예매를 선물할 수 있습니다. 선물받은 예매는 다시 선물할 수 없습니다.',
 ];
 
 /**
  * '예매 취소'를 누를 수 없을 때 버튼 아래에 보여 주는 안내(spec 7.12 표). ON_SITE는 7.6의 CANCEL_DEADLINE_PASSED 문구다.
- * CLOSED에는 7.6의 PERFORMANCE_STARTED 문구('예매할 수 없습니다')를 쓰지 않는다. 취소 화면에 맞지 않기 때문이다(spec 7.6).
+ * CLOSED는 '예매 취소'와 '선물하기'를 모두 막으므로 안내도 둘을 함께 말한다. 7.6의 PERFORMANCE_STARTED 문구('예매할 수 없습니다')는
+ * 예매 상세 화면에 맞지 않아 쓰지 않는다(spec 7.6).
  */
 const CANCELLATION_NOTICE: Record<Exclude<Cancellation, 'AVAILABLE'>, string> = {
   ON_SITE: errorMessage('CANCEL_DEADLINE_PASSED'),
-  CLOSED: '시작한 공연은 취소할 수 없습니다.',
+  CLOSED: '시작한 공연은 취소하거나 선물할 수 없습니다.',
 };
+
+/** 선물받은 예매의 '선물하기'를 누를 수 없을 때 버튼 아래에 보여 주는 안내(spec 7.12 표, R10). 7.6의 REGIFT_NOT_ALLOWED 문구와 같다. */
+const REGIFT_NOTICE = '선물받은 예매는 다시 선물할 수 없습니다.';
 
 /**
  * 예매 상세 화면 라우트(/reservations/:reservationId, 로그인 필요, spec 7.12). 가드(RequireAuth) 아래에 둔다(R6).
@@ -39,20 +45,22 @@ export function ReservationDetailRoute() {
   return <ReservationDetailPage key={reservationId} reservationId={reservationId} />;
 }
 
-/** 취소 응답의 안내 문구(spec 7.6). id가 바뀌면 같은 문구라도 새로 그려 화면 읽기 프로그램이 다시 읽는다. */
+/** 취소·선물 응답의 안내 문구(spec 7.6). id가 바뀌면 같은 문구라도 새로 그려 화면 읽기 프로그램이 다시 읽는다. */
 interface Notice {
   id: number;
   code: ApiErrorCode;
 }
 
-type OpenDialog = 'cancel' | 'seats' | null;
+type OpenDialog = 'cancel' | 'seats' | 'gift' | null;
 
 /**
- * 예매 하나를 티켓 모양으로 보여 주고, 예매 취소(R9)·좌석 보기·선물하기(준비 중 안내)를 둔다(spec 7.12, 결정 0360·0362).
- * - '예매 취소'를 누를 수 있는지는 서버가 준 cancellation으로만 정한다. 기기 시계로 마감을 다시 판단하지 않는다(R9).
+ * 예매 하나를 티켓 모양으로 보여 주고, 예매 취소(R9)·좌석 보기·선물하기(R10)를 둔다(spec 7.12, 결정 0360·0362·0400·0402).
+ * - '예매 취소'·'선물하기'를 누를 수 있는지는 서버가 준 cancellation과 giftedBy로만 정한다. 기기 시계로 다시 판단하지 않는다(R9, R10).
  *   취소 응답이 409면 그 응답대로 바꾼다(CANCEL_DEADLINE_PASSED → ON_SITE, PERFORMANCE_STARTED → CLOSED, R7). 402는 문구만 보여 주고 다시 취소할 수 있다.
- * - 취소는 확인 창을 거친다. 요청 중에는 창의 버튼을 막지만 화면을 떠나는 것은 막지 않는다(다시 보내도 204, spec 6.13).
- *   204면 내 예매로 지금 기록을 바꿔 옮기고, 그 밖의 응답은 창을 닫고 버튼 아래에 보여 준다. 떠난 뒤 온 응답으로는 옮기지 않는다(결정 0132).
+ *   선물 응답 409 PERFORMANCE_STARTED도 CLOSED로 바꾼다.
+ * - 취소는 확인 창, 선물은 두 단계 선물 창(GiftDialog)을 거친다. 요청 중에는 창의 버튼을 막지만 화면을 떠나는 것은 막지 않는다
+ *   (다시 보내도 204, spec 6.13·6.15). 204면 내 예매로 지금 기록을 바꿔 옮기고 안내를 넘긴다. 떠난 뒤 온 응답으로는 옮기지 않는다(결정 0132).
+ * - 선물받은 예매(giftedBy가 있음)는 티켓 카드에 꼬리표를 두고 '선물하기'를 막으며, 취소 확인 창과 취소 뒤 안내에 환불받는 사람(결제한 사람)을 적는다.
  * - 401 AUTH_REQUIRED는 따로 처리하지 않고 공통 처리에 맡긴다(결정 0043).
  */
 function ReservationDetailPage({ reservationId }: { reservationId: string }) {
@@ -66,9 +74,8 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
   const [closedBy, setClosedBy] = useState<Exclude<Cancellation, 'AVAILABLE'> | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const noticeCount = useRef(0);
-  const [giftCount, setGiftCount] = useState(0);
-  // 창이 닫힐 때 '예매 취소'를 누를 수 없게 됐으면 이 안내로 초점을 옮긴다.
-  const alertRef = useRef<HTMLParagraphElement>(null);
+  // 창이 닫힐 때 여는 버튼('예매 취소'·'선물하기')을 누를 수 없게 됐으면 이 안내로 초점을 옮긴다.
+  const alertRef = useRef<HTMLDivElement>(null);
   // 버튼이 막히기 전(다시 그리기 전)에 들어온 두 번째 클릭을 막는다.
   const inFlight = useRef(false);
   const mounted = useRef(false);
@@ -101,6 +108,28 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
     setDialog('cancel');
   }
 
+  function openGift() {
+    // 취소와 같이 새로 요청하러 가면 이전 응답의 안내 문구를 지운다(결정 0420).
+    setNotice(null);
+    setDialog('gift');
+  }
+
+  function gifted(recipient: string) {
+    // 뒤로가기가 선물한 예매의 상세(이제 404)로 돌아가지 않게 지금 기록을 바꾼다.
+    void navigate(RESERVATIONS_PATH, { replace: true, state: reservationsNoticeState({ kind: 'gifted', recipient }) });
+  }
+
+  function giftRejected(code: GiftClosingCode) {
+    setDialog(null);
+    if (code === 'PERFORMANCE_STARTED') {
+      // 화면을 연 뒤 공연이 시작했다. 두 버튼을 막고 CLOSED와 같이 보여 준다(R7).
+      setClosedBy('CLOSED');
+    } else {
+      // 404 NOT_FOUND: 취소의 404와 같은 자리에 문구와 '내 예매' 링크를 보여 준다.
+      showNotice(code);
+    }
+  }
+
   async function cancel(reservation: ReservationDetail) {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -110,7 +139,11 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
       // 요청 중에 떠났으면 옮기지 않는다. 취소가 됐으면 내 예매에서 빠져 있다(결정 0132).
       if (mounted.current) {
         // 뒤로가기가 취소한 예매의 상세로 돌아가지 않게 지금 기록을 바꾼다. 이 화면은 사라지므로 막아 둔 채로 둔다.
-        await navigate(RESERVATIONS_PATH, { replace: true, state: canceledReservationState(reservation.amount) });
+        await navigate(RESERVATIONS_PATH, {
+          replace: true,
+          // 선물받은 예매면 환불은 결제한 사람(보낸 사람)에게 간다(R10).
+          state: reservationsNoticeState({ kind: 'canceled', amount: reservation.amount, payer: reservation.giftedBy }),
+        });
       }
       return;
     } catch (error) {
@@ -137,7 +170,10 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
 
   const reservation = state.status === 'success' ? state.data : null;
   const cancellation = closedBy ?? reservation?.cancellation ?? null;
-  const alert = alertOf(cancellation, notice);
+  // 선물받은 예매는 다시 선물할 수 없다(R10).
+  const regift = reservation !== null && reservation.giftedBy !== null;
+  const giftable = cancellation !== null && cancellation !== 'CLOSED' && !regift;
+  const alert = alertOf(cancellation, regift, notice);
 
   return (
     <section className={styles.page} aria-labelledby={titleId}>
@@ -152,22 +188,21 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
               예매 취소
             </Button>
             <Button onClick={() => setDialog('seats')}>좌석 보기</Button>
-            <Button onClick={() => setGiftCount((count) => count + 1)}>선물하기</Button>
+            <Button disabled={!giftable} onClick={openGift}>
+              선물하기
+            </Button>
           </div>
           {alert !== null && (
-            <p key={alert.key} ref={alertRef} role="alert" tabIndex={-1} className={styles.alert}>
-              {alert.text}
-            </p>
+            <div key={alert.key} ref={alertRef} role="alert" tabIndex={-1} className={styles.alert}>
+              {alert.lines.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+            </div>
           )}
-          {cancellation === 'AVAILABLE' && notice?.code === 'NOT_FOUND' && (
+          {cancellation !== 'CLOSED' && notice?.code === 'NOT_FOUND' && (
             <Link className={styles.link} to={RESERVATIONS_PATH}>
               내 예매
             </Link>
-          )}
-          {giftCount > 0 && (
-            <p key={giftCount} role="status" className={styles.status}>
-              선물하기는 준비 중입니다.
-            </p>
           )}
           <ul className={styles.guide}>
             {GUIDE.map((line) => (
@@ -188,6 +223,7 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
                 </p>
                 <p>좌석 {formatSeats(reservation.seats)}</p>
                 <p className={styles.refund}>환불 금액 {formatPrice(reservation.amount)}</p>
+                {reservation.giftedBy !== null && <p>환불은 결제한 {reservation.giftedBy}님에게 됩니다.</p>}
               </div>
               {canceling && (
                 <p role="status" className={styles.status}>
@@ -206,6 +242,15 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
             </Dialog>
           )}
           {dialog === 'seats' && <SeatView reservation={reservation} onClose={() => setDialog(null)} />}
+          {dialog === 'gift' && (
+            <GiftDialog
+              reservation={reservation}
+              onClose={() => setDialog(null)}
+              onGifted={gifted}
+              onRejected={giftRejected}
+              returnFocusFallback={() => alertRef.current}
+            />
+          )}
         </>
       )}
     </section>
@@ -213,15 +258,28 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
 }
 
 /**
- * 버튼 아래의 안내(role="alert"). '예매 취소'를 누를 수 없으면 그 이유(spec 7.12 표)이고, 누를 수 있으면 마지막 취소 응답의 문구다.
+ * 버튼 아래의 안내(role="alert", spec 7.12 표). 줄마다 하나씩, 버튼 순서대로 둔다(결정 0402·0420).
+ * - CLOSED: '시작한 공연은 취소하거나 선물할 수 없습니다.' 하나만(선물받은 예매여도).
+ * - ON_SITE면 현장 취소 안내, 선물받은 예매면 다시 선물 안내, 그 아래에 마지막 취소·선물 응답의 문구.
  * key가 바뀌면 같은 문구라도 새로 그려 화면 읽기 프로그램이 다시 읽는다.
  */
-function alertOf(cancellation: Cancellation | null, notice: Notice | null): { key: string; text: string } | null {
-  if (cancellation === 'ON_SITE' || cancellation === 'CLOSED') {
-    return { key: cancellation, text: CANCELLATION_NOTICE[cancellation] };
+function alertOf(cancellation: Cancellation | null, regift: boolean, notice: Notice | null): { key: string; lines: string[] } | null {
+  if (cancellation === 'CLOSED') return { key: 'CLOSED', lines: [CANCELLATION_NOTICE.CLOSED] };
+  const keys: string[] = [];
+  const lines: string[] = [];
+  if (cancellation === 'ON_SITE') {
+    keys.push('ON_SITE');
+    lines.push(CANCELLATION_NOTICE.ON_SITE);
   }
-  if (notice !== null) return { key: `notice-${notice.id}`, text: errorMessage(notice.code) };
-  return null;
+  if (regift) {
+    keys.push('REGIFT');
+    lines.push(REGIFT_NOTICE);
+  }
+  if (notice !== null) {
+    keys.push(`notice-${notice.id}`);
+    lines.push(errorMessage(notice.code));
+  }
+  return lines.length === 0 ? null : { key: keys.join(' '), lines };
 }
 
 /**
@@ -239,6 +297,8 @@ function Ticket({ reservation }: { reservation: ReservationDetail }) {
           <p className={styles.number}>
             예매번호 <span className={styles.numberValue}>{reservation.reservationNumber}</span>
           </p>
+          {/* 선물받은 예매(R10): 예매번호 아래, 제목 위(결정 0402) */}
+          {reservation.giftedBy !== null && <p className={styles.giftTag}>{reservation.giftedBy}님이 보낸 선물</p>}
           <h2 id={titleId} className={styles.title}>
             {performance.title}
           </h2>

@@ -1,23 +1,26 @@
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { saveAccessToken } from '../auth/tokenStorage';
-import { aReservation, aReservationDetail } from '../test/data';
+import { aMyReservation, aReservationDetail } from '../test/data';
 import {
   cancelHandler,
+  giftHandler,
   problem,
   RESERVATION_PATH,
   reservationDetailHandler,
   RESERVATIONS_PATH,
   type CancelRequestRecord,
+  type GiftRequestRecord,
 } from '../test/handlers';
 import { server } from '../test/server';
 import { ApiError } from './errors';
-import { cancelReservation, getMyReservations, getReservation } from './reservations';
+import { cancelReservation, getMyReservations, getReservation, giftReservation } from './reservations';
 
 describe('내 예매 API', () => {
   it('R6: GET /api/reservations에 저장된 토큰을 Bearer로 붙여 내 예매를 받은 순서대로 돌려준다', async () => {
     saveAccessToken('token-1');
-    const reservations = [aReservation({ id: 2 }), aReservation({ id: 1 })];
+    // 선물받은 예매(R10)는 giftedBy에 보낸 사람의 닉네임이 있다(spec 6.8).
+    const reservations = [aMyReservation({ id: 2, giftedBy: '커튼콜관객' }), aMyReservation({ id: 1, giftedBy: null })];
     let authorization: string | null = 'not-called';
     server.use(
       http.get(RESERVATIONS_PATH, ({ request }) => {
@@ -34,7 +37,7 @@ describe('내 예매 API', () => {
 describe('예매 상세 API', () => {
   it('R6: GET /api/reservations/{id}에 저장된 토큰을 Bearer로 붙여 예매 상세를 받은 그대로 돌려준다', async () => {
     saveAccessToken('token-1');
-    const detail = aReservationDetail({ id: 5, cancellation: 'ON_SITE' });
+    const detail = aReservationDetail({ id: 5, cancellation: 'ON_SITE', giftedBy: '커튼콜관객' });
     let authorization: string | null = 'not-called';
     server.use(
       http.get(RESERVATION_PATH, ({ request }) => {
@@ -91,5 +94,58 @@ describe('예매 취소 API', () => {
     server.use(cancelHandler(() => problem(409, 'PERFORMANCE_STARTED')));
 
     await expect(cancelReservation(5)).rejects.toEqual(new ApiError('PERFORMANCE_STARTED', 409));
+  });
+});
+
+describe('예매 선물 API', () => {
+  it('R6: POST /api/reservations/{id}/gift에 { recipientNickname }을 JSON으로, 저장된 토큰을 Bearer로 붙여 보내고, 204면 성공으로 끝난다', async () => {
+    saveAccessToken('token-1');
+    const requests: GiftRequestRecord[] = [];
+    server.use(giftHandler(undefined, requests));
+
+    await expect(giftReservation(5, '봄날')).resolves.toBeUndefined();
+    expect(requests).toEqual([
+      {
+        reservationId: '5',
+        authorization: 'Bearer token-1',
+        contentType: 'application/json',
+        body: JSON.stringify({ recipientNickname: '봄날' }),
+      },
+    ]);
+  });
+
+  it('받는 분 닉네임은 받은 그대로 보낸다(NFC로 바꾸는 것은 화면이 한다)', async () => {
+    saveAccessToken('token-1');
+    const requests: GiftRequestRecord[] = [];
+    server.use(giftHandler(undefined, requests));
+
+    await giftReservation(5, 'Bob');
+
+    expect(JSON.parse(requests[0].body)).toEqual({ recipientNickname: 'Bob' });
+  });
+
+  it.each([
+    [409, 'HOLD_LIMIT_EXCEEDED'],
+    [409, 'PERFORMANCE_STARTED'],
+    [404, 'NOT_FOUND'],
+  ] as const)('오류 응답(%i %s)이면 code를 담은 ApiError로 넘긴다', async (status, code) => {
+    saveAccessToken('token-1');
+    server.use(giftHandler(() => problem(status, code)));
+
+    await expect(giftReservation(5, '봄날')).rejects.toEqual(new ApiError(code, status));
+  });
+
+  it('응답이 없으면 NO_RESPONSE를 담은 ApiError로 넘기고 자동으로 다시 보내지 않는다', async () => {
+    saveAccessToken('token-1');
+    let count = 0;
+    server.use(
+      http.post('/api/reservations/:reservationId/gift', () => {
+        count += 1;
+        return HttpResponse.error();
+      }),
+    );
+
+    await expect(giftReservation(5, '봄날')).rejects.toEqual(new ApiError('NO_RESPONSE', null));
+    expect(count).toBe(1);
   });
 });
