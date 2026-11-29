@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { saveAccessToken } from '../auth/tokenStorage';
 import { aHold, aPerformanceDetail } from '../test/data';
-import { holdHandler, performanceDetailHandler, performancesHandler, reservationsHandler } from '../test/handlers';
+import { holdHandler, performanceDetailHandler, worksHandler, reservationsHandler } from '../test/handlers';
 import { renderApp } from '../test/renderApp';
 import { server } from '../test/server';
 
@@ -27,7 +27,7 @@ describe('시연 안내 배너', () => {
   ])('%s 화면 맨 위(공통 헤더 위)에 한 줄 문구를 보여 준다', async (_name, path, title) => {
     saveAccessToken('token-1');
     server.use(
-      performancesHandler([]),
+      worksHandler([]),
       performanceDetailHandler(aPerformanceDetail({ id: 7 })),
       holdHandler(aHold({ id: 31 })),
       reservationsHandler([]),

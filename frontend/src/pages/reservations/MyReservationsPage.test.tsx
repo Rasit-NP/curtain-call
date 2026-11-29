@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { getAccessToken, saveAccessToken } from '../../auth/tokenStorage';
 import { DEFAULT_POSTER_URL } from '../../components/Poster';
 import { aPerformance, aReservation, aSeatRef } from '../../test/data';
-import { performancesHandler, problem, RESERVATIONS_PATH, reservationsHandler } from '../../test/handlers';
+import { worksHandler, problem, RESERVATIONS_PATH, reservationsHandler } from '../../test/handlers';
 import { expectDecorativePoster, posterIn } from '../../test/poster';
 import { renderApp } from '../../test/renderApp';
 import { server } from '../../test/server';
@@ -123,7 +123,7 @@ describe('내 예매 화면', () => {
 
   it('예매가 없으면 "예매 내역이 없습니다."와 공연 목록 링크를 보여 주고, 링크를 누르면 공연 목록으로 간다', async () => {
     saveAccessToken('token-1');
-    server.use(reservationsHandler([]), performancesHandler([]));
+    server.use(reservationsHandler([]), worksHandler([]));
     const { router, user } = renderApp('/reservations');
 
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('예매 내역이 없습니다.'));

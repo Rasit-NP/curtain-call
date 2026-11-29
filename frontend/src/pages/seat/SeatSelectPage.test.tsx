@@ -11,7 +11,7 @@ import {
   holdReleaseHandler,
   PERFORMANCE_DETAIL_PATH,
   performanceDetailHandler,
-  performancesHandler,
+  worksHandler,
   problem,
   type HoldRequestBody,
 } from '../../test/handlers';
@@ -298,7 +298,7 @@ describe('좌석 선택 화면: 불러오기', () => {
 
   it('공연이 없으면(404 NOT_FOUND) 안내 문구와 "공연 목록" 링크를 보여 주고, 링크를 누르면 공연 목록으로 간다', async () => {
     saveAccessToken('token-1');
-    server.use(http.get(PERFORMANCE_DETAIL_PATH, () => problem(404, 'NOT_FOUND')), performancesHandler([]));
+    server.use(http.get(PERFORMANCE_DETAIL_PATH, () => problem(404, 'NOT_FOUND')), worksHandler([]));
     const { router, user } = renderApp(PAGE_PATH);
 
     expect(await page().findByRole('alert')).toHaveTextContent('요청한 정보를 찾을 수 없습니다.');
@@ -314,7 +314,7 @@ describe('좌석 선택 화면: 불러오기', () => {
 
   it('R7: 시작한 공연이면(409 PERFORMANCE_STARTED) 안내 문구와 "공연 목록" 링크만 보여 주고 좌석은 보여 주지 않으며, 링크를 누르면 공연 목록으로 간다', async () => {
     saveAccessToken('token-1');
-    server.use(http.get(PERFORMANCE_DETAIL_PATH, () => problem(409, 'PERFORMANCE_STARTED')), performancesHandler([]));
+    server.use(http.get(PERFORMANCE_DETAIL_PATH, () => problem(409, 'PERFORMANCE_STARTED')), worksHandler([]));
     const { router, user } = renderApp(PAGE_PATH);
 
     expect(await page().findByRole('alert')).toHaveTextContent('이미 시작된 공연이라 예매할 수 없습니다.');
@@ -680,7 +680,7 @@ describe('좌석 선택 화면: 선점 요청 중에 떠나기', () => {
   it('선점 요청 중에 화면을 떠났는데 나중에 201이 오면 결제 화면으로 가지 않고 그 선점을 해제한다', async () => {
     const { router, user } = await openPage();
     const released: string[] = [];
-    server.use(performancesHandler([]), holdReleaseHandler(released));
+    server.use(worksHandler([]), holdReleaseHandler(released));
     const { open, opened } = gate();
     holdHandler(async () => {
       await opened;
@@ -700,7 +700,7 @@ describe('좌석 선택 화면: 선점 요청 중에 떠나기', () => {
   it('선점 요청 중에 로그아웃했으면 늦게 온 201의 선점은 해제 요청을 보내지 않는다(토큰이 없음)', async () => {
     const { router, user } = await openPage();
     // 해제 핸들러를 두지 않는다. 해제를 보내면 '핸들러 없는 요청'으로 테스트가 실패한다.
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
     const { open, opened } = gate();
     const requests = holdHandler(async () => {
       await opened;

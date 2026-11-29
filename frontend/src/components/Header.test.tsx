@@ -3,7 +3,7 @@ import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 import { apiRequest } from '../api/client';
 import { getAccessToken, getNickname, saveAccessToken } from '../auth/tokenStorage';
-import { performancesHandler, problem, RESERVATIONS_PATH, reservationsHandler } from '../test/handlers';
+import { worksHandler, problem, RESERVATIONS_PATH, reservationsHandler } from '../test/handlers';
 import { renderApp } from '../test/renderApp';
 import { server } from '../test/server';
 
@@ -22,7 +22,7 @@ async function login(user: ReturnType<typeof renderApp>['user']) {
 
 describe('공통 헤더', () => {
   it('로그인 전에는 커튼콜(공연 목록)·내 예매·로그인 링크를 보여 주고 로그아웃은 없다', async () => {
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
 
     renderApp('/');
 
@@ -35,7 +35,7 @@ describe('공통 헤더', () => {
 
   it('로그인한 뒤에는 로그인 대신 로그아웃 버튼을 보여 준다', async () => {
     saveAccessToken('token-1');
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
 
     renderApp('/');
 
@@ -47,7 +47,7 @@ describe('공통 헤더', () => {
   });
 
   it('로그인하면 헤더가 바로 로그아웃으로 바뀐다', async () => {
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
     const { user } = renderApp('/login');
     expect(header().getByRole('link', { name: '로그인' })).toBeInTheDocument();
 
@@ -58,7 +58,7 @@ describe('공통 헤더', () => {
   });
 
   it('헤더의 로그인을 눌러 로그인하면 보던 화면(쿼리 포함)으로 돌아온다', async () => {
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
     const { router, user } = renderApp('/?sort=latest');
 
     await user.click(header().getByRole('link', { name: '로그인' }));
@@ -89,7 +89,7 @@ describe('공통 헤더', () => {
   });
 
   it('R6: 로그인 전에 헤더의 내 예매를 누르면 로그인 화면으로 가고, 로그인하면 내 예매 화면으로 온다', async () => {
-    server.use(performancesHandler([]), reservationsHandler([]));
+    server.use(worksHandler([]), reservationsHandler([]));
     const { router, user } = renderApp('/');
 
     await user.click(header().getByRole('link', { name: '내 예매' }));
@@ -105,7 +105,7 @@ describe('공통 헤더', () => {
 describe('로그아웃', () => {
   it('로그아웃을 누르면 토큰을 지우고 공연 목록(/)으로 가며, 헤더가 로그인으로 바뀌고 안내 문구는 없다', async () => {
     saveAccessToken('token-1');
-    server.use(reservationsHandler([]), performancesHandler([]));
+    server.use(reservationsHandler([]), worksHandler([]));
     const { router, user } = renderApp('/reservations');
     await screen.findByRole('heading', { level: 1, name: '내 예매' });
 
@@ -121,7 +121,7 @@ describe('로그아웃', () => {
 
   it('공연 목록에서 로그아웃해도 그 화면에 머물며 헤더가 바로 로그인으로 바뀐다', async () => {
     saveAccessToken('token-1');
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
     const { router, user } = renderApp('/');
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('예정된 공연이 없습니다.'));
 
@@ -163,7 +163,7 @@ describe('401 AUTH_REQUIRED와 헤더', () => {
 
 describe('공통 헤더: 회원가입 링크와 닉네임(Issue #87)', () => {
   it('로그인 전에는 로그인 옆에 회원가입 링크(/signup)를 보여 준다', async () => {
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
 
     renderApp('/');
 
@@ -177,7 +177,7 @@ describe('공통 헤더: 회원가입 링크와 닉네임(Issue #87)', () => {
 
   it('로그인한 뒤 저장된 닉네임이 있으면 로그아웃 옆에 "OO님"을 보여 주고, 로그인·회원가입 링크는 없다', async () => {
     saveAccessToken('token-1', '시연관객');
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
 
     renderApp('/');
 
@@ -193,7 +193,7 @@ describe('공통 헤더: 회원가입 링크와 닉네임(Issue #87)', () => {
 
   it('저장된 닉네임이 없으면(이 기능을 배포하기 전에 로그인함) "OO님" 없이 로그아웃만 보여 준다', async () => {
     saveAccessToken('token-1');
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
 
     renderApp('/');
 
@@ -204,7 +204,7 @@ describe('공통 헤더: 회원가입 링크와 닉네임(Issue #87)', () => {
 
   it('로그인하면 응답의 닉네임을 저장하고 헤더에 바로 "OO님"을 보여 준다', async () => {
     server.use(
-      performancesHandler([]),
+      worksHandler([]),
       http.post('/api/auth/login', () => HttpResponse.json({ accessToken: 'token-1', expiresIn: 3600, nickname: 'E2E관객1' })),
     );
     const { user } = renderApp('/login');
@@ -219,7 +219,7 @@ describe('공통 헤더: 회원가입 링크와 닉네임(Issue #87)', () => {
 
   it('로그아웃하면 닉네임도 지우고 "OO님"이 사라진다', async () => {
     saveAccessToken('token-1', '시연관객');
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
     const { user } = renderApp('/');
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('예정된 공연이 없습니다.'));
 
@@ -243,7 +243,7 @@ describe('공통 헤더: 회원가입 링크와 닉네임(Issue #87)', () => {
 
   it('긴 닉네임도 전체 글자가 화면 읽기 프로그램에 읽히고, 마우스를 올리면 전체가 보인다', async () => {
     saveAccessToken('token-1', '커튼콜을사랑하는관객');
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
 
     renderApp('/');
 

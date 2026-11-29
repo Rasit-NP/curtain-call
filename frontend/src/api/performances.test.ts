@@ -1,34 +1,10 @@
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { saveAccessToken } from '../auth/tokenStorage';
-import { aPerformance, aPerformanceDetail, aSeat } from '../test/data';
-import { PERFORMANCE_DETAIL_PATH, performanceDetailHandler, PERFORMANCES_PATH } from '../test/handlers';
+import { aPerformanceDetail, aSeat } from '../test/data';
+import { PERFORMANCE_DETAIL_PATH, performanceDetailHandler } from '../test/handlers';
 import { server } from '../test/server';
-import { getPerformance, getPerformances } from './performances';
-
-describe('공연 목록 API', () => {
-  it('GET /api/performances로 공연 목록을 불러와 받은 순서대로 돌려준다', async () => {
-    const performances = [aPerformance({ id: 2 }), aPerformance({ id: 1 })];
-    server.use(http.get(PERFORMANCES_PATH, () => HttpResponse.json(performances)));
-
-    await expect(getPerformances()).resolves.toEqual(performances);
-  });
-
-  it('R6: 공연 목록 요청에는 저장된 토큰이 있어도 Authorization 헤더를 붙이지 않는다', async () => {
-    saveAccessToken('stale-token');
-    let authorization: string | null = 'not-called';
-    server.use(
-      http.get(PERFORMANCES_PATH, ({ request }) => {
-        authorization = request.headers.get('Authorization');
-        return HttpResponse.json([]);
-      }),
-    );
-
-    await getPerformances();
-
-    expect(authorization).toBeNull();
-  });
-});
+import { getPerformance } from './performances';
 
 describe('공연 상세 API', () => {
   it('GET /api/performances/{id}로 공연 상세와 좌석(격자 위치 포함)을 불러온다', async () => {

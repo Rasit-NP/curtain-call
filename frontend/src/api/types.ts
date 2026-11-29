@@ -16,6 +16,29 @@ export interface PerformanceSummary {
   posterUrl: string | null;
 }
 
+/** 작품의 회차(spec 5 WorkPerformance). 장소와 가격은 회차마다 가진다. */
+export interface WorkPerformance {
+  /** 공연(회차) id. 좌석 선택 화면(/performances/{id})의 그 id다. */
+  id: number;
+  /** 공연 시작 시각(UTC). 화면에는 한국 시간으로 보여 준다. */
+  startsAt: string;
+  venue: string;
+  /** 1석 가격(원) */
+  price: number;
+}
+
+/**
+ * 작품(GET /api/works, spec 5 WorkSummary). 작품은 첫 회차의 startsAt 오름차순이고,
+ * performances는 시작하지 않은 회차만 startsAt 오름차순이다(R7). 시작하지 않은 회차가 없는 작품은 오지 않는다.
+ */
+export interface WorkSummary {
+  id: number;
+  title: string;
+  /** 작품 포스터의 같은 출처 경로이거나 null(PerformanceSummary.posterUrl과 같은 규칙) */
+  posterUrl: string | null;
+  performances: WorkPerformance[];
+}
+
 /** 좌석의 API 상태(spec 2.2). 만료된 선점의 좌석은 AVAILABLE로 온다. */
 export type SeatStatus = 'AVAILABLE' | 'HELD' | 'SOLD';
 

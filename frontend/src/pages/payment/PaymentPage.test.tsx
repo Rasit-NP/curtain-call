@@ -14,7 +14,7 @@ import {
   PAYMENTS_PATH,
   paymentHandler,
   performanceDetailHandler,
-  performancesHandler,
+  worksHandler,
   problem,
   reservationsHandler,
   type PaymentRequestRecord,
@@ -314,7 +314,7 @@ describe('결제 화면: 시작한 공연(R7)', () => {
   it('R7: 409 PERFORMANCE_STARTED 뒤 "공연 목록" 링크를 누르면 해제 요청을 보낸 뒤 공연 목록으로 간다', async () => {
     const { router, user } = await openPage();
     payments(() => problem(409, 'PERFORMANCE_STARTED'));
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
     const released = releases();
     await user.click(payButton());
 
@@ -578,7 +578,7 @@ describe('결제 화면: 떠날 때 선점 해제', () => {
     ['내 예매', '/reservations', '내 예매'],
     ['커튼콜', '/', '공연 목록'],
   ])('헤더의 "%s"로 떠나면 해제 요청을 보낸 뒤 이동한다', async (link, path, title) => {
-    server.use(reservationsHandler([]), performancesHandler([]));
+    server.use(reservationsHandler([]), worksHandler([]));
     const released = releases();
     const { router, user } = await openPage();
 
@@ -590,7 +590,7 @@ describe('결제 화면: 떠날 때 선점 해제', () => {
   });
 
   it('로그아웃하면 토큰을 지우기 전에(토큰을 붙여) 해제 요청을 보내고, 토큰을 지운 뒤 공연 목록으로 간다', async () => {
-    server.use(performancesHandler([]));
+    server.use(worksHandler([]));
     // 토큰 없이 오면 401을 주고 쌓지 않으므로, 쌓였으면 토큰을 붙여 보낸 것이다.
     const released = releases();
     const { router, user } = await openPage();

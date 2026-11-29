@@ -1,9 +1,9 @@
 import { http, HttpResponse } from 'msw';
-import type { Hold, PerformanceDetail, PerformanceSummary, Reservation } from '../api/types';
+import type { Hold, PerformanceDetail, Reservation, WorkSummary } from '../api/types';
 
 // API별 MSW 핸들러. server.ts는 기본 핸들러를 두지 않으므로 테스트가 server.use(...)로 필요한 것만 더한다.
 
-export const PERFORMANCES_PATH = '/api/performances';
+export const WORKS_PATH = '/api/works';
 export const PERFORMANCE_DETAIL_PATH = '/api/performances/:performanceId';
 export const HOLDS_PATH = '/api/holds';
 export const HOLD_PATH = '/api/holds/:holdId';
@@ -15,9 +15,9 @@ export function problem(status: number, code: string) {
   return HttpResponse.json({ status, code }, { status, headers: { 'Content-Type': 'application/problem+json' } });
 }
 
-/** GET /api/performances 공연 목록(spec 6.2) */
-export function performancesHandler(performances: PerformanceSummary[]) {
-  return http.get(PERFORMANCES_PATH, () => HttpResponse.json(performances));
+/** GET /api/works 작품별 공연 목록(공연 목록 화면이 부른다, spec 6장) */
+export function worksHandler(works: WorkSummary[]) {
+  return http.get(WORKS_PATH, () => HttpResponse.json(works));
 }
 
 /** GET /api/performances/{performanceId} 공연 상세와 좌석(spec 6.3). 다른 공연 번호면 서버처럼 404 NOT_FOUND를 준다. */
