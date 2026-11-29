@@ -196,7 +196,7 @@ R1~R10(루트 `CLAUDE.md`)마다 정상·실패·경계값 테스트를 어느 �
 | 실패 | R6: 내 예매 요청이 401 AUTH_REQUIRED면 화면이 따로 처리하지 않아도 공통 처리로 로그인 화면에 가고, 로그인하면 내 예매로 돌아온다 | 프론트 | 작성(`frontend/src/pages/reservations/MyReservationsPage.test.tsx`) |
 | 실패 | R6: 로그인하지 않고 예매 상세 화면에 들어가면 로그인 화면으로 보내고, 로그인하면 예매 상세 화면으로 돌아온다(실제 경로, #102) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
 | 실패 | R6: 취소 요청이 401 AUTH_REQUIRED면 화면이 따로 처리하지 않아도 공통 처리로 로그인 화면에 가고, 로그인하면 예매 상세로 돌아온다(#102) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
-| 실패 | R6: 선물 요청이 401 AUTH_REQUIRED면 화면이 따로 처리하지 않아도 공통 처리로 로그인 화면에 가고, 로그인하면 예매 상세로 돌아온다(#110) | 프론트 | 미작성 |
+| 실패 | R6: 선물 요청이 401 AUTH_REQUIRED면 화면이 따로 처리하지 않아도 공통 처리로 로그인 화면에 가고, 로그인하면 예매 상세로 돌아온다(#110) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
 | 실패 | R6: 로그인하지 않고 좌석 선택 화면에 들어가면 로그인 화면으로 보내고, 로그인하면 좌석 선택 화면으로 돌아온다(실제 경로) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.test.tsx`) |
 | 실패 | R6: 선점 요청이 401 AUTH_REQUIRED면 화면이 따로 처리하지 않아도 공통 처리로 로그인 화면에 가고, 로그인하면 좌석 선택 화면으로 돌아온다 | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.test.tsx`) |
 | 실패 | R6: 로그인하지 않고 결제 화면에 들어가면 로그인 화면으로 보내고, 로그인하면 결제 화면으로 돌아온다(실제 경로) | 프론트 | 작성(`frontend/src/pages/payment/PaymentPage.test.tsx`) |
@@ -228,7 +228,7 @@ R1~R10(루트 `CLAUDE.md`)마다 정상·실패·경계값 테스트를 어느 �
 | 정상 | R6: 로그인하지 않아도 작품 화면(회차 선택)을 볼 수 있다(#97) | 프론트 | 작성(`frontend/src/pages/works/WorkPage.test.tsx`) |
 | 정상 | R6: 내 예매 요청(GET /api/reservations)에는 저장된 토큰을 Bearer로 붙인다 | 프론트 | 작성(`frontend/src/api/reservations.test.ts`) |
 | 정상 | R6: 예매 상세(GET /api/reservations/{id})와 예매 취소(POST /api/reservations/{id}/cancel) 요청에는 저장된 토큰을 Bearer로 붙인다(API 함수와 화면, #102) | 프론트 | 작성(`frontend/src/api/reservations.test.ts`, `frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
-| 정상 | R6: 예매 선물 요청(POST /api/reservations/{id}/gift)에는 저장된 토큰을 Bearer로 붙인다(API 함수와 화면, #110) | 프론트 | 미작성 |
+| 정상 | R6: 예매 선물 요청(POST /api/reservations/{id}/gift)에는 저장된 토큰을 Bearer로 붙인다(API 함수와 화면, #110) | 프론트 | 작성(`frontend/src/api/reservations.test.ts`, `frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
 | 정상 | R6: 공연 상세 요청에는 저장된 토큰이 있어도 Authorization 헤더를 붙이지 않는다(API 함수와 좌석 선택 화면) | 프론트 | 작성(`frontend/src/api/performances.test.ts`, `frontend/src/pages/seat/SeatSelectPage.test.tsx`) |
 | 정상 | R6: 선점 요청(POST /api/holds)에는 저장된 토큰을 Bearer로 붙인다(API 함수와 좌석 선택 화면) | 프론트 | 작성(`frontend/src/api/holds.test.ts`, `frontend/src/pages/seat/SeatSelectPage.test.tsx`) |
 | 정상 | R6: 선점 조회·해제와 결제 요청에는 저장된 토큰을 Bearer로 붙이고, 결제 요청에는 넘긴 멱등 키를 Idempotency-Key 헤더로 보낸다(API 함수와 결제 화면) | 프론트 | 작성(`frontend/src/api/holds.test.ts`, `frontend/src/api/payments.test.ts`, `frontend/src/pages/payment/PaymentPage.test.tsx`) |
@@ -290,10 +290,10 @@ R1~R10(루트 `CLAUDE.md`)마다 정상·실패·경계값 테스트를 어느 �
 | 실패 | R7: 결제 응답이 409 PERFORMANCE_STARTED면 안내 문구와 '공연 목록' 링크를 보여 주고, '결제하기'는 남기되 누를 수 없으며 '뒤로 가기'는 누를 수 있다 | 프론트 | 작성(`frontend/src/pages/payment/PaymentPage.test.tsx`) |
 | 실패 | R7: 409 PERFORMANCE_STARTED 뒤 '공연 목록' 링크를 누르면 해제 요청을 보낸 뒤 공연 목록으로 간다 | 프론트 | 작성(`frontend/src/pages/payment/PaymentPage.test.tsx`) |
 | 경계 | R7: 409 PERFORMANCE_STARTED가 아닌 결제 오류에는 '공연 목록' 링크를 보여 주지 않는다 | 프론트 | 작성(`frontend/src/pages/payment/PaymentPage.test.tsx`) |
-| 실패 | R7: 예매 상세의 cancellation이 CLOSED면 '예매 취소'는 남기되 누를 수 없고 '시작한 공연은 취소할 수 없습니다.'를 보여 주며, '좌석 보기'는 열 수 있다(기기 시계로는 시작 전이어도, #102) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
+| 실패 | R7: 예매 상세의 cancellation이 CLOSED면 '예매 취소'는 남기되 누를 수 없고 CLOSED 안내를 보여 주며, '좌석 보기'는 열 수 있다(기기 시계로는 시작 전이어도, #102. 안내 문구와 '선물하기'는 #113에서 아래 #110 행대로 고쳤다) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
 | 실패 | R7: 취소 응답이 409 PERFORMANCE_STARTED면 확인 창을 닫고 CLOSED와 같이 보여 주며 '이미 시작된 공연이라 예매할 수 없습니다.'는 보여 주지 않는다(초점은 안내 문구로, #102) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
-| 실패 | R7: cancellation이 CLOSED면 '예매 취소'·'선물하기'를 모두 남기되 누를 수 없고 '시작한 공연은 취소하거나 선물할 수 없습니다.' 하나만 보여 준다(선물받은 예매여도. 위 두 행의 CLOSED 문구를 이것으로 고친다, #110) | 프론트 | 미작성 |
-| 실패 | R7: 선물 응답이 409 PERFORMANCE_STARTED면 선물 창을 닫고 CLOSED와 같이 보여 준다(#110) | 프론트 | 미작성 |
+| 실패 | R7: cancellation이 CLOSED면 '예매 취소'·'선물하기'를 모두 남기되 누를 수 없고 '시작한 공연은 취소하거나 선물할 수 없습니다.' 하나만 보여 준다(선물받은 예매여도. 위 두 행의 CLOSED 문구를 이것으로 고친다, #110) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
+| 실패 | R7: 선물 응답이 409 PERFORMANCE_STARTED면 선물 창을 닫고 CLOSED와 같이 보여 준다(#110) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
 
 ## R8. 같은 아이디·닉네임으로 동시에 가입하면 한 명만 성공
 
@@ -373,7 +373,7 @@ E2E 행(#92)은 실제 서버가 준 409를 화면이 그 칸 아래에 보여 �
 | 실패 | R9: 취소 응답이 404면 확인 창을 닫고 문구와 '내 예매' 링크를, 그 밖의 오류(500, 400, code 없는 500·502, 응답 없음)면 문구를 보여 주고 다시 취소할 수 있다(다시 누르면 문구를 지운다) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
 | 경계 | R9: 화면은 기기 시계로 마감을 판단하지 않는다. 기기 시계로 공연이 시작했어도 cancellation이 AVAILABLE이면 '예매 취소'로 확인 창을 연다 | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
 | 경계 | R9: 취소 요청 중에 화면을 떠나는 것은 막지 않고, 떠난 뒤 204가 오면 화면을 옮기지 않는다(결정 0132) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
-| 정상 | R9: 선물받은 예매의 확인 창에 '환불은 결제한 {보낸 사람 닉네임}님에게 됩니다.'를 더하고, 204면 내 예매에 '예매를 취소했습니다. 결제한 {보낸 사람 닉네임}님에게 …원이 환불됩니다.'를 보여 준다(#110) | 프론트 | 미작성 |
+| 정상 | R9: 선물받은 예매의 확인 창에 '환불은 결제한 {보낸 사람 닉네임}님에게 됩니다.'를 더하고, 204면 내 예매에 '예매를 취소했습니다. 결제한 {보낸 사람 닉네임}님에게 …원이 환불됩니다.'를 보여 준다(#110) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`, `frontend/src/pages/reservations/MyReservationsPage.test.tsx`) |
 | 정상 | R9: 예매한 뒤 내 예매 → 예매 상세 → '예매 취소' → 확인 창의 '예매 취소'를 누르면 내 예매로 돌아와 취소 안내가 보이고 그 예매가 없으며, 그 공연의 좌석 선택 화면에서 그 좌석을 다시 고를 수 있고 다른 사용자의 선점이 201이다(R1, 실제 서버, 시나리오 10) | E2E | 작성(`e2e/tests/reservation-cancel.spec.ts`) |
 | - | 마감·시작 경계와 환불 거절은 시간을 조작하거나 모의 환불을 지정해야 하므로 E2E에서 다루지 않고 백엔드·프론트에서 검증한다(`e2e/CLAUDE.md`) | E2E | 해당 없음 |
 | 실패 | R9: 실제 HTTP 서버에 같은 예매의 취소 10건이 동시에 오면 모두 204이고 5xx·연결 실패가 없으며, 예매는 내 예매에서 빠지고 좌석은 AVAILABLE이다(라운드) | 부하(k6) | 작성(`load/check.js`) |
@@ -415,16 +415,20 @@ E2E 행(#92)은 실제 서버가 준 409를 화면이 그 칸 아래에 보여 �
 | 실패 | R10: 받는 사람의 3석 선점과 그 사람에게 오는 2석 예매 선물이 동시에 오면 하나만 성공하고 나머지는 409 HOLD_LIMIT_EXCEEDED이며 받는 사람은 4석을 넘지 않는다(20회 반복) | 백엔드 통합(동시성) | 미작성 |
 | 실패 | R10: 서로 다른 두 사람이 한 사람에게 2석·3석 예매를 동시에 선물하면 하나만 204이고 나머지는 409 HOLD_LIMIT_EXCEEDED다(20회 반복) | 백엔드 통합(동시성) | 미작성 |
 | 경계 | R10: 받는 사람의 2석 선점 결제가 만료 시각을 넘겨 끝나는 동안 3석 예매를 그 사람에게 선물하면 결제를 기다렸다가 409 HOLD_LIMIT_EXCEEDED이고, 결제가 끝난 뒤 받는 사람은 예매 2석이다(모의 결제를 래치로 멈춤) | 백엔드 통합(동시성) | 미작성 |
-| 정상 | R10: giftedBy가 null이고 cancellation이 AVAILABLE·ON_SITE면 '선물하기'로 선물 창 1단계(제목 '예매 선물하기', '받는 분 닉네임' 칸과 회색 안내, '다음'·'닫기')를 열고 초점은 닉네임 칸이다 | 프론트 | 미작성 |
-| 실패 | R10: 1단계에서 빈칸이면 '받는 분 닉네임을 입력해 주세요.'를, 규칙에 맞지 않으면(1자, 11자, 공백, 특수문자, 자음만) 안내 글자를 빨간색으로 바꾸고 요청 없이 머물며, 고치는 동안 다시 검사해 맞으면 문구가 사라진다 | 프론트 | 미작성 |
-| 정상 | R10: 규칙에 맞는 닉네임으로 '다음'을 누르면 요청 없이 2단계('{닉네임}님에게 선물할까요?', 공연 제목, 일시·장소, 좌석, 되돌릴 수 없다는 안내, 초점은 '이전')로 가고, '이전'은 입력을 둔 채 1단계로 돌아간다 | 프론트 | 미작성 |
-| 정상 | R10: 2단계의 '선물하기'가 recipientNickname(NFC로 바꾼 값) 본문으로 선물 요청을 보내고, 204면 내 예매로 기록을 바꿔(replace) 옮겨 '{닉네임}님에게 예매를 선물했습니다.'를 보여 준다 | 프론트 | 미작성 |
-| 정상 | R10: 선물 요청 중에는 창의 두 버튼을 누를 수 없고 '예매를 선물하는 중입니다.'를 보여 주며 Esc로도 닫히지 않고, 두 번 눌러도(버튼이 막히기 전의 같은 순간 포함) 요청은 한 번만 간다 | 프론트 | 미작성 |
+| 정상 | R10: giftedBy가 null이고 cancellation이 AVAILABLE·ON_SITE면 '선물하기'로 선물 창 1단계(제목 '예매 선물하기', '받는 분 닉네임' 칸과 회색 안내, '다음'·'닫기')를 열고 초점은 닉네임 칸이다 | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
+| 실패 | R10: 1단계에서 빈칸이면 '받는 분 닉네임을 입력해 주세요.'를, 규칙에 맞지 않으면(1자, 11자, 공백, 특수문자, 자음만) 안내 글자를 빨간색으로 바꾸고 요청 없이 머물며, 고치는 동안 다시 검사해 맞으면 문구가 사라진다 | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
+| 정상 | R10: 규칙에 맞는 닉네임으로 '다음'을 누르면 요청 없이 2단계('{닉네임}님에게 선물할까요?', 공연 제목, 일시·장소, 좌석, 되돌릴 수 없다는 안내, 초점은 '이전')로 가고, '이전'은 입력을 둔 채 1단계로 돌아간다 | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
+| 정상 | R10: 2단계의 '선물하기'가 recipientNickname(NFC로 바꾼 값) 본문으로 선물 요청을 보내고, 204면 내 예매로 기록을 바꿔(replace) 옮겨 '{닉네임}님에게 예매를 선물했습니다.'를 보여 준다 | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`, `frontend/src/pages/reservations/MyReservationsPage.test.tsx`) |
+| 정상 | R10: 선물 요청 중에는 창의 두 버튼을 누를 수 없고 '예매를 선물하는 중입니다.'를 보여 주며 Esc로도 닫히지 않고, 두 번 눌러도(버튼이 막히기 전의 같은 순간 포함) 요청은 한 번만 간다 | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
 | 실패 | R10: 선물 응답이 RECIPIENT_NOT_FOUND·GIFT_TO_SELF·HOLD_LIMIT_EXCEEDED면 입력을 둔 1단계로 돌아가 칸 아래에 문구(HOLD_LIMIT_EXCEEDED는 '받는 분이 … 넘어 선물할 수 없습니다.')를 보여 주고, 칸을 고치면 문구가 사라진다 | 프론트 | 미작성 |
 | 실패 | R10: 선물 응답이 REGIFT_NOT_ALLOWED면 창을 닫고 '선물하기'를 막고 다시 선물 안내를, 404면 창을 닫고 문구와 '내 예매' 링크를 보여 준다 | 프론트 | 미작성 |
-| 실패 | R10: 선물 응답이 그 밖의 오류(500, 400, code 없는 500·502, 응답 없음)면 창 2단계에 머물러 창 안에 문구를 보여 주고 '선물하기'를 다시 누를 수 있다(다시 누르면 문구를 지운다) | 프론트 | 미작성 |
-| 실패 | R10: giftedBy가 있으면 티켓 카드에 '{보낸 사람 닉네임}님이 보낸 선물'을 보여 주고 '선물하기'는 남기되 누를 수 없으며 다시 선물 안내를 보여 준다(ON_SITE면 현장 취소 안내와 두 줄, '예매 취소'는 cancellation대로) | 프론트 | 미작성 |
-| 경계 | R10: 선물 요청 중에 화면을 떠나는 것은 막지 않고, 떠난 뒤 204가 오면 화면을 옮기지 않는다(결정 0132) | 프론트 | 미작성 |
+| 실패 | R10: 선물 응답이 그 밖의 오류(500, 400, code 없는 500·502, 응답 없음)면 창 2단계에 머물러 창 안에 문구를 보여 주고 '선물하기'를 다시 누를 수 있다(다시 누르면 문구를 지운다) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
+| 실패 | R10: giftedBy가 있으면 티켓 카드에 '{보낸 사람 닉네임}님이 보낸 선물'을 보여 주고 '선물하기'는 남기되 누를 수 없으며 다시 선물 안내를 보여 준다(ON_SITE면 현장 취소 안내와 두 줄, '예매 취소'는 cancellation대로) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
+| 경계 | R10: 선물 요청 중에 화면을 떠나는 것은 막지 않고, 떠난 뒤 204가 오면 화면을 옮기지 않는다(결정 0132) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
+| 경계 | R10: 화면은 기기 시계로 선물할 수 있는지 판단하지 않는다(기기 시계로 공연이 시작했어도 cancellation이 AVAILABLE이고 giftedBy가 null이면 선물 창을 연다, #113) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
+| 정상 | R10: 1단계 칸에서 Enter는 '다음'과 같고, '다음'을 누르기 전(칸을 떠날 때)에는 검사하지 않으며, 2단계의 그 밖의 오류 문구는 '이전'으로 1단계에 가면 지우고, 그 오류 뒤 초점은 '이전'이다(#113, 결정 0420) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
+| 실패 | R10: 버튼 아래 안내는 줄마다 쌓는다. ON_SITE에서 선물 응답이 404면 현장 취소 안내와 문구 두 줄과 '내 예매' 링크, 선물받은 예매의 취소 응답이 402면 다시 선물 안내와 문구 두 줄이고, '선물하기'를 다시 누르면 이전 응답의 문구와 링크를 지운다(#113, 결정 0420) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
+| 정상 | R10: 409 HOLD_LIMIT_EXCEEDED로 1단계에 돌아온 뒤 다른 받는 분으로 다시 '다음'·'선물하기'를 누르면 선물할 수 있다(#113) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
 | 정상 | R10: 보낸 사람이 화면으로 예매 → 예매 상세 → '선물하기' → 받는 분 닉네임 → '다음' → '선물하기'를 누르면 내 예매에 선물 안내가 보이고 그 예매가 없으며, 받는 사람으로 로그인하면 내 예매 카드와 예매 상세에 '{보낸 사람}님이 보낸 선물'이 보이고 '선물하기'를 누를 수 없고, 받는 사람이 취소하면 결제한 보낸 사람에게 환불된다는 안내가 보인다(실제 서버) | E2E | 미작성 |
 | - | 시작·4석 경계와 동시 요청은 시간을 조작하거나 요청을 동시에 보내야 하므로 E2E에서 다루지 않고 백엔드·k6에서 검증한다(`e2e/CLAUDE.md`) | E2E | 해당 없음 |
 | 실패 | R10: 실제 HTTP 서버에 같은 예매의 선물(서로 다른 받는 사람 5건)과 보낸 사람의 취소 5건이 동시에 오면 선물 하나만 204이고 나머지가 모두 404이거나, 선물이 모두 404이고 취소가 모두 204이며, 5xx·연결 실패가 없고 끝난 뒤 예매는 한 사람의 내 예매에만 있거나 아무에게도 없다(라운드) | 부하(k6) | 미작성 |
@@ -660,18 +664,18 @@ R1~R10에 직접 속하지 않지만 명세에 정한 동작이다. 테스트 �
 | 내 예매 화면(7.4) | 예매가 없으면 '예매 내역이 없습니다.'와 공연 목록 링크를 보여 주고, 링크를 누르면 공연 목록으로 간다 | 프론트 | 작성(`frontend/src/pages/reservations/MyReservationsPage.test.tsx`) |
 | 내 예매 화면(7.4, #102) | 예매 카드 전체가 그 예매의 예매 상세(`/reservations/{id}`) 링크이고, 링크 이름은 카드의 글자(제목, 일시·장소, 좌석, 금액)다 | 프론트 | 작성(`frontend/src/pages/reservations/MyReservationsPage.test.tsx`) |
 | 내 예매 화면(7.4, #102) | 예매 상세에서 취소하고 오면 '예매를 취소했습니다. 60,000원이 환불됩니다.'(취소한 예매의 금액)를 `role="status"`로 보여 주고, 남은 예매가 없으면 빈 목록 문구와 함께 보이며, 다른 화면에 갔다 오면(메뉴, 뒤로가기) 보이지 않는다(StrictMode 포함) | 프론트 | 작성(`frontend/src/pages/reservations/MyReservationsPage.test.tsx`) |
-| 내 예매 화면(7.4, #110) | 선물받은 예매 카드는 공연 제목 위에 '{보낸 사람 닉네임}님이 보낸 선물'을 보여 주고, 링크 이름에도 든다 | 프론트 | 미작성 |
-| 내 예매 화면(7.4, #110) | 예매 상세에서 선물하고 오면 '{닉네임}님에게 예매를 선물했습니다.'를 `role="status"`로 보여 주고, 남은 예매가 없으면 '예매 내역이 없습니다.'와 함께 보이며, 다른 화면에 갔다 오면 보이지 않는다 | 프론트 | 미작성 |
-| 예매 상세 화면(7.12, #102) | 화면 제목 '예매 상세', 티켓 카드에 `예매번호 …`, 공연 제목, 일시, `장소`·`매수 2매`·`좌석`·`금액`을 차례로 보여 주고, 버튼 '예매 취소'·'좌석 보기'·'선물하기'와 아래 안내 목록 세 줄이 있으며 QR 코드는 없다 | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
+| 내 예매 화면(7.4, #110) | 선물받은 예매 카드는 공연 제목 위에 '{보낸 사람 닉네임}님이 보낸 선물'을 보여 주고, 링크 이름에도 든다 | 프론트 | 작성(`frontend/src/pages/reservations/MyReservationsPage.test.tsx`) |
+| 내 예매 화면(7.4, #110) | 예매 상세에서 선물하고 오면 '{닉네임}님에게 예매를 선물했습니다.'를 `role="status"`로 보여 주고, 남은 예매가 없으면 '예매 내역이 없습니다.'와 함께 보이며, 다른 화면에 갔다 오면 보이지 않는다 | 프론트 | 작성(`frontend/src/pages/reservations/MyReservationsPage.test.tsx`) |
+| 예매 상세 화면(7.12, #102) | 화면 제목 '예매 상세', 티켓 카드에 `예매번호 …`, 공연 제목, 일시, `장소`·`매수 2매`·`좌석`·`금액`을 차례로 보여 주고, 버튼 '예매 취소'·'좌석 보기'·'선물하기'와 아래 안내 목록이 있으며 QR 코드는 없다(안내 목록은 #113에서 아래 #110 행대로 네 줄로 고쳤다) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
 | 예매 상세 화면(7.12·7.5, #102) | 포스터(배경)는 posterUrl의 그림을 대체 글 없이(꾸밈 그림) 쓰고, null이거나 불러오지 못하면 기본 이미지를 쓴다 | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
 | 예매 상세 화면(7.12·7.5, #102) | 응답 전에는 '불러오는 중입니다.'를, 404면 문구와 '내 예매' 링크만(카드·버튼 없음), 그 밖의 오류(500, 400, code 없는 응답, 응답 없음)면 문구만 보여 준다 | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
 | 좌석 보기(7.12, #102) | '좌석 보기'를 누르면 창(제목 '좌석 보기')에 '무대', seatMap 격자(격자 위치대로), 범례 '내 좌석'을 보여 주고 내 좌석만 강조하며(이름 `{표시 이름} 내 좌석`), 좌석은 누를 수 없고 '닫기'·Esc로 닫는다 | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
-| 선물하기(7.12, #102) | '선물하기'를 누르면 '선물하기는 준비 중입니다.'를 `role="status"`로 보여 주고 요청을 보내지 않는다 | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
-| 선물하기(7.12, #110) | '선물하기는 준비 중입니다.'를 없애고 선물 창을 연다. 아래 안내 목록에 선물 안내 한 줄을 더해 네 줄이다(위 두 #102 행을 고친다) | 프론트 | 미작성 |
+| 선물하기(7.12, #102) | '선물하기'를 누르면 '선물하기는 준비 중입니다.'를 `role="status"`로 보여 주고 요청을 보내지 않는다(#113에서 준비 중 안내를 없애 테스트를 지우고 아래 #110 행이 대신한다) | 프론트 | 해당 없음 |
+| 선물하기(7.12, #110) | '선물하기는 준비 중입니다.'를 없애고 선물 창을 연다. 아래 안내 목록에 선물 안내 한 줄을 더해 네 줄이다(위 두 #102 행을 고친다) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
 | 앱 안의 창(7.12, #105, 결정 0380) | 확인 창·좌석 보기 창은 `role="dialog"`(`aria-modal`)이고 열면 '닫기'에 초점을 두며, Esc로 닫고, 열려 있는 동안 Tab·Shift+Tab이 창 밖으로 나가지 않으며, 닫으면 여는 버튼으로 초점을 돌려준다 | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
-| 앱 안의 창(7.12, 결정 0380, #110) | 선물 창도 `role="dialog"`(`aria-modal`)이고 Esc로 닫으며(요청 중 제외) Tab이 창 밖으로 나가지 않고, 1단계는 닉네임 칸·2단계는 '이전'에 초점을 두며, 닫히면 '선물하기'(막혔으면 안내 문구)로 초점을 옮긴다 | 프론트 | 미작성 |
+| 앱 안의 창(7.12, 결정 0380, #110) | 선물 창도 `role="dialog"`(`aria-modal`)이고 Esc로 닫으며(요청 중 제외) Tab이 창 밖으로 나가지 않고, 1단계는 닉네임 칸·2단계는 '이전'에 초점을 두며, 닫히면 '선물하기'(막혔으면 안내 문구)로 초점을 옮긴다 | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
 | 예매 API 함수(6.13, 6.14, #102) | 예매 상세는 GET /api/reservations/{id}(예매 번호는 경로 한 칸으로 인코딩), 예매 취소는 본문 없이 POST /api/reservations/{id}/cancel을 보내고 204를 성공으로, 오류는 code를 담은 ApiError로 본다 | 프론트 | 작성(`frontend/src/api/reservations.test.ts`) |
-| 예매 API 함수(6.15, #110) | 예매 선물은 POST /api/reservations/{id}/gift에 `{ recipientNickname }`을 보내고 204를 성공으로, 오류는 code를 담은 ApiError로 본다. 내 예매·예매 상세의 giftedBy를 읽는다 | 프론트 | 미작성 |
+| 예매 API 함수(6.15, #110) | 예매 선물은 POST /api/reservations/{id}/gift에 `{ recipientNickname }`을 보내고 204를 성공으로, 오류는 code를 담은 ApiError로 본다. 내 예매·예매 상세의 giftedBy를 읽는다 | 프론트 | 작성(`frontend/src/api/reservations.test.ts`, `frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
 | 안내 문구(7.6, #110) | 새 code 세 개(REGIFT_NOT_ALLOWED, RECIPIENT_NOT_FOUND, GIFT_TO_SELF)의 문구가 명세와 같다(오류 코드 표와 함께 백엔드 Issue가 더함) | 프론트 | 미작성 |
 | 공통 헤더(7.8) | 로그인 전에는 커튼콜(공연 목록)·내 예매·로그인 링크를, 로그인한 뒤에는 로그인 대신 로그아웃 버튼을 보여 준다 | 프론트 | 작성(`frontend/src/components/Header.test.tsx`) |
 | 공통 헤더(7.8) | 로그인하면 헤더가 바로 로그아웃으로 바뀐다 | 프론트 | 작성(`frontend/src/components/Header.test.tsx`) |
