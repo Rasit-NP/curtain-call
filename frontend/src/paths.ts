@@ -6,6 +6,14 @@ export const HOME_PATH = '/';
 /** 내 예매(로그인 필요) */
 export const RESERVATIONS_PATH = '/reservations';
 
+/** 작품 화면(회차 선택) 라우트 경로 */
+export const WORK_PATH = '/works/:workId';
+
+/** 작품 화면(회차 선택, 로그인 필요 없음, spec 7.11) */
+export function workPath(workId: number): string {
+  return `/works/${workId}`;
+}
+
 /** 좌석 선택(로그인 필요) 라우트 경로 */
 export const PERFORMANCE_PATH = '/performances/:performanceId';
 

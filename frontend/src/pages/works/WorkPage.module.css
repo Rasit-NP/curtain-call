@@ -1,0 +1,173 @@
+/* 회차 선택은 결제·내 예매처럼 본문 폭(40rem) 안에 둔다. 날짜 띠와 시간 버튼이 넓은 화면에서 지나치게 퍼지지 않는다. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  max-width: var(--layout-content-width);
+  margin: var(--space-8) auto 0;
+}
+
+.alert {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-soft);
+  color: var(--color-text-danger);
+  font-size: var(--font-size-400);
+}
+
+.listLink {
+  align-self: flex-start;
+}
+
+/* 작품 정보: 왼쪽 작은 포스터, 오른쪽 제목과 (모두 같으면) 장소·가격. 좌석 선택 화면의 공연 정보와 같은 짜임이다. */
+.info {
+  display: grid;
+  grid-template-columns: var(--size-poster-thumb) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.infoText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.title {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-size-700);
+  font-weight: var(--font-weight-bold);
+}
+
+.detail {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-400);
+}
+
+.price {
+  margin: var(--space-1) 0 0;
+  font-weight: var(--font-weight-bold);
+}
+
+/* 날짜 띠. 360px에서 한 줄에 일곱 개가 들어가고, 날짜가 더 많으면 다음 줄로 넘긴다(가로 스크롤 없음). */
+.dates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--size-date-min), 1fr));
+  gap: var(--space-1);
+}
+
+/* 날짜 버튼: (첫 날과 달이 바뀌는 날만) 달, 일, 요일. 고른 날짜는 강조색으로 채운다. */
+.date {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0;
+  min-height: var(--size-control-lg);
+  padding: var(--space-1) 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  line-height: var(--line-height-tight);
+  transition:
+    border-color var(--duration-fast) var(--easing-standard),
+    background-color var(--duration-fast) var(--easing-standard),
+    color var(--duration-fast) var(--easing-standard);
+}
+
+.date[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.dateMonth {
+  font-size: var(--font-size-100);
+  font-weight: var(--font-weight-semibold);
+}
+
+.dateDay {
+  font-size: var(--font-size-600);
+  font-weight: var(--font-weight-bold);
+}
+
+.dateWeekday {
+  font-size: var(--font-size-200);
+}
+
+/* 고른 날짜 */
+.selectedDate {
+  margin: 0;
+  font-size: var(--font-size-600);
+  font-weight: var(--font-weight-bold);
+}
+
+/* 고른 날의 시간 버튼들. 칸 폭이 되는 만큼 한 줄에 여러 개 놓고, 넘치면 다음 줄로 간다. */
+.times {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--size-time-min)), 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 시간 버튼(좌석 선택 화면 링크). 공통 Button의 secondary와 같은 생김새다. */
+.time {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: var(--size-control-md);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: var(--font-size-500);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  text-align: center;
+  text-decoration: none;
+  transition:
+    border-color var(--duration-fast) var(--easing-standard),
+    background-color var(--duration-fast) var(--easing-standard),
+    color var(--duration-fast) var(--easing-standard);
+}
+
+.time:active {
+  background: var(--color-surface-muted);
+}
+
+.timeText {
+  white-space: nowrap;
+}
+
+/* 회차마다 장소·가격이 다른 작품만 시간 버튼 안에 쓴다. */
+.timeDetail {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-regular);
+}
+
+@media (hover: hover) {
+  .date:hover:not([aria-pressed='true']) {
+    border-color: var(--color-accent);
+    color: var(--color-text-accent);
+  }
+
+  .time:hover {
+    border-color: var(--color-accent);
+    background: var(--color-accent-soft);
+    color: var(--color-text-accent);
+  }
+
+  .time:hover .timeDetail {
+    color: var(--color-text-accent);
+  }
+}

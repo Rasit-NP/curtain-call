@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDateTime, formatPrice, formatSeats, formatShortDateTime, seatName } from './format';
+import { formatDateTime, formatPrice, formatSeats, formatShortDate, formatTime, koreaDate, seatName } from './format';
 
 describe('일시 형식', () => {
   it('UTC 시각을 한국 시간으로 바꿔 "2026. 12. 20.(일) 19:00" 형식으로 보여 준다', () => {
@@ -19,18 +19,24 @@ describe('일시 형식', () => {
   });
 });
 
-describe('연도를 뺀 일시 형식(공연 목록의 회차 버튼, spec 7.7)', () => {
-  it('UTC 시각을 한국 시간으로 바꿔 연도 없이 "11. 30.(월) 19:30" 형식으로 보여 준다', () => {
-    expect(formatShortDateTime('2026-11-30T10:30:00Z')).toBe('11. 30.(월) 19:30');
+describe('회차 선택 화면의 날짜·시간 형식(spec 7.11)', () => {
+  it('날짜는 연도를 뺀 한국 시간 "11. 30.(월)", 시간은 "19:30" 형식이다', () => {
+    expect(formatShortDate('2026-11-30T10:30:00Z')).toBe('11. 30.(월)');
+    expect(formatTime('2026-11-30T10:30:00Z')).toBe('19:30');
+    expect(formatTime('2026-11-30T00:05:00Z')).toBe('09:05');
   });
 
-  it('한국 시간으로 자정을 넘으면 다음 날로 보여 주고, 월·일은 앞에 0을 붙이지 않는다', () => {
-    expect(formatShortDateTime('2027-01-15T15:30:00Z')).toBe('1. 16.(토) 00:30');
+  it('한국 시간으로 자정을 넘으면 다음 날이고, 해가 바뀌어도 연도는 쓰지 않는다', () => {
+    expect(formatShortDate('2027-01-15T15:30:00Z')).toBe('1. 16.(토)');
+    expect(formatTime('2027-01-15T15:30:00Z')).toBe('00:30');
+    expect(formatShortDate('2026-12-31T14:59:00Z')).toBe('12. 31.(목)');
+    expect(formatShortDate('2026-12-31T15:00:00Z')).toBe('1. 1.(금)');
   });
 
-  it('한국 시간으로 해가 바뀌는 경계도 다음 해의 날짜로 보여 준다(연도는 쓰지 않는다)', () => {
-    expect(formatShortDateTime('2026-12-31T14:59:00Z')).toBe('12. 31.(목) 23:59');
-    expect(formatShortDateTime('2026-12-31T15:00:00Z')).toBe('1. 1.(금) 00:00');
+  it('한국 날짜(묶는 열쇠, 달, 일, 요일)는 UTC 15:00에 다음 날로 바뀐다', () => {
+    expect(koreaDate('2026-12-02T14:59:00Z')).toEqual({ key: '2026-12-02', month: '12', day: '2', weekday: '수' });
+    expect(koreaDate('2026-12-02T15:00:00Z')).toEqual({ key: '2026-12-03', month: '12', day: '3', weekday: '목' });
+    expect(koreaDate('2026-12-31T15:00:00Z')).toEqual({ key: '2027-01-01', month: '1', day: '1', weekday: '금' });
   });
 });
 

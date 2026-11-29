@@ -2,10 +2,10 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import type { WorkSummary } from '../../api/types';
-import { getAccessToken, saveAccessToken } from '../../auth/tokenStorage';
+import { saveAccessToken } from '../../auth/tokenStorage';
 import { DEFAULT_POSTER_URL } from '../../components/Poster';
-import { aPerformanceDetail, aWork, aWorkPerformance } from '../../test/data';
-import { performanceDetailHandler, problem, WORKS_PATH, worksHandler } from '../../test/handlers';
+import { aWork, aWorkPerformance } from '../../test/data';
+import { problem, WORKS_PATH, worksHandler } from '../../test/handlers';
 import { expectDecorativePoster, posterIn } from '../../test/poster';
 import { renderApp } from '../../test/renderApp';
 import { server } from '../../test/server';
@@ -15,14 +15,9 @@ function page() {
   return within(screen.getByRole('main'));
 }
 
-/** 작품 카드들. 카드는 작품 제목이 이름인 article이다. */
+/** 작품 카드들. 카드 전체가 작품 화면 링크다. */
 function findWorkCards() {
-  return page().findAllByRole('article');
-}
-
-/** 카드 안의 회차 버튼(링크)들 */
-function sessionLinks(card: HTMLElement) {
-  return within(card).getAllByRole('link');
+  return page().findAllByRole('link');
 }
 
 /** 응답을 테스트가 풀 때까지 붙잡아 두는 핸들러. 로딩 상태를 검사한다. */
@@ -39,24 +34,20 @@ function heldWorks(body: WorkSummary[]) {
 }
 
 describe('공연 목록 화면(작품별)', () => {
-  it('작품마다 카드 하나를 서버가 준 순서 그대로 보여 주고, 카드에 제목·장소·가격과 연도를 뺀 일시(한국 시간)의 회차 버튼이 있다', async () => {
-    // 화면이 다시 정렬하지 않는지 보려고, 회차가 더 늦은 작품을 먼저 준다.
+  it('작품마다 카드 하나를 서버가 준 순서 그대로 보여 주고, 카드에는 포스터와 제목만 있다', async () => {
+    // 화면이 다시 정렬하지 않는지 보려고 id가 큰 작품을 먼저 준다.
     server.use(
       worksHandler([
         aWork({
           id: 2,
           title: '다락방의 갈매기',
           posterUrl: '/posters/attic-seagull.svg',
-          // UTC 15:30은 한국 시간으로 다음 날 00:30이다.
-          performances: [aWorkPerformance({ id: 21, startsAt: '2027-01-15T15:30:00Z', venue: '혜화 소극장', price: 45000 })],
+          performances: [aWorkPerformance({ id: 21, startsAt: '2026-11-30T11:00:00Z', venue: '혜화 소극장', price: 25000 })],
         }),
         aWork({
           id: 1,
           title: '작은 방의 햄릿',
-          performances: [
-            aWorkPerformance({ id: 11, startsAt: '2026-12-01T10:30:00Z' }),
-            aWorkPerformance({ id: 10, startsAt: '2026-11-30T10:30:00Z' }),
-          ],
+          performances: [aWorkPerformance({ id: 11, startsAt: '2026-12-01T10:30:00Z', venue: '대학로 커튼홀', price: 30000 })],
         }),
       ]),
     );
@@ -64,134 +55,40 @@ describe('공연 목록 화면(작품별)', () => {
     renderApp('/');
 
     const cards = await findWorkCards();
-    expect(cards).toHaveLength(2);
     expect(screen.getByRole('heading', { level: 1, name: '공연 목록' })).toBeInTheDocument();
-
+    expect(cards).toHaveLength(2);
     expect(within(cards[0]).getByRole('heading', { level: 2, name: '다락방의 갈매기' })).toBeInTheDocument();
-    expect(cards[0]).toHaveTextContent('혜화 소극장');
-    expect(cards[0]).toHaveTextContent('45,000원');
-    expect(sessionLinks(cards[0]).map((link) => link.textContent)).toEqual(['1. 16.(토) 00:30']);
-
     expect(within(cards[1]).getByRole('heading', { level: 2, name: '작은 방의 햄릿' })).toBeInTheDocument();
-    expect(cards[1]).toHaveTextContent('대학로 커튼홀');
-    expect(cards[1]).toHaveTextContent('30,000원');
-    expect(sessionLinks(cards[1]).map((link) => link.textContent)).toEqual(['12. 1.(화) 19:30', '11. 30.(월) 19:30']);
-
-    // 회차 버튼에는 연도를 쓰지 않는다(다른 화면의 일시 형식은 그대로, spec 7.5).
-    expect(page().getByRole('list', { name: '공연 목록' })).not.toHaveTextContent(/20\d\d\./);
+    expect(cards[0]).toHaveTextContent(/^다락방의 갈매기$/);
+    expect(cards[1]).toHaveTextContent(/^작은 방의 햄릿$/);
+    // 장소·가격·일시는 목록에 없다(작품 화면에서 본다).
+    const list = page().getByRole('list', { name: '공연 목록' });
+    for (const hidden of ['혜화 소극장', '대학로 커튼홀', '25,000원', '30,000원', '11. 30.', '19:30']) {
+      expect(list).not.toHaveTextContent(hidden);
+    }
   });
 
-  it('회차 버튼만 링크다: 카드 전체·제목·포스터는 링크가 아니고, 회차 버튼은 그 회차의 좌석 선택 화면(/performances/{id}) 주소다', async () => {
+  it('카드 전체가 작품 화면(/works/{id}) 링크이고 이름은 작품 제목이며, 누르면 그 작품의 회차 선택 화면이 보인다', async () => {
     server.use(
       worksHandler([
-        aWork({ id: 1, title: '작은 방의 햄릿', performances: [aWorkPerformance({ id: 10 }), aWorkPerformance({ id: 11 })] }),
+        aWork({ id: 1, title: '작은 방의 햄릿' }),
         aWork({ id: 2, title: '다락방의 갈매기', performances: [aWorkPerformance({ id: 21 })] }),
       ]),
     );
-
-    renderApp('/');
+    const { router, user } = renderApp('/');
 
     const cards = await findWorkCards();
-    const links = page().getAllByRole('link');
-    expect(links).toHaveLength(3);
-    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/performances/10', '/performances/11', '/performances/21']);
-    for (const link of links) {
-      expect(within(link).queryByRole('heading')).not.toBeInTheDocument();
-      expect(within(link).queryByRole('presentation')).not.toBeInTheDocument();
-    }
-    expect(sessionLinks(cards[0])).toHaveLength(2);
-    expect(sessionLinks(cards[1])).toHaveLength(1);
+    expect(cards.map((card) => card.getAttribute('href'))).toEqual(['/works/1', '/works/2']);
+    expect(cards[1]).toHaveAccessibleName('다락방의 갈매기');
+
+    await user.click(cards[1]);
+
+    expect(await screen.findByRole('heading', { level: 1, name: '회차 선택' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: '다락방의 갈매기' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/works/2');
   });
 
-  it('회차 버튼의 이름은 작품 제목과 일시라, 화면 읽기 프로그램이 어느 작품의 어느 회차인지 알 수 있다', async () => {
-    server.use(
-      worksHandler([
-        aWork({ id: 1, title: '작은 방의 햄릿', performances: [aWorkPerformance({ id: 10, startsAt: '2026-11-30T10:30:00Z' })] }),
-        aWork({ id: 2, title: '다락방의 갈매기', performances: [aWorkPerformance({ id: 21, startsAt: '2026-11-30T10:30:00Z' })] }),
-      ]),
-    );
-
-    renderApp('/');
-
-    await findWorkCards();
-    expect(page().getByRole('link', { name: '작은 방의 햄릿 11. 30.(월) 19:30' })).toHaveAttribute('href', '/performances/10');
-    expect(page().getByRole('link', { name: '다락방의 갈매기 11. 30.(월) 19:30' })).toHaveAttribute('href', '/performances/21');
-  });
-
-  it('회차가 많아도 접거나 "더 보기"를 두지 않고 모두 서버 순서대로 보여 준다', async () => {
-    const performances = Array.from({ length: 10 }, (_, day) =>
-      aWorkPerformance({ id: 100 + day, startsAt: `2026-12-${String(day + 1).padStart(2, '0')}T10:30:00Z` }),
-    );
-    server.use(worksHandler([aWork({ performances })]));
-
-    renderApp('/');
-
-    const [card] = await findWorkCards();
-    expect(sessionLinks(card).map((link) => link.getAttribute('href'))).toEqual(
-      performances.map((performance) => `/performances/${performance.id}`),
-    );
-    expect(page().queryByRole('button')).not.toBeInTheDocument();
-  });
-
-  it('회차마다 장소·가격이 모두 같으면 장소·가격을 카드에 한 번만 쓰고 회차 버튼에는 쓰지 않는다', async () => {
-    server.use(
-      worksHandler([
-        aWork({
-          performances: [
-            aWorkPerformance({ id: 10, startsAt: '2026-11-30T10:30:00Z', venue: '대학로 커튼홀', price: 30000 }),
-            aWorkPerformance({ id: 11, startsAt: '2026-12-01T10:30:00Z', venue: '대학로 커튼홀', price: 30000 }),
-            aWorkPerformance({ id: 12, startsAt: '2026-12-02T10:30:00Z', venue: '대학로 커튼홀', price: 30000 }),
-          ],
-        }),
-      ]),
-    );
-
-    renderApp('/');
-
-    const [card] = await findWorkCards();
-    expect(within(card).getAllByText('대학로 커튼홀')).toHaveLength(1);
-    expect(within(card).getAllByText('30,000원')).toHaveLength(1);
-    for (const link of sessionLinks(card)) {
-      expect(link).not.toHaveTextContent('대학로 커튼홀');
-      expect(link).not.toHaveTextContent('30,000원');
-    }
-    expect(page().getByRole('link', { name: '작은 방의 햄릿 12. 1.(화) 19:30' })).toBeInTheDocument();
-  });
-
-  it.each([
-    ['장소만 다른 작품', { venue: '혜화 소극장', price: 30000 }, '혜화 소극장', '30,000원'],
-    ['가격만 다른 작품', { venue: '대학로 커튼홀', price: 45000 }, '대학로 커튼홀', '45,000원'],
-  ])('%s은 회차 버튼마다 그 회차의 장소·가격을 쓰고, 카드에는 따로 쓰지 않는다', async (_name, second, secondVenue, secondPrice) => {
-    server.use(
-      worksHandler([
-        aWork({
-          performances: [
-            aWorkPerformance({ id: 10, startsAt: '2026-11-30T10:30:00Z', venue: '대학로 커튼홀', price: 30000 }),
-            aWorkPerformance({ id: 11, startsAt: '2026-12-01T10:30:00Z', ...second }),
-          ],
-        }),
-      ]),
-    );
-
-    renderApp('/');
-
-    const [card] = await findWorkCards();
-    const [first, next] = sessionLinks(card);
-    expect(first).toHaveTextContent('11. 30.(월) 19:30');
-    expect(first).toHaveTextContent('대학로 커튼홀');
-    expect(first).toHaveTextContent('30,000원');
-    expect(next).toHaveTextContent('12. 1.(화) 19:30');
-    expect(next).toHaveTextContent(secondVenue);
-    expect(next).toHaveTextContent(secondPrice);
-    // 장소·가격은 회차 버튼 안에만 있다(카드에 한 번 더 쓰지 않는다).
-    expect(within(card).getAllByText('대학로 커튼홀').every((text) => first.contains(text) || next.contains(text))).toBe(true);
-    expect(within(card).getAllByText(/원$/).every((text) => first.contains(text) || next.contains(text))).toBe(true);
-    // 화면 읽기 프로그램도 회차마다 장소·가격을 듣는다.
-    expect(first).toHaveAccessibleName('작은 방의 햄릿 11. 30.(월) 19:30 대학로 커튼홀 30,000원');
-    expect(next).toHaveAccessibleName(`작은 방의 햄릿 12. 1.(화) 19:30 ${secondVenue} ${secondPrice}`);
-  });
-
-  it('작품마다 카드에 posterUrl의 포스터를 대체 글 없이(꾸밈 그림) 보여 준다', async () => {
+  it('작품마다 카드 링크 안에 posterUrl의 포스터를 대체 글 없이(꾸밈 그림) 보여 주고, 링크 이름에 끼지 않는다', async () => {
     server.use(
       worksHandler([
         aWork({ id: 1, title: '작은 방의 햄릿', posterUrl: '/posters/small-room-hamlet.svg' }),
@@ -204,7 +101,6 @@ describe('공연 목록 화면(작품별)', () => {
     const cards = await findWorkCards();
     expectDecorativePoster(cards[0], '/posters/small-room-hamlet.svg');
     expectDecorativePoster(cards[1], '/posters/attic-seagull.svg');
-    // 포스터가 카드 이름에 끼지 않는다(제목을 두 번 읽지 않음).
     expect(cards[0]).toHaveAccessibleName('작은 방의 햄릿');
   });
 
@@ -213,55 +109,18 @@ describe('공연 목록 화면(작품별)', () => {
 
     renderApp('/');
 
-    const card = await page().findByRole('article', { name: '이름 없는 공연' });
+    const card = await page().findByRole('link', { name: '이름 없는 공연' });
     expectDecorativePoster(card, DEFAULT_POSTER_URL);
   });
 
   it('포스터를 불러오지 못하면 기본 이미지로 바꾼다', async () => {
     server.use(worksHandler([aWork({ posterUrl: '/posters/no-such-file.svg' })]));
     renderApp('/');
-    const card = await page().findByRole('article', { name: '작은 방의 햄릿' });
+    const card = await page().findByRole('link', { name: '작은 방의 햄릿' });
 
     fireEvent.error(posterIn(card));
 
     expectDecorativePoster(card, DEFAULT_POSTER_URL);
-  });
-
-  it('회차 버튼을 누르면 그 회차의 좌석 선택 화면으로 간다', async () => {
-    // 좌석 선택 화면은 로그인이 필요하고(가드), 들어가면 공연 상세를 불러온다.
-    saveAccessToken('token-1');
-    server.use(
-      worksHandler([aWork({ title: '한여름 밤의 꿈', performances: [aWorkPerformance({ id: 7 }), aWorkPerformance({ id: 8 })] })]),
-      performanceDetailHandler(aPerformanceDetail({ id: 8, title: '한여름 밤의 꿈' })),
-    );
-    const { router, user } = renderApp('/');
-    const [card] = await findWorkCards();
-
-    await user.click(sessionLinks(card)[1]);
-
-    expect(await screen.findByRole('heading', { level: 1, name: '좌석 선택' })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/performances/8');
-  });
-
-  it('R6: 로그인하지 않고 회차 버튼을 누르면 로그인 화면으로 가고, 로그인하면 그 회차의 좌석 선택 화면으로 돌아온다', async () => {
-    server.use(
-      worksHandler([aWork({ title: '한여름 밤의 꿈', performances: [aWorkPerformance({ id: 7 }), aWorkPerformance({ id: 8 })] })]),
-      performanceDetailHandler(aPerformanceDetail({ id: 8, title: '한여름 밤의 꿈' })),
-      http.post('/api/auth/login', () => HttpResponse.json({ accessToken: 'token-1', expiresIn: 3600, nickname: '관객' })),
-    );
-    const { router, user } = renderApp('/');
-    const [card] = await findWorkCards();
-
-    await user.click(sessionLinks(card)[1]);
-
-    expect(router.state.location.pathname).toBe('/login');
-    await user.type(screen.getByLabelText('아이디'), 'user1');
-    await user.type(screen.getByLabelText('비밀번호'), 'password1');
-    await user.click(screen.getByRole('button', { name: '로그인' }));
-
-    expect(await screen.findByRole('heading', { level: 1, name: '좌석 선택' })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/performances/8');
-    expect(getAccessToken()).toBe('token-1');
   });
 
   it('R6: 로그인하지 않아도 공연 목록을 볼 수 있다', async () => {
@@ -278,7 +137,7 @@ describe('공연 목록 화면(작품별)', () => {
     renderApp('/');
 
     expect(await screen.findByRole('status')).toHaveTextContent('불러오는 중입니다.');
-    expect(page().queryByRole('article')).not.toBeInTheDocument();
+    expect(page().queryByRole('link')).not.toBeInTheDocument();
 
     release();
 

@@ -8,11 +8,13 @@ import { PaymentRoute } from './pages/payment/PaymentPage';
 import { MyReservationsPage } from './pages/reservations/MyReservationsPage';
 import { SeatSelectRoute } from './pages/seat/SeatSelectPage';
 import { SignupPage } from './pages/signup/SignupPage';
-import { HOLD_PATH, PERFORMANCE_PATH, RESERVATIONS_PATH } from './paths';
+import { WorkRoute } from './pages/works/WorkPage';
+import { HOLD_PATH, PERFORMANCE_PATH, RESERVATIONS_PATH, WORK_PATH } from './paths';
 
 /** 로그인이 필요 없는 화면(spec 7.1) */
 const publicRoutes: RouteObject[] = [
   { index: true, element: <PerformanceListPage /> },
+  { path: WORK_PATH.slice(1), element: <WorkRoute /> },
   { path: LOGIN_PATH.slice(1), element: <LoginPage /> },
   { path: SIGNUP_PATH.slice(1), element: <SignupPage /> },
 ];

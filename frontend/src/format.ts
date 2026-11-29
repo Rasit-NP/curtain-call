@@ -17,27 +17,52 @@ const dateTimeParts = new Intl.DateTimeFormat('ko-KR', {
 
 /** UTC 시각 문자열을 한국 시간 '2026. 12. 20.(일) 19:00' 형식으로 바꾼다(spec 7.5). */
 export function formatDateTime(isoInstant: string): string {
-  const { year, monthDay, time } = koreaDateTimeParts(isoInstant);
-  return `${year}. ${monthDay} ${time}`;
+  const { year, month, day, weekday, time } = koreaParts(isoInstant);
+  return `${year}. ${month}. ${day}.(${weekday}) ${time}`;
+}
+
+/** UTC 시각 문자열을 연도를 뺀 한국 시간 '11. 30.(월)' 형식으로 바꾼다. 회차 선택 화면의 고른 날짜에 쓴다(spec 7.11). */
+export function formatShortDate(isoInstant: string): string {
+  const { month, day, weekday } = koreaParts(isoInstant);
+  return `${month}. ${day}.(${weekday})`;
+}
+
+/** UTC 시각 문자열을 한국 시간 '19:30' 형식(시·분 두 자리)으로 바꾼다. 회차 선택 화면의 시간 버튼에 쓴다(spec 7.11). */
+export function formatTime(isoInstant: string): string {
+  return koreaParts(isoInstant).time;
+}
+
+/** 한국 날짜. key('2026-11-30')로 같은 날의 회차를 묶고, month·day·weekday는 날짜 띠의 버튼에 보여 준다(spec 7.11). */
+export interface KoreaDate {
+  key: string;
+  month: string;
+  day: string;
+  weekday: string;
+}
+
+/** UTC 시각 문자열이 한국 시간으로 어느 날인지(한국 시간 자정에 날짜가 바뀐다) */
+export function koreaDate(isoInstant: string): KoreaDate {
+  const { year, month, day, weekday } = koreaParts(isoInstant);
+  return { key: `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`, month, day, weekday };
 }
 
 /**
- * UTC 시각 문자열을 연도를 뺀 한국 시간 '11. 30.(월) 19:30' 형식으로 바꾼다. 공연 목록의 회차 버튼에 쓴다(spec 7.7).
- * 연도만 빼고 월·일·요일·시각은 formatDateTime과 같다.
+ * 한국 시간의 연도, 월, 일(앞에 0 없음), 요일, '시:분'(두 자리).
+ * 브라우저 언어 설정마다 다른 기본 형식에 기대지 않도록 각 부분을 받아 직접 이어 붙인다.
  */
-export function formatShortDateTime(isoInstant: string): string {
-  const { monthDay, time } = koreaDateTimeParts(isoInstant);
-  return `${monthDay} ${time}`;
-}
-
-/** 한국 시간의 연도, '월. 일.(요일)', '시:분'. 브라우저 언어 설정마다 다른 기본 형식에 기대지 않도록 각 부분을 받아 직접 이어 붙인다. */
-function koreaDateTimeParts(isoInstant: string): { year: string; monthDay: string; time: string } {
+function koreaParts(isoInstant: string): { year: string; month: string; day: string; weekday: string; time: string } {
   const parts = Object.fromEntries(
     dateTimeParts.formatToParts(new Date(isoInstant)).map((part) => [part.type, part.value]),
   ) as Partial<Record<Intl.DateTimeFormatPartTypes, string>>;
   const hour = (parts.hour ?? '').padStart(2, '0');
   const minute = (parts.minute ?? '').padStart(2, '0');
-  return { year: parts.year ?? '', monthDay: `${parts.month}. ${parts.day}.(${parts.weekday})`, time: `${hour}:${minute}` };
+  return {
+    year: parts.year ?? '',
+    month: parts.month ?? '',
+    day: parts.day ?? '',
+    weekday: parts.weekday ?? '',
+    time: `${hour}:${minute}`,
+  };
 }
 
 /** 원 단위 금액을 '30,000원' 형식으로 바꾼다. */
