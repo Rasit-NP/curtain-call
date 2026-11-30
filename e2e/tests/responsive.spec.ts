@@ -529,7 +529,8 @@ test('360px 폭: 좌석 선택의 끊김 안내(배치도 위)와 두 줄 안내
     const remaining = seats.slice(0, 4).filter((seat) => seat.id !== taken.id);
     await expect(seatScreen.getByText(`선택한 좌석 ${seatList(remaining)}`, { exact: true })).toBeVisible();
 
-    // 잡힘 안내는 한도 안내 아래 줄이다.
+    // 잡힘 안내는 한도 안내를 지우지 않고 그 아래 줄에 더해진다.
+    await expect(limitLine, `좌석 선택(${performance.venue}): 잡힘 안내 뒤에도 남은 한도 안내`).toBeVisible();
     const limitBox = await limitLine.boundingBox();
     const takenBox = await takenLine.boundingBox();
     expect(takenBox!.y, `좌석 선택(${performance.venue}): 잡힘 안내가 한도 안내 아래 줄`).toBeGreaterThanOrEqual(limitBox!.y + limitBox!.height);
