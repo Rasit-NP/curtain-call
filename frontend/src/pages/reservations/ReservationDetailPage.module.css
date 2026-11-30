@@ -85,6 +85,22 @@
   font-weight: var(--font-weight-semibold);
 }
 
+/*
+ * 선물받은 예매의 꼬리표 '{보낸 사람 닉네임}님이 보낸 선물'(spec 7.12, R10). 예매번호 아래 작은 알약 모양이고, 내 예매 카드의 꼬리표와 같은 모양이다.
+ * 긴 닉네임(10자)도 카드 폭 안에서 줄을 바꾼다.
+ */
+.giftTag {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft);
+  color: var(--color-text-accent);
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
 .title {
   margin-top: var(--space-3);
   font-size: var(--font-size-900);
@@ -146,7 +162,11 @@
   padding: 0 var(--space-2);
 }
 
+/* 버튼 아래 안내와 선물 창 2단계의 오류 문구. 버튼 아래 안내는 여러 줄(문단)일 수 있다(spec 7.12 표). */
 .alert {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
   background: var(--color-danger-soft);
@@ -205,6 +225,19 @@
   color: var(--color-text);
   font-size: var(--font-size-600);
   font-weight: var(--font-weight-bold);
+}
+
+/* 선물 창 1단계: 받는 분 닉네임 칸과 버튼. 창의 다른 내용과 같은 간격으로 둔다. */
+.giftForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* 선물 창 2단계의 되돌릴 수 없다는 안내 */
+.giftWarning {
+  color: var(--color-text);
+  font-size: var(--font-size-400);
 }
 
 .dialogActions {

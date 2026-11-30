@@ -15,18 +15,31 @@ export function reservationPath(reservationId: number): string {
 }
 
 /**
- * 예매 상세가 예매를 취소하고 내 예매로 옮길 때 라우터 기록 state에 담는 값. 내 예매는 이 값으로
- * '예매를 취소했습니다. 60,000원이 환불됩니다.'를 보여 준다(spec 7.4). amount는 취소한 예매의 금액(원)이다.
+ * 예매 상세가 예매를 취소하거나 선물하고 내 예매로 옮길 때 넘기는 안내(spec 7.4). 내 예매는 이 값으로 제목 아래 안내를 보여 준다.
+ * - canceled: '예매를 취소했습니다. 60,000원이 환불됩니다.' amount는 취소한 예매의 금액(원)이다.
+ *   payer는 선물받은 예매면 결제한 사람(그 예매의 giftedBy)의 닉네임이고, 있으면 '…결제한 {payer}님에게 60,000원이 환불됩니다.'다(R10).
+ * - gifted: '{recipient}님에게 예매를 선물했습니다.' recipient는 선물 창에 입력한 받는 분 닉네임(NFC)이다(R10).
  */
-export function canceledReservationState(amount: number): { canceledAmount: number } {
-  return { canceledAmount: amount };
+export type ReservationsNotice =
+  | { kind: 'canceled'; amount: number; payer: string | null }
+  | { kind: 'gifted'; recipient: string };
+
+/** 내 예매로 옮길 때 라우터 기록 state에 담는 값 */
+export function reservationsNoticeState(notice: ReservationsNotice): { reservationsNotice: ReservationsNotice } {
+  return { reservationsNotice: notice };
 }
 
-/** 라우터 기록 state가 예매를 취소하고 왔다는 표시면 그 금액(원), 아니면 null */
-export function canceledAmountOf(state: unknown): number | null {
+/** 라우터 기록 state가 예매를 취소하거나 선물하고 왔다는 표시면 그 안내, 아니면 null */
+export function reservationsNoticeOf(state: unknown): ReservationsNotice | null {
   if (typeof state !== 'object' || state === null) return null;
-  const amount = (state as { canceledAmount?: unknown }).canceledAmount;
-  return typeof amount === 'number' ? amount : null;
+  const notice = (state as { reservationsNotice?: unknown }).reservationsNotice;
+  if (typeof notice !== 'object' || notice === null) return null;
+  const { kind, amount, payer, recipient } = notice as Record<string, unknown>;
+  if (kind === 'canceled' && typeof amount === 'number' && (payer === null || typeof payer === 'string')) {
+    return { kind, amount, payer };
+  }
+  if (kind === 'gifted' && typeof recipient === 'string') return { kind, recipient };
+  return null;
 }
 
 /** 작품 화면(회차 선택) 라우트 경로 */

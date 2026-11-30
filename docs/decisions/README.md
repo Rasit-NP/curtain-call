@@ -215,3 +215,4 @@
 | [0411](0411-r10-gift-impl.md) | R10 구현: 선물은 ReservationGiftService, 닉네임 규칙은 Nickname 한 곳, 보유 좌석 수 읽기는 OwnedSeats 한 곳, 환불은 결제의 사용자로, 동시성은 반복과 래치, k6는 두 라운드 | 에이전트 결정 |
 | [0412](0412-strict-string-body-field.md) | 요청 본문의 문자열 항목은 JSON 문자열만 받는다(StrictStringDeserializer): 예매 선물의 recipientNickname에 적용, 회원가입·로그인은 바꾸지 않음 | 에이전트 결정 |
 | [0413](0413-pit-targets-r10.md) | 뮤테이션 측정 대상(개정): R1~R10을 판정하거나 규칙의 오류 코드를 내는 24개 클래스. R10의 ReservationGiftService와 함께 쓰는 Nickname·OwnedSeats를 더하고 기준 93%는 그대로 | 에이전트 결정 |
+| [0420](0420-gift-screen-impl.md) | 선물 화면 구현: 선물 창은 앱 안의 창 하나를 두 단계로(GiftDialog), 닉네임 검사는 회원가입 규칙을 함께 쓰기, 버튼 아래 안내는 한 alert 안의 여러 줄, 내 예매 안내는 기록 state의 한 값(취소·선물), 꼬리표 모양 | 에이전트 결정 |

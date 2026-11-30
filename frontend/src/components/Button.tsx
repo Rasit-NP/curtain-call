@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, Ref } from 'react';
 import styles from './Button.module.css';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -8,6 +8,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: 'md' | 'lg';
   /** 부모 폭을 채운다 */
   block?: boolean;
+  /** 버튼 요소. 화면이 초점을 옮길 때 쓴다(예: 선물 창 2단계의 '이전'). */
+  ref?: Ref<HTMLButtonElement>;
 }
 
 /**

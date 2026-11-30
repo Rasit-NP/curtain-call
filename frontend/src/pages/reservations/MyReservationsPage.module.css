@@ -19,8 +19,8 @@
   list-style: none;
 }
 
-/* 예매를 취소하고 왔을 때의 안내(spec 7.4) */
-.canceled {
+/* 예매를 취소하거나 선물하고 왔을 때의 안내(spec 7.4) */
+.notice {
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
   background: var(--color-accent-soft);
@@ -63,6 +63,23 @@
 
 .itemText {
   min-width: 0;
+}
+
+/*
+ * 선물받은 예매의 꼬리표 '{보낸 사람 닉네임}님이 보낸 선물'(spec 7.4, R10). 공연 제목 위의 작은 알약 모양이다.
+ * 긴 닉네임(10자)도 카드 폭 안에서 줄을 바꾼다.
+ */
+.giftTag {
+  display: inline-block;
+  max-width: 100%;
+  margin: 0 0 var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft);
+  color: var(--color-text-accent);
+  font-size: var(--font-size-200);
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
 }
 
 .title {
