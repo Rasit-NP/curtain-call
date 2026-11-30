@@ -108,10 +108,11 @@ R1~R11(루트 `CLAUDE.md`)마다 정상·실패·경계값 테스트를 어느 �
 | 실패 | R3: 만료된 내 선점을 해제해도 그 좌석을 새로 선점한 다른 사용자의 선점은 유지된다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/hold/api/HoldQueryAndReleaseApiTest.java`) |
 | 경계 | R3: 결제 화면은 시간을 세지 않는다. 기기 시계로 만료 시각이 지나도 선점이 ACTIVE로 왔으면 결제 버튼을 막지 않는다(만료는 서버만 판단, 결정 0130) | 프론트 | 작성(`frontend/src/pages/payment/PaymentPage.test.tsx`) |
 | 실패 | R3: 선점 조회 결과가 EXPIRED면 만료 안내를 보여 주고, 결제 버튼은 남기되 누를 수 없게 한다 | 프론트 | 작성(`frontend/src/pages/payment/PaymentPage.test.tsx`) |
-| 경계 | R3: 좌석 알림은 만료 시각 1초 전까지 그 좌석을 알리지 않고, 만료 시각에 다시 판정해 AVAILABLE을 알린다. 저장 상태(좌석 HELD, 선점 ACTIVE)는 그대로다(#118) | 백엔드 통합 | 미작성 |
-| 정상 | R3: 알림 상태가 없는 서버(다시 시작한 뒤)에 첫 연결이 생기면, 그 전에 만든 선점의 만료 시각에 AVAILABLE을 알린다(#118) | 백엔드 통합 | 미작성 |
-| 실패 | R3: 만료 시각 전에 결제·해제된 선점의 좌석은 만료 시각에 다시 알리지 않는다(결제는 SOLD, 해제는 AVAILABLE을 그때 한 번, #118) | 백엔드 통합 | 미작성 |
-| 정상 | R3: 만료된 선점의 좌석을 새 선점이 덮어쓰면 저장 상태는 HELD 그대로지만 API 상태가 바뀌므로 HELD를 알린다(만료 알림 AVAILABLE 뒤, #118) | 백엔드 통합 | 미작성 |
+| 경계 | R3: 좌석 알림은 만료 시각 1초 전까지 그 좌석을 알리지 않고, 만료 시각에 다시 판정해 AVAILABLE을 알린다. 저장 상태(좌석 HELD, 선점 ACTIVE)는 그대로다(#118) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/SeatEventNotificationTest.java`) |
+| 정상 | R3: 알림 상태가 없는 서버(다시 시작한 뒤)에 첫 연결이 생기면, 그 전에 만든 선점의 만료 시각에 AVAILABLE을 알린다(#118) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/SeatEventNotificationTest.java`) |
+| 실패 | R3: 만료 시각 전에 결제·해제된 선점의 좌석은 만료 시각에 다시 알리지 않는다(결제는 SOLD, 해제는 AVAILABLE을 그때 한 번, #118) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/SeatEventNotificationTest.java`) |
+| 정상 | R3: 만료된 선점의 좌석을 새 선점이 덮어쓰면 저장 상태는 HELD 그대로지만 API 상태가 바뀌므로 HELD를 알린다(만료 알림 AVAILABLE 뒤, #118) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/SeatEventNotificationTest.java`) |
+| 경계 | R3: 좌석 알림의 만료 판정은 처음 읽을 때 HELD였던 좌석과 연결한 뒤 선점된 좌석 모두 만료 시각 1ms 전에는 알리지 않고 만료 시각에 AVAILABLE을 알리며, 1초 규칙을 지키고(마지막 알림 뒤 0.5초에 만료되면 1초가 될 때), 결제·해제된 좌석은 다시 알리지 않는다(#120) | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/seatevent/application/SeatEventHubTest.java`) |
 | - | 시간을 조작해야 하므로 E2E에서 다루지 않고 백엔드에서 검증한다(`e2e/CLAUDE.md`) | E2E | 해당 없음 |
 
 ## R4. 만료된 선점으로는 결제할 수 없음
@@ -195,7 +196,7 @@ R1~R11(루트 `CLAUDE.md`)마다 정상·실패·경계값 테스트를 어느 �
 | 경계 | R6: 인증 없이 열리는 경로(POST 로그인, POST 회원가입, GET 공연, GET health)는 토큰 없이 인증 검사를 지나고, 공개 경로라도 정해진 메서드가 아니면 401 AUTH_REQUIRED다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/auth/AuthenticationTest.java`) |
 | 정상 | R6: 작품별 공연 목록(GET /api/works)은 토큰 없이 200이다(#96) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/WorkApiTest.java`) |
 | 경계 | R6: GET /api/works만 공개다. 다른 메서드(POST·PUT·PATCH·DELETE)와 그 아래 경로(GET /api/works/1)는 토큰 없이 401 AUTH_REQUIRED다(#96, 결정 0332) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/WorkApiTest.java`) |
-| 정상 | R6: 좌석 알림(GET /api/performances/{id}/seat-events)은 토큰 없이 연결된다(공개 경로 GET /api/performances/**, 비동기로 이어지는 응답도 인증 검사에 막히지 않는다, #118) | 백엔드 통합 | 미작성 |
+| 정상 | R6: 좌석 알림(GET /api/performances/{id}/seat-events)은 토큰 없이 연결된다(공개 경로 GET /api/performances/**, 비동기로 이어지는 응답도 인증 검사에 막히지 않는다, #118) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/api/SeatEventApiTest.java`) |
 | 실패 | R6: 작품별 공연 목록에 잘못되거나 만료된 토큰을 붙이면 401 AUTH_REQUIRED다(spec 3.1) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/WorkApiTest.java`) |
 | 정상 | R6: 유효한 토큰이면 예매 상세·예매 취소를 쓸 수 있다(같은 요청에 토큰이 없으면 401 AUTH_REQUIRED이고 취소되지 않는다, #102) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationCancelApiTest.java`) |
 | 정상 | R6: 유효한 토큰이면 예매를 선물할 수 있다(같은 요청에 토큰이 없으면 401 AUTH_REQUIRED이고 예매가 옮겨지지 않는다, #110) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationGiftApiTest.java`) |
@@ -304,11 +305,13 @@ R1~R11(루트 `CLAUDE.md`)마다 정상·실패·경계값 테스트를 어느 �
 | 실패 | R7: 취소 응답이 409 PERFORMANCE_STARTED면 확인 창을 닫고 CLOSED와 같이 보여 주며 '이미 시작된 공연이라 예매할 수 없습니다.'는 보여 주지 않는다(초점은 안내 문구로, #102) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
 | 실패 | R7: cancellation이 CLOSED면 '예매 취소'·'선물하기'를 모두 남기되 누를 수 없고 '시작한 공연은 취소하거나 선물할 수 없습니다.' 하나만 보여 준다(선물받은 예매여도. 위 두 행의 CLOSED 문구를 이것으로 고친다, #110) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
 | 실패 | R7: 선물 응답이 409 PERFORMANCE_STARTED면 선물 창을 닫고 CLOSED와 같이 보여 준다(#110) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
-| 정상 | R7: 시작 1초 전에는 좌석 알림에 연결된다(200 text/event-stream, #118) | 백엔드 통합 | 미작성 |
-| 경계 | R7: 시작 시각과 같거나 이후면(0초, 1초) 좌석 알림 연결은 409 PERFORMANCE_STARTED이고 ProblemDetail로 응답한다(Accept: text/event-stream이어도, #118) | 백엔드 통합 | 미작성 |
-| 실패 | R7: 없는 공연의 좌석 알림 연결은 시작 시각과 상관없이 404 NOT_FOUND다(404가 R7보다 먼저, #118) | 백엔드 통합 | 미작성 |
-| 경계 | R7: 연결 중에 시작 1초 전에는 started를 보내지 않고, 시작 시각이 되면 started(data `{}`)를 보낸 뒤 연결을 닫는다. 그때 모아 둔 좌석 변화는 보내지 않는다(#118) | 백엔드 통합 | 미작성 |
-| 경계 | R7: 마지막 좌석 알림을 보낸 지 1초가 지나지 않아 시작 시각이 되면 started는 1초가 지날 때 간다(#118) | 백엔드 단위 | 미작성 |
+| 정상 | R7: 시작 1초 전에는 좌석 알림에 연결된다(200 text/event-stream, #118) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/api/SeatEventApiTest.java`) |
+| 경계 | R7: 시작 시각과 같거나 이후면(0초, 1초) 좌석 알림 연결은 409 PERFORMANCE_STARTED이고 ProblemDetail로 응답한다(Accept: text/event-stream이어도, #118) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/api/SeatEventApiTest.java`) |
+| 실패 | R7: 없는 공연의 좌석 알림 연결은 시작 시각과 상관없이 404 NOT_FOUND다(404가 R7보다 먼저, #118) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/api/SeatEventApiTest.java`) |
+| 경계 | R7: 연결 중에 시작 1초 전에는 started를 보내지 않고, 시작 시각이 되면 started(data `{}`)를 보낸 뒤 연결을 닫는다. 그때 모아 둔 좌석 변화는 보내지 않는다(#118) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/SeatEventNotificationTest.java`) |
+| 경계 | R7: 마지막 좌석 알림을 보낸 지 1초가 지나지 않아 시작 시각이 되면 started는 1초가 지날 때 간다(#118) | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/seatevent/application/SeatEventHubTest.java`) |
+| 실패 | R7: 연결 수가 한도여도 시작한 공연의 좌석 알림 연결은 409 PERFORMANCE_STARTED다(409가 503보다 먼저, #120) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/api/SeatEventApiTest.java`) |
+| 경계 | R7: 요청 검사(409) 뒤 좌석 알림 서버에 등록하는 사이에 시작 시각이 지났으면 연결하고 곧바로 started를 보낸 뒤 닫는다(연결 중에 시작한 것과 같다). 시작 시각이 지났는데 아직 started를 보내기 전에 받은 좌석 변화·다시 맞추기와, started가 1초를 기다리는 동안의 만료는 보내지 않는다(#120) | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/seatevent/application/SeatEventHubTest.java`) |
 | 실패 | R7: 화면을 열 때 공연 상세가 409 PERFORMANCE_STARTED면 좌석 알림에 연결하지 않는다(#118) | 프론트 | 미작성 |
 | 실패 | R7: started 알림을 받으면 시작 안내와 '공연 목록' 링크를 보여 주고, 고른 좌석을 비운 뒤 모든 좌석을 '선택 불가'로 막으며, 떠 있던 안내와 끊김 안내를 지우고 연결을 닫아 다시 연결하지 않는다(#118) | 프론트 | 미작성 |
 | 실패 | R7: 선점 요청 중에 받은 started는 응답을 처리한 뒤 반영한다(201이면 결제 화면으로 간다, #118) | 프론트 | 미작성 |
@@ -473,19 +476,23 @@ E2E 행(#92)은 실제 서버가 준 409를 화면이 그 칸 아래에 보여 �
 
 | 구분 | 테스트 | 계층 | 상태 |
 |---|---|---|---|
-| 정상 | R11: 마지막 알림을 보낸 지 1초가 지났으면 바뀐 좌석을 바로 보낸다(혼자 바뀜) | 백엔드 단위 | 미작성 |
-| 경계 | R11: 마지막 알림 뒤 0.999초의 변경은 모았다가 1초가 될 때 한 번에 보내고, 1초 뒤의 변경은 바로 보낸다(시각을 옮겨 확인) | 백엔드 단위 | 미작성 |
-| 실패 | R11: 모으는 동안 바뀌었다가 마지막으로 알린 상태로 돌아온 좌석은 보내지 않고, 보낼 좌석이 없으면 알림이 없다(A5를 선점했다가 해제) | 백엔드 단위 | 미작성 |
-| 경계 | R11: 연결한 지 14.999초인 연결에는 돌아온 좌석도 지금 상태로 보내고, 15초가 된 연결에는 보내지 않는다 | 백엔드 단위 | 미작성 |
-| 정상 | R11: 연결한 뒤 다른 사용자가 선점하면 그 좌석이 HELD로 온다(seats 이벤트, 좌석 id와 API 상태만, 좌석 순서, 사용자·선점 없음) | 백엔드 통합 | 미작성 |
-| 정상 | R11: 해제하면 AVAILABLE, 결제가 승인되면 SOLD, 예매를 취소하면 AVAILABLE이 온다 | 백엔드 통합 | 미작성 |
-| 실패 | R11: 되돌려진 선점(409 SEAT_ALREADY_HELD, 409 HOLD_LIMIT_EXCEEDED), 결제 거절(402), 환불 거절(402), 선물(R10)은 알리지 않는다 | 백엔드 통합 | 미작성 |
-| 실패 | R11: 다른 공연의 좌석 변화는 오지 않는다 | 백엔드 통합 | 미작성 |
-| 경계 | R11: 결제·취소가 모의 결제·모의 환불을 기다리는 동안(커밋 전)에는 알림이 없고, 커밋되면 SOLD·AVAILABLE이 온다(래치로 멈춤) | 백엔드 통합(동시성) | 미작성 |
-| 실패 | R11: 여러 사용자가 한 공연의 여러 좌석을 동시에 선점·해제·결제해도, 받은 알림을 차례로 반영한 좌석 상태가 모두 끝난 뒤의 공연 상세(6.3)와 같다(반복) | 백엔드 통합(동시성) | 미작성 |
-| 경계 | R11: 새 연결이 공연 상세를 읽은 뒤 같은 1초 안에 원래 상태로 돌아온 좌석은, 그 연결에는 돌아온 상태로 오고 오래된 연결에는 오지 않는다 | 백엔드 통합 | 미작성 |
-| 경계 | R11: LISTEN 연결이 끊겼다 다시 붙으면 그동안 바뀐 좌석을 다시 읽어 보낸다 | 백엔드 통합 | 미작성 |
-| 실패 | R11: 좌석 알림 연결은 열려 있는 동안 DB 연결을 잡지 않는다(DB 연결 풀보다 많은 알림 연결이 열려 있어도 선점·조회가 된다) | 백엔드 통합 | 미작성 |
+| 정상 | R11: 마지막 알림을 보낸 지 1초가 지났으면 바뀐 좌석을 바로 보낸다(혼자 바뀜) | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/seatevent/domain/SeatEventTimingTest.java`, `backend/src/test/java/com/curtaincall/seatevent/application/SeatEventHubTest.java`) |
+| 경계 | R11: 마지막 알림 뒤 0.999초의 변경은 모았다가 1초가 될 때 한 번에 보내고, 1초 뒤의 변경은 바로 보낸다(시각을 옮겨 확인) | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/seatevent/domain/SeatEventTimingTest.java`, `backend/src/test/java/com/curtaincall/seatevent/application/SeatEventHubTest.java`) |
+| 실패 | R11: 모으는 동안 바뀌었다가 마지막으로 알린 상태로 돌아온 좌석은 보내지 않고, 보낼 좌석이 없으면 알림이 없다(A5를 선점했다가 해제) | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/seatevent/application/SeatEventHubTest.java`) |
+| 경계 | R11: 연결한 지 14.999초인 연결에는 돌아온 좌석도 지금 상태로 보내고, 15초가 된 연결에는 보내지 않는다 | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/seatevent/domain/SeatEventTimingTest.java`, `backend/src/test/java/com/curtaincall/seatevent/application/SeatEventHubTest.java`) |
+| 정상 | R11: 연결한 뒤 다른 사용자가 선점하면 그 좌석이 HELD로 온다(seats 이벤트, 좌석 id와 API 상태만, 좌석 순서, 사용자·선점 없음) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/SeatEventNotificationTest.java`) |
+| 정상 | R11: 해제하면 AVAILABLE, 결제가 승인되면 SOLD, 예매를 취소하면 AVAILABLE이 온다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/SeatEventNotificationTest.java`) |
+| 실패 | R11: 되돌려진 선점(409 SEAT_ALREADY_HELD, 409 HOLD_LIMIT_EXCEEDED), 결제 거절(402), 환불 거절(402), 선물(R10)은 알리지 않는다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/SeatEventNotificationTest.java`) |
+| 실패 | R11: 다른 공연의 좌석 변화는 오지 않는다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/SeatEventNotificationTest.java`) |
+| 경계 | R11: 결제·취소가 모의 결제·모의 환불을 기다리는 동안(커밋 전)에는 알림이 없고, 커밋되면 SOLD·AVAILABLE이 온다(래치로 멈춤) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/seatevent/SeatEventConcurrencyTest.java`) |
+| 실패 | R11: 여러 사용자가 한 공연의 여러 좌석을 동시에 선점·해제·결제해도, 받은 알림을 차례로 반영한 좌석 상태가 모두 끝난 뒤의 공연 상세(6.3)와 같다(반복) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/seatevent/SeatEventConcurrencyTest.java`) |
+| 경계 | R11: 새 연결이 공연 상세를 읽은 뒤 같은 1초 안에 원래 상태로 돌아온 좌석은, 그 연결에는 돌아온 상태로 오고 오래된 연결에는 오지 않는다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/SeatEventNotificationTest.java`) |
+| 경계 | R11: LISTEN 연결이 끊겼다 다시 붙으면 그동안 바뀐 좌석을 다시 읽어 보낸다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/SeatEventNotificationTest.java`) |
+| 실패 | R11: 좌석 알림 연결은 열려 있는 동안 DB 연결을 잡지 않는다(DB 연결 풀보다 많은 알림 연결이 열려 있어도 선점·조회가 된다) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/api/SeatEventApiTest.java`) |
+| 경계 | R11: 좌석을 바꾼 트랜잭션의 NOTIFY는 그 트랜잭션 안에서 보내 커밋된 뒤에 전해진다: 결제가 좌석을 팔고 커밋 직전(예매 INSERT가 테이블 잠금을 기다림)에 멈춘 동안 다른 변경의 알림에 그 좌석이 없고, 커밋되면 SOLD가 온다(#120) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/seatevent/SeatEventConcurrencyTest.java`) |
+| 정상 | R11: 새 연결에는 바뀌지 않은 좌석도 묶음의 모든 좌석을 지금 상태로, 오래된 연결에는 바뀐 좌석만 보내고, 한 번에 받은 여러 알림은 좌석 순서(A2, A10, B1)의 한 이벤트로 보낸다(#120) | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/seatevent/application/SeatEventHubTest.java`) |
+| 실패 | R11: 다른 공연의 변화는 그 공연의 연결에만 가고, 알림 연결이 없는 공연의 알림은 DB를 읽지 않고 버리며, 마지막 연결이 닫히면 그 공연의 상태를 지운다(#120) | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/seatevent/application/SeatEventHubTest.java`) |
+| 경계 | R11: LISTEN을 다시 붙인 뒤 모든 좌석을 다시 읽어 바뀐 좌석을 보내고, 보낼 때 DB를 읽지 못하면 모은 좌석을 잃지 않고 1초 뒤 다시 읽는다(#120) | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/seatevent/application/SeatEventHubTest.java`) |
 | 정상 | R11: 좌석 선택 화면을 열면 공연 상세를 불러와 그리고 좌석 알림에 연결하며, 화면을 떠나면(결제 화면으로 가는 것 포함) 연결을 닫는다 | 프론트 | 미작성 |
 | 정상 | R11: 연결이 열릴 때마다 공연 상세를 다시 불러와 맞추고(로딩 문구 없음, 좌석·버튼을 막지 않음), 그 응답 전에 받은 알림은 응답을 반영한 뒤 받은 순서대로 반영한다 | 프론트 | 미작성 |
 | 정상 | R11: seats 알림을 받으면 고르지 않은 좌석의 상태와 접근성 이름이 바뀌고 문구는 없다 | 프론트 | 미작성 |
@@ -501,7 +508,7 @@ E2E 행(#92)은 실제 서버가 준 409를 화면이 그 칸 아래에 보여 �
 - 되돌림 확인 계획: `NOTIFY`를 좌석을 바꾼 트랜잭션 밖에서 바로 보내게 바꾸면 '커밋 전에는 알림이 없다' 테스트가, 마지막으로 알린 상태와 비교하지 않으면 '돌아온 좌석' 테스트가,
   1초 비교를 바꾸면(마지막 알림 뒤 1초에도 기다림) 모아 보내기 경계 테스트가, 새 연결 15초를 빼면 새 연결 테스트가, 만료 예약을 빼면 R3의 만료 알림 테스트가 실패해야 한다.
   화면은 요청 중 고른 좌석을 빼지 않는 조건을 빼면 '요청 중' 테스트가, 공연 상세 응답 전의 알림을 모아 두지 않으면 순서 테스트가 실패해야 한다.
-- R11 클래스를 뮤테이션 측정 대상에 더할지는 백엔드 Issue가 정한다([결정 0413](decisions/0413-pit-targets-r10.md)을 잇는다).
+- R11 클래스(`SeatEventTiming`, `SeatEventHub`, `SeatEventService`)를 뮤테이션 측정 대상에 더했다([결정 0453](decisions/0453-pit-targets-r11.md), #120). 새 대상의 변이 112개가 모두 죽었다.
 - 시나리오 2(R1, `e2e/tests/seat-conflict.spec.ts`)는 '화면이 좌석 상태를 저절로 다시 불러오지 않는다'에 기대어 다른 사용자가 잡은 좌석을 고른다.
   좌석 알림이 들어가면 그 좌석이 바로 '선택 불가'가 되어 지금 흐름이 성립하지 않으므로, 프론트엔드 Issue가 실시간 반영과 같은 PR에서 고친다(결정 0443).
 
@@ -586,10 +593,12 @@ R1~R11에 직접 속하지 않지만 명세에 정한 동작이다. 테스트 �
 | 예매 상세(5, 6.14) | 예매 상세의 모양은 ReservationDetail이다: 예매번호, PerformanceSummary(posterUrl 포함), row·number 오름차순의 SeatRef, amount, reservedAt, cancellation, 그 공연의 모든 좌석 위치(seatMap, 상태 없음, 좌석 순서)(#102) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationDetailApiTest.java`) |
 | 예매 상세(6.14) | 없는 예매·다른 사용자의 예매·취소한 예매의 상세는 404 NOT_FOUND이고, reservationId가 정수가 아니면 400 INVALID_INPUT이다(#102) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationDetailApiTest.java`) |
 | 예매 상세(5, 6.14) | 예매 상세의 giftedBy는 선물받은 예매면 보낸 사람의 닉네임, 아니면 null이다(#110) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationDetailApiTest.java`) |
-| 좌석 알림(6.16, #118) | 연결하면 200, `Content-Type: text/event-stream`이고 바로 `: connected` 주석 줄을, 그 뒤 15초마다 `: ping`을 보낸다. 이벤트에 id가 없고 `Last-Event-ID` 헤더는 쓰지 않는다 | 백엔드 통합 | 미작성 |
-| 좌석 알림(6.16, #118) | performanceId가 정수가 아니면 400 INVALID_INPUT, 없는 공연(0, 음수 포함)은 404 NOT_FOUND이고, `Accept: text/event-stream`으로 요청해도 ProblemDetail(code)로 응답한다 | 백엔드 통합 | 미작성 |
-| 좌석 알림(6.16, #118) | 연결 수가 한도면 새 연결은 503 CONNECTION_LIMIT_EXCEEDED이고 이미 있는 연결은 알림을 계속 받으며, 연결이 닫히면(화면이 닫혀 쓰기가 실패한 연결 포함) 다시 연결할 수 있다(한도는 설정으로 작게) | 백엔드 통합 | 미작성 |
-| 좌석 알림(6.16, #118) | 연결은 비동기 요청의 시간 제한으로 끊기지 않는다(시간 제한보다 오래 연 뒤에도 알림이 온다) | 백엔드 통합 | 미작성 |
+| 좌석 알림(6.16, #118) | 연결하면 200, `Content-Type: text/event-stream`이고 바로 `: connected` 주석 줄을, 그 뒤 15초마다 `: ping`을 보낸다. 이벤트에 id가 없고 `Last-Event-ID` 헤더는 쓰지 않는다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/api/SeatEventApiTest.java`) |
+| 좌석 알림(6.16, #118) | performanceId가 정수가 아니면 400 INVALID_INPUT, 없는 공연(0, 음수 포함)은 404 NOT_FOUND이고, `Accept: text/event-stream`으로 요청해도 ProblemDetail(code)로 응답한다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/api/SeatEventApiTest.java`) |
+| 좌석 알림(6.16, #118) | 연결 수가 한도면 새 연결은 503 CONNECTION_LIMIT_EXCEEDED이고 이미 있는 연결은 알림을 계속 받으며, 연결이 닫히면(화면이 닫혀 쓰기가 실패한 연결 포함) 다시 연결할 수 있다(한도는 설정으로 작게) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/api/SeatEventApiTest.java`) |
+| 좌석 알림(6.16, #118) | 연결은 비동기 요청의 시간 제한으로 끊기지 않는다(시간 제한보다 오래 연 뒤에도 알림이 온다) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/api/SeatEventApiTest.java`) |
+| 좌석 알림(6.16, #120) | SSE 덩어리는 명세의 예와 같은 글자다(`: connected`, `: ping`, `event: seats`·`data: {"seats":[{"id":..,"status":".."}]}`, `event: started`·`data: {}`, 끝에 빈 줄) | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/seatevent/application/SeatEventFramesTest.java`) |
+| 좌석 알림(6.16, #120) | 주석 줄은 연결한 뒤 14.999초에는 없고 15초마다 가며 알림의 1초 규칙에 세지 않는다. 주석 줄이나 알림 쓰기가 실패한 연결은 빼고 수에서 빼며, 한도(다른 공연 포함)에 닿으면 503이고 하나가 닫히면 다시 연결되며, 서버가 멈출 때 모든 연결을 닫는다 | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/seatevent/application/SeatEventHubTest.java`) |
 | 예매 스키마(2.1, #110) | 선물한 예매만 보낸 사람과 선물한 시각을 함께 갖고, 선물하지 않은 예매는 둘 다 없다. 보낸 사람은 지금 주인과 다르고 있는 사용자다(결정 0410). 배포 서버에 이미 있는 예매(취소한 예매 포함)는 새 마이그레이션 뒤에도 선물하지 않은 예매로 그대로다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/domain/ReservationSchemaTest.java`, `backend/src/test/java/com/curtaincall/ProdMigrationOrderTest.java`) |
 | 예매번호(2.1) | 예매번호는 `YYYY-MMDD-NNNN-NNNN`이고 앞 8자리는 reservedAt의 한국 날짜다(한국 날짜가 바뀌는 15:00Z 1초 전과 그 시각, #102) | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/reservation/domain/ReservationNumberTest.java`) |
 | 예매번호(2.1) | 예매번호는 DB에서 유일하고(취소한 예매 포함), 예매번호가 생기기 전에 만든 예매에도 마이그레이션이 같은 형식의 서로 다른 번호를 채운다(#102) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/domain/ReservationSchemaTest.java`, `backend/src/test/java/com/curtaincall/ProdMigrationOrderTest.java`) |
@@ -751,7 +760,7 @@ R1~R11에 직접 속하지 않지만 명세에 정한 동작이다. 테스트 �
 | 예매 API 함수(6.13, 6.14, #102) | 예매 상세는 GET /api/reservations/{id}(예매 번호는 경로 한 칸으로 인코딩), 예매 취소는 본문 없이 POST /api/reservations/{id}/cancel을 보내고 204를 성공으로, 오류는 code를 담은 ApiError로 본다 | 프론트 | 작성(`frontend/src/api/reservations.test.ts`) |
 | 예매 API 함수(6.15, #110) | 예매 선물은 POST /api/reservations/{id}/gift에 `{ recipientNickname }`을 보내고 204를 성공으로, 오류는 code를 담은 ApiError로 본다. 내 예매·예매 상세의 giftedBy를 읽는다 | 프론트 | 작성(`frontend/src/api/reservations.test.ts`, `frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
 | 안내 문구(7.6, #110) | 새 code 세 개(REGIFT_NOT_ALLOWED, RECIPIENT_NOT_FOUND, GIFT_TO_SELF)의 문구가 명세와 같다(오류 코드 표와 함께 백엔드 Issue가 더함) | 프론트 | 작성(`frontend/src/api/errorMessages.test.ts`) |
-| 안내 문구(7.6, #118) | CONNECTION_LIMIT_EXCEEDED의 문구가 명세와 같다(오류 코드 표와 함께 백엔드 Issue가 더함) | 프론트 | 미작성 |
+| 안내 문구(7.6, #118) | CONNECTION_LIMIT_EXCEEDED의 문구가 명세와 같다(오류 코드 표와 함께 백엔드 Issue가 더함) | 프론트 | 작성(`frontend/src/api/errorMessages.test.ts`) |
 | 공통 헤더(7.8) | 로그인 전에는 커튼콜(공연 목록)·내 예매·로그인 링크를, 로그인한 뒤에는 로그인 대신 로그아웃 버튼을 보여 준다 | 프론트 | 작성(`frontend/src/components/Header.test.tsx`) |
 | 공통 헤더(7.8) | 로그인하면 헤더가 바로 로그아웃으로 바뀐다 | 프론트 | 작성(`frontend/src/components/Header.test.tsx`) |
 | 공통 헤더(7.8) | 헤더의 로그인을 눌러 로그인하면 보던 화면(쿼리 포함)으로 돌아온다 | 프론트 | 작성(`frontend/src/components/Header.test.tsx`) |
