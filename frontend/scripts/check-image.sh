@@ -3,6 +3,7 @@
 # frontend/Dockerfile로 이미지를 만들고 흉내 백엔드와 함께 빈 포트에 띄워 아래를 확인한 뒤, 만든 컨테이너·네트워크·이미지를 모두 내린다.
 # - 모든 화면 경로(새로 고침 포함)에 index.html을 주고, 빌드 산출물(/assets, Pretendard 글꼴 조각 포함)과 공연 포스터(/posters)는 파일 그대로 준다(없으면 404)
 # - /api 요청을 경로·쿼리·메서드·헤더·본문 그대로 백엔드(기본값 backend:8080)로 넘기고, /api 밖(/actuator)은 넘기지 않는다
+# - 좌석 알림(text/event-stream, spec 6.16·7.9)은 모아 두거나 압축하지 않고 흘려보낸다: 흉내 백엔드가 연결을 연 채 보낸 이벤트가 바로 오고 Content-Encoding이 없다(결정 0442)
 # - 보안 헤더 두 가지(값 하나씩), 캐시 헤더, 백엔드가 꺼지면 code 없는 502(화면은 '응답 없음'으로 본다, 결정 0133)
 # - 사이트 주소(CURTAINCALL_SITE_ADDRESS)를 주면 HTTPS로 응답하고 HTTP는 HTTPS로 보낸다(로컬은 localhost와 Caddy 내부 인증서로 확인)
 # 사람의 개발 환경(8080 백엔드, 5432 DB)은 쓰지 않는다. Docker가 필요하다.
@@ -82,16 +83,31 @@ docker network create "$network" >/dev/null
 
 # 흉내 백엔드: 받은 요청(메서드, 경로·쿼리, Authorization, 본문)을 JSON으로 돌려준다.
 # 실제 백엔드(Spring Security)처럼 보안 헤더 두 가지도 보내, 웹 서버가 값을 하나로 남기는지 본다.
+# 좌석 알림 경로는 같은 컨테이너의 흉내 SSE 서버(busybox nc)로 넘긴다. 이벤트 하나를 보낸 뒤 10초 동안 연결을 열어 둔다.
 cat > "$tmp_dir/Caddyfile" <<'MOCK'
 :8080 {
 	header X-Content-Type-Options nosniff
 	header X-Frame-Options DENY
-	respond `{"backend":"mock","method":"{method}","uri":"{uri}","auth":"{header.Authorization}","body":"{http.request.body}"}` 200
+	handle /api/performances/*/seat-events {
+		reverse_proxy 127.0.0.1:8081
+	}
+	handle {
+		respond `{"backend":"mock","method":"{method}","uri":"{uri}","auth":"{header.Authorization}","body":"{http.request.body}"}` 200
+	}
 }
 MOCK
+cat > "$tmp_dir/sse.sh" <<'MOCK'
+#!/bin/sh
+printf 'HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n'
+printf ': connected\n\nevent: seats\ndata: {"seats":[{"id":102,"status":"HELD"}]}\n\n'
+sleep 10
+MOCK
+chmod +x "$tmp_dir/sse.sh"
 docker create --name "$api" --network "$network" --network-alias backend "$caddy_base" >/dev/null
 docker cp "$tmp_dir/Caddyfile" "$api:/etc/caddy/Caddyfile"
+docker cp "$tmp_dir/sse.sh" "$api:/sse.sh"
 docker start "$api" >/dev/null
+docker exec -d "$api" nc -lk -p 8081 -e /sse.sh
 
 docker run -d --name "$web" --network "$network" -p 127.0.0.1::80 "$image" >/dev/null
 base="http://$(docker port "$web" 80/tcp | head -n 1)"
@@ -125,6 +141,8 @@ expect_equal "없는 산출물은 404" "$(curl -s -o /dev/null -w '%{http_code}'
 
 echo "== 글꼴(Pretendard 조각, /assets의 woff2)"
 css="$(curl -s "$base/" | grep -oE '/assets/[^"]+\.css' | head -n 1)"
+# 압축할 종류는 Caddyfile에 직접 적었다(좌석 알림을 빼려고, 결정 0462). 글자 응답이 여전히 압축되는지 본다.
+expect_equal "GET $css gzip 압축" "$(header_values Content-Encoding -H 'Accept-Encoding: gzip' "$base$css")" "gzip"
 font="$(curl -s "$base$css" | grep -oE '/assets/PretendardVariable[^)"]+\.woff2' | head -n 1)"
 if [[ -z "$font" ]]; then
   fail "CSS($css)에서 Pretendard woff2를 찾지 못함"
@@ -142,6 +160,8 @@ for path in /posters/small-room-hamlet.svg /posters/attic-seagull.svg /posters/r
   expect_equal "GET $path Cache-Control" "$(header_values Cache-Control "$base$path")" "no-cache"
   expect_equal "GET $path nosniff" "$(header_values X-Content-Type-Options "$base$path")" "nosniff"
 done
+expect_equal "GET /posters/default.svg gzip 압축" \
+  "$(header_values Content-Encoding -H 'Accept-Encoding: gzip' "$base/posters/default.svg")" "gzip"
 expect_equal "없는 포스터는 index.html로 대체하지 않고 404(화면이 기본 이미지로 바꾼다)" \
   "$(curl -s -o /dev/null -w '%{http_code}' "$base/posters/no-such-poster.svg")" 404
 
@@ -155,6 +175,22 @@ expect_contains "POST /api/holds 본문" "$body" '"body":"{"seatIds":[101]}"'
 body="$(curl -s "$base/actuator/health")"
 expect_not_contains "/actuator/health 는 넘기지 않음" "$body" '"backend":"mock"'
 expect_contains "/actuator/health 는 화면(index.html)" "$body" '<div id="root"></div>'
+
+echo "== 좌석 알림(text/event-stream)은 모아 두거나 압축하지 않고 흘려보냄(spec 7.9, 결정 0442)"
+# 흉내 백엔드는 이벤트를 보낸 뒤 10초 동안 연결을 연다. 3초 만에 끊으므로(curl 시간 초과) 받은 이벤트는 연결이 열린 동안 온 것이다.
+# 압축하거나 모아 두면 작은 이벤트가 연결이 닫힐 때까지 오지 않는다.
+sse_status=0
+curl -sN -H 'Accept: text/event-stream' -H 'Accept-Encoding: zstd, gzip' --max-time 3 \
+  -D "$tmp_dir/sse-headers" -o "$tmp_dir/sse-body" "$base/api/performances/7/seat-events" || sse_status=$?
+expect_equal "좌석 알림 연결이 3초 동안 열려 있음(curl 시간 초과 28)" "$sse_status" 28
+expect_contains "좌석 알림 상태" "$(head -n 1 "$tmp_dir/sse-headers")" "200"
+expect_contains "좌석 알림 Content-Type" "$(tr -d '\r' < "$tmp_dir/sse-headers" | grep -i '^content-type:' || true)" "text/event-stream"
+expect_equal "좌석 알림 Content-Encoding 없음(Accept-Encoding: zstd, gzip이어도)" \
+  "$(tr -d '\r' < "$tmp_dir/sse-headers" | grep -i '^content-encoding:' || true)" ""
+sse_body="$(cat "$tmp_dir/sse-body")"
+expect_contains "연결이 열린 동안 이벤트가 도착함" "$sse_body" $'event: seats\ndata: {"seats":[{"id":102,"status":"HELD"}]}'
+body="$(curl -s -H 'Accept-Encoding: gzip' --compressed "$base/api/performances/7")"
+expect_contains "좌석 알림 밖의 /api는 그대로 넘김" "$body" '"backend":"mock","method":"GET","uri":"/api/performances/7"'
 
 echo "== 보안 헤더(값 하나씩)"
 for path in / /api/performances; do

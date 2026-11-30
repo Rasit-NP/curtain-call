@@ -3,7 +3,7 @@ import type { ApiErrorCode } from '../../api/errors';
 import type { PerformanceDetail, SeatStatusItem } from '../../api/types';
 
 // 좌석 선택 화면(spec 7.2)의 상태와 그 바뀜. 화면(SeatSelectPage)은 요청을 보내고 결과를 action으로 넘기며, 무엇을 그릴지는 여기서 정한다.
-// 좌석 알림(R11)과 공연 상세(6.3)가 겹칠 때의 순서 처리는 결정 0442, 이 모양으로 나눈 이유는 결정 0461이다.
+// 좌석 알림(R11)과 공연 상세(6.3)가 겹칠 때의 순서 처리는 결정 0442, 이 모양으로 나눈 이유와 세부는 결정 0460이다.
 
 /** 한 번에 고를 수 있는 좌석 수(R2). 화면은 이번에 고른 좌석만 센다. 이미 가진 좌석까지 합친 한도는 서버가 막는다(spec 7.2). */
 export const MAX_SEATS = 4;
