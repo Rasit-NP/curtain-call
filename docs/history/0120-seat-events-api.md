@@ -1,7 +1,7 @@
 # #120 좌석 알림 API(R11): SSE와 LISTEN/NOTIFY, 공연별로 모아 보내기, 만료·공연 시작 알림, 연결 수 한도, 새 오류 코드
 
 - 기간: 2026-11-30 ~
-- Issue: [#120](https://github.com/Rasit-NP/curtain-call/issues/120), PR: (작성 중)
+- Issue: [#120](https://github.com/Rasit-NP/curtain-call/issues/120), PR: [#122](https://github.com/Rasit-NP/curtain-call/pull/122)
 - 짝 Issue: [#121](https://github.com/Rasit-NP/curtain-call/issues/121)(좌석 선택 화면의 실시간 반영, 다른 워크트리 세션에서 동시에 진행. 새 오류 코드 때문에 이 PR이 먼저 병합된다)
 - 관련 결정: 명세 Issue #118의 [0440](../decisions/0440-realtime-seats-adopted.md)(사람), [0441](../decisions/0441-seat-event-server.md)~[0443](../decisions/0443-r11-test-matrix.md)(에이전트).
   기존 [0100](../decisions/0100-hold-concurrency-v2.md)·[0361](../decisions/0361-cancel-locking.md)·[0401](../decisions/0401-gift-locking.md)(잠금 순서), [0143](../decisions/0143-payment-concurrency-test-latch.md)(래치), [0413](../decisions/0413-pit-targets-r10.md)(뮤테이션 측정 대상)을 따른다
