@@ -1,5 +1,9 @@
 package com.curtaincall.support;
 
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,6 +62,13 @@ public abstract class IntegrationTest {
 
     @Autowired
     protected FakeRefundGateway refundGateway;
+
+    /**
+     * 애플리케이션의 연결 풀을 거치지 않는 DB 연결(같은 DB). 테스트가 따로 트랜잭션을 열어 잠금을 쥘 때 쓰고, 다 쓰면 닫는다.
+     */
+    protected static Connection openDirectConnection() throws SQLException {
+        return DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+    }
 
     @BeforeEach
     void resetSharedState() {
