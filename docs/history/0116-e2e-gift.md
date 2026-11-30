@@ -1,7 +1,7 @@
 # #116 E2E 예매 선물하기(R10): 화면으로 선물 → 받는 사람의 내 예매·예매 상세 꼬리표 → 받은 예매 취소, 360px 선물 창
 
 - 기간: 2026-11-30 ~
-- Issue: [#116](https://github.com/Rasit-NP/curtain-call/issues/116)
+- Issue: [#116](https://github.com/Rasit-NP/curtain-call/issues/116), PR: [#117](https://github.com/Rasit-NP/curtain-call/pull/117)
 - 관련 결정: 기존 [0161](../decisions/0161-e2e-environment.md)·[0162](../decisions/0162-e2e-setup-impl.md)·[0163](../decisions/0163-e2e-test-writing.md)(E2E 환경과 작성 규칙),
   [0320](../decisions/0320-e2e-signup-scenarios.md)(먼저 있어야 하는 계정은 회원가입 API로), [0390](../decisions/0390-e2e-reservation-cancel.md)(시나리오 10과 360px 예매 상세 검사),
   [0400](../decisions/0400-gift-adopted.md)·[0402](../decisions/0402-gift-internal-and-api-details.md)·[0403](../decisions/0403-r10-test-matrix.md)(선물 정책과 E2E 범위),
@@ -76,3 +76,17 @@
 | K. 티켓 카드 꼬리표의 최소 폭 20rem(`max-width` 대신) | 360px 실패: 받은 예매의 예매 상세에서 화면 폭을 넘거나 글자가 넘친 티켓 카드 |
 | L. 앱 안의 창 제목 줄바꿈 막음(`Dialog.module.css`의 `.title`) | 360px 실패: 선물 창 2단계의 넘친 제목 |
 | M. 예매 상세 아래 안내의 줄바꿈 막음(`.guide`) | 360px 실패: 예매 상세의 가로 스크롤 |
+
+## 리뷰
+
+- PR #117을 만든 뒤 `/code-review low`(테스트만 더함)로 리뷰했다. 지적 없음(이 강도는 테스트 파일을 보지 않고, 나머지는 문서다).
+
+## 결과
+
+- `./scripts/verify.sh` 전체가 로컬에서 통과했다(하네스, 백엔드 단위·통합·빌드, 프론트엔드, E2E 18개: 기존 16개 + 새 2개(45.5초), k6 정확성 검사). 제품 코드는 바꾸지 않았고 화면의 결함은 찾지 못했다.
+- 병합돼도 배포된 사이트의 화면은 바뀌지 않는다(E2E 테스트와 문서만 더한다). 선물하기 화면은 #113 배포로 이미 사이트에 있다.
+
+## 배운 점
+
+- 되돌림이 예상과 다른 곳에서 실패하면(A) 그 실패가 보려던 결함을 잡은 것인지 따로 본다. A는 DB 제약이 먼저 막아 '204인데 주인이 그대로'를 시험하지 못했고, A2로 그 경우를 따로 만들었다.
+- 배치 되돌림이 통과하면 먼저 실제로 넘치는지 잰다(#108에서 배운 것). 꼬리표는 10자 닉네임에서도 칸에 6px 여유가 있어, 줄바꿈을 막는 것만으로는 결함이 생기지 않았다.
