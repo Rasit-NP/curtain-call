@@ -49,3 +49,17 @@ describe('테스트 설정: 핸들러가 없는 요청', () => {
     await expect(response).resolves.toEqual(['이 테스트의 응답']);
   });
 });
+
+describe('테스트 설정: 좌석 알림 연결(흉내 EventSource)', () => {
+  it('테스트가 끝날 때 닫히지 않은 EventSource가 있으면 테스트를 실패로 만든다', async () => {
+    new EventSource('/api/performances/7/seat-events');
+
+    await expect(finishTest()).rejects.toThrow('/api/performances/7/seat-events');
+  });
+
+  it('테스트가 끝날 때 모든 EventSource가 닫혀 있으면 통과한다', async () => {
+    new EventSource('/api/performances/7/seat-events').close();
+
+    await expect(finishTest()).resolves.toBeUndefined();
+  });
+});

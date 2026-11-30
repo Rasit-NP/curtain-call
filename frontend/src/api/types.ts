@@ -54,6 +54,15 @@ export interface Seat {
   status: SeatStatus;
 }
 
+/**
+ * 좌석 알림(spec 6.16)의 seats 이벤트 항목(spec 5 SeatStatus). id는 Seat.id, status는 Seat.status와 같은 API 상태다.
+ * 명세의 객체 이름(SeatStatus)이 위의 좌석 상태 값 타입과 겹쳐 Item을 붙였다.
+ */
+export interface SeatStatusItem {
+  id: number;
+  status: SeatStatus;
+}
+
 /** 공연 상세(GET /api/performances/{id}, spec 6.3). 좌석은 row, number 오름차순이다. */
 export interface PerformanceDetail extends PerformanceSummary {
   seats: Seat[];

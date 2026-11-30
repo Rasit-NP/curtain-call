@@ -6,7 +6,24 @@
 # 확인: frontend/scripts/check-image.sh
 
 {$CURTAINCALL_SITE_ADDRESS::80} {
-	encode zstd gzip
+	# 이 사이트가 내주는 글자 응답만 압축한다(화면, 산출물, 포스터 SVG, API JSON).
+	# 좌석 알림(text/event-stream, spec 6.16·7.9)은 압축하지 않는다. 작은 이벤트라 압축 이득이 거의 없고,
+	# 압축기가 이벤트를 모아 두면 화면에 늦게 간다(결정 0442·0462). Caddy 기본 목록(text/*)에는 text/event-stream이 들어 있어
+	# 목록을 직접 적는다. 응답 조건(match)에는 '이 종류는 빼기'가 없다. reverse_proxy는 text/event-stream을 받는 대로 흘려보낸다.
+	encode {
+		zstd
+		gzip
+		match {
+			header Content-Type text/html*
+			header Content-Type text/css*
+			header Content-Type text/javascript*
+			header Content-Type text/plain*
+			header Content-Type application/javascript*
+			header Content-Type application/json*
+			header Content-Type application/problem+json*
+			header Content-Type image/svg+xml*
+		}
+	}
 
 	# 보안 응답 헤더 두 가지(결정 0221): 브라우저가 파일 종류를 추측하지 않게, 다른 사이트가 화면을 iframe으로 감싸지 못하게.
 	# 백엔드(Spring Security)도 같은 헤더를 보내므로, 응답을 만든 뒤에(defer) 덮어써 값이 하나만 남게 한다.

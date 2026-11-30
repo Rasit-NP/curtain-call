@@ -1,10 +1,9 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import type { PerformanceDetail, Seat, SeatStatus } from '../../api/types';
 import { getAccessToken, saveAccessToken } from '../../auth/tokenStorage';
 import { DEFAULT_POSTER_URL } from '../../components/Poster';
-import { aHold, aPerformanceDetail, aSeat } from '../../test/data';
+import { aHold, aSeat } from '../../test/data';
 import {
   HOLDS_PATH,
   holdHandler as holdQueryHandler,
@@ -13,105 +12,23 @@ import {
   performanceDetailHandler,
   worksHandler,
   problem,
-  type HoldRequestBody,
 } from '../../test/handlers';
 import { expectDecorativePoster, posterIn } from '../../test/poster';
 import { renderApp } from '../../test/renderApp';
+import {
+  detail,
+  detailSequence,
+  expectSummary,
+  gate,
+  holdHandler,
+  layout,
+  openPage,
+  page,
+  SEAT_PAGE_PATH as PAGE_PATH,
+  seat,
+  submitButton,
+} from '../../test/seatPage';
 import { server } from '../../test/server';
-
-const PAGE_PATH = '/performances/7';
-
-/**
- * 2줄 6칸 배치. 3번째 칸이 통로라, 통로 오른쪽 좌석(A3~A5, B3~B5)은 표시 번호보다 한 칸 오른쪽(4~6번째 칸)에 있다.
- * 기본 상태: B3은 선점됨(HELD), B4는 판매됨(SOLD), 나머지는 선택 가능. id는 A1=101…A5=105, B1=201…B5=205.
- */
-function layout(statuses: Record<string, SeatStatus> = {}): Seat[] {
-  const defaults: Record<string, SeatStatus> = { B3: 'HELD', B4: 'SOLD' };
-  return ['A', 'B'].flatMap((row, rowIndex) =>
-    [1, 2, 3, 4, 5].map((number) => {
-      const name = `${row}${number}`;
-      return aSeat({
-        id: (rowIndex + 1) * 100 + number,
-        row,
-        number,
-        gridRow: rowIndex + 1,
-        gridColumn: number <= 2 ? number : number + 1,
-        status: statuses[name] ?? defaults[name] ?? 'AVAILABLE',
-      });
-    }),
-  );
-}
-
-function detail(overrides: Partial<PerformanceDetail> = {}): PerformanceDetail {
-  return aPerformanceDetail({
-    id: 7,
-    title: '한여름 밤의 꿈',
-    venue: '혜화 소극장',
-    startsAt: '2027-01-15T15:30:00Z',
-    price: 30000,
-    seats: layout(),
-    ...overrides,
-  });
-}
-
-/** 화면 본문(main). 공통 헤더의 메뉴와 섞이지 않게 여기서 찾는다. */
-function page() {
-  return within(screen.getByRole('main'));
-}
-
-function seat(name: string) {
-  return page().getByRole('button', { name });
-}
-
-function submitButton() {
-  return page().getByRole('button', { name: '좌석 선택 완료' });
-}
-
-function expectSummary(seats: string, total: string) {
-  expect(page().getByText(/^선택한 좌석 /)).toHaveTextContent(`선택한 좌석 ${seats}`);
-  expect(page().getByText(/^합계 /)).toHaveTextContent(`합계 ${total}`);
-}
-
-/** 응답을 테스트가 풀 때까지 붙잡아 두는 약속. */
-function gate() {
-  let open!: () => void;
-  const opened = new Promise<void>((resolve) => (open = resolve));
-  return { open, opened };
-}
-
-/** 토큰을 저장하고 좌석 선택 화면을 열어 좌석이 그려질 때까지 기다린다. */
-async function openPage(performance: PerformanceDetail = detail()) {
-  saveAccessToken('token-1');
-  server.use(performanceDetailHandler(performance));
-  const rendered = renderApp(PAGE_PATH);
-  await page().findByRole('button', { name: 'A1 선택 가능' });
-  return rendered;
-}
-
-/** POST /api/holds를 respond로 응답하고 받은 본문을 쌓는다. */
-function holdHandler(respond: () => Response | Promise<Response>) {
-  const requests: HoldRequestBody[] = [];
-  server.use(
-    http.post(HOLDS_PATH, async ({ request }) => {
-      requests.push((await request.json()) as HoldRequestBody);
-      return respond();
-    }),
-  );
-  return requests;
-}
-
-/** 공연 상세 요청을 차례로 responses로 응답한다(마지막 응답을 되풀이). 받은 요청 수를 센다. */
-function detailSequence(...responses: Array<() => Response | Promise<Response>>) {
-  const calls = { count: 0 };
-  server.use(
-    http.get(PERFORMANCE_DETAIL_PATH, () => {
-      const respond = responses[Math.min(calls.count, responses.length - 1)];
-      calls.count += 1;
-      return respond();
-    }),
-  );
-  return calls;
-}
 
 async function login(user: ReturnType<typeof renderApp>['user'], token = 'token-1') {
   server.use(http.post('/api/auth/login', () => HttpResponse.json({ accessToken: token, expiresIn: 3600 })));

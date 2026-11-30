@@ -225,3 +225,7 @@
 | [0451](0451-seat-event-server-impl.md) | 좌석 알림 서버 구현: 판정은 스프링 없는 SeatEventHub 하나, 스레드 하나(SeatEventLoop)에 가두고 연결 등록은 응답 전에 끝내기, LISTEN은 풀 밖의 연결 하나, 예약은 주입한 Clock으로 깨우기, 서버가 멈출 때 연결을 먼저 닫기 | 에이전트 결정 |
 | [0452](0452-seat-event-tests.md) | 좌석 알림 테스트 방법: 판정은 흉내 DB·연결로 단위 테스트, 통합은 실제 서버에 SSE로 연결하고 요청은 MockMvc로, 시각은 Clock을 옮긴 뒤 runDue, '오지 않음'은 표지 알림, 커밋 전은 래치와 예매 테이블 잠금 | 에이전트 결정 |
 | [0453](0453-pit-targets-r11.md) | 뮤테이션 측정 대상(개정): R1~R11을 판정하거나 규칙의 오류 코드를 내는 27개 클래스. R11의 SeatEventTiming·SeatEventHub(안쪽 클래스 포함)·SeatEventService를 더하고 기준 93%는 그대로 | 에이전트 결정 |
+| [0460](0460-seat-realtime-screen-impl.md) | 좌석 선택 화면의 실시간 반영 구현: 상태는 reducer 하나(seatScreen.ts), 연결은 훅 하나(useSeatEvents.ts), 공연 상세 요청마다 차례를 붙여 늦은 응답을 버리고, 화면을 열 때의 오류·좌석 없는 공연은 연결을 닫으며, 끊김 안내는 배치도와 요약 위의 회색 상자 | 에이전트 결정 |
+| [0461](0461-seat-realtime-screen-tests.md) | 좌석 선택 화면 실시간 반영의 테스트 방법: 전역 흉내 EventSource와 테스트 끝의 닫히지 않은 연결 검사, 시간 경계는 setTimeout만 가짜로 바꾸고 fireEvent·act로, 테스트 파일을 나누고 도우미를 함께 쓰기 | 에이전트 결정 |
+| [0462](0462-caddy-encode-excludes-sse.md) | 운영 웹 서버의 압축은 이 사이트의 글자 응답 종류를 직접 적어 좌석 알림(text/event-stream)을 뺀다. 이미지 확인은 같은 Caddy 이미지 안의 busybox nc로 연결을 연 채 이벤트를 보낸다 | 에이전트 결정 |
+| [0463](0463-e2e-scenario2-blocks-seat-events.md) | E2E 시나리오 2(R1)는 그 테스트에서만 좌석 알림 경로를 막아 '실시간 반영이 끊긴 동안'의 흐름으로 고친다 | 에이전트 결정 |
