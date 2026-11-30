@@ -14,7 +14,7 @@
 - 통합 테스트: `./gradlew integrationTest` (`@Tag("integration")` 테스트만)
 - 클래스 하나: `./gradlew test --tests '*HoldServiceTest'` / 메서드 하나: `--tests '*HoldServiceTest.methodName'`
 - 빌드와 커버리지: `./gradlew assemble jacocoTestReport`
-- 뮤테이션 테스트: `./gradlew pitest`(보통은 루트에서 `./scripts/verify.sh mutation`). 규칙 코드 24개 클래스에 단위·통합 테스트를 모두 돌린다. Docker가 필요하고 3분 남짓 걸린다.
+- 뮤테이션 테스트: `./gradlew pitest`(보통은 루트에서 `./scripts/verify.sh mutation`). 규칙 코드 27개 클래스(R11의 `SeatEventHub`는 안쪽 클래스 포함, 결정 0453)에 단위·통합 테스트를 모두 돌린다. Docker가 필요하고 몇 분 걸린다.
 - 로컬 실행: 루트에서 `docker compose up -d db` 후 `./gradlew bootRun`
 - E2E용 실행: `./gradlew bootE2eRun --args='--server.address=127.0.0.1 --server.port=<포트>'`(e2e 프로필, 실행마다 새 PostgreSQL 컨테이너).
   보통은 E2E(`e2e/playwright.config.ts`)가 띄운다.
@@ -46,6 +46,10 @@
   넣지 못했을 때만 어느 쪽이 겹쳤는지 조회한다(아이디 먼저). 닉네임은 NFC로 바꿔 저장하고 비교한다(결정 0271). 닉네임 규칙은 `auth.domain.Nickname` 한 곳이다(가입과 선물의 받는 사람).
 - R10(선물)은 받는 사람의 사용자 행 → 예매 행을 잠그고, 보낸 사람의 사용자 행·선점·좌석은 잠그지 않는다(결정 0401). 보유 좌석 수(R2)는 선점과 선물이 `hold.application.OwnedSeats` 한 곳에서 센다.
   예매의 `user_id`는 지금 가진 사용자이고(선물하면 받는 사람), 결제한 사용자는 결제에 남아 취소의 환불은 결제의 사용자로 한다(결정 0402).
+- R11(좌석 알림): 좌석의 저장 상태나 `holdId`를 바꾸는 트랜잭션(선점, 결제 승인, 해제, 취소 승인)은 바꾼 뒤 같은 트랜잭션 안에서 `seatevent.domain.SeatChangeNotifier`를 부른다
+  (PostgreSQL NOTIFY, 트랜잭션 밖에서는 부를 수 없다, 결정 0450). 좌석을 바꾸는 코드를 새로 만들어도 마찬가지다.
+  공연별 상태와 판정(모아 보내기, 새 연결 15초, 만료·시작 알림, 연결 수 한도)은 `seatevent.application.SeatEventHub` 한 곳이고, 스레드 하나(`SeatEventLoop`)에서만 돈다(결정 0451).
+  이 상태는 백엔드 한 대의 알림용 메모리 상태라 JVM 안에 두며, 좌석의 동시성은 여전히 DB가 보장한다. LISTEN은 연결 풀 밖의 DB 연결 하나(`SeatChangeListener`)다.
 
 ## API
 
@@ -80,6 +84,7 @@
 - 토큰이 없거나 잘못되면 `401 AUTH_REQUIRED`를 `ProblemDetail`로 돌려준다(인증 진입점을 바꿔 JSON으로 응답).
 - 세션을 만들지 않고(`STATELESS`) CSRF 보호는 끈다. 쿠키로 인증하지 않기 때문이다.
 - 인증 없이 열리는 경로: `POST /api/auth/login`, `POST /api/auth/signup`, `GET /api/performances/**`, `GET /api/works`(목록 경로 하나만), `GET /actuator/health`. 나머지는 인증이 필요하다.
+  좌석 알림(SSE) `GET /api/performances/{id}/seat-events`도 `GET /api/performances/**`에 들고, 비동기로 이어지는 응답(async dispatch)도 이 규칙으로 지난다.
 - 서명 키: `local`, `e2e`, `test`는 저장소에 둔 개발 전용 키(이름에 `dev` 포함, 32바이트 이상)를 쓴다.
   `prod`는 환경변수 `JWT_SECRET`만 쓰고, 값이 없으면 애플리케이션이 시작되지 않게 한다.
 - 비밀번호는 `PasswordEncoderFactories.createDelegatingPasswordEncoder()`로 해시해서 저장한다.
@@ -132,5 +137,7 @@
 - 통합 테스트에 `@Transactional` 롤백을 쓰지 않는다. 다른 스레드의 트랜잭션과 실제 커밋 동작을 가리기 때문이다.
   대신 각 테스트 전에 테이블을 비운다(Flyway 이력 테이블 제외).
 - 동시성 테스트(R1, R2)는 `CountDownLatch`로 여러 스레드를 동시에 출발시키고, 성공 개수와 DB 최종 상태를 모두 검증한다.
+- 좌석 알림(SSE) 통합 테스트는 `support.SeatEventIntegrationTest`를 상속한다(실제 서버에 `support.SseClient`로 연결, 요청은 MockMvc, 결정 0452).
+  시계를 옮긴 뒤 `SeatEventLoop.runDue()`로 모은 알림·만료·시작·주석 줄을 돌리고, 알림이 '오지 않음'은 뒤에 일으킨 변경(표지)의 알림으로 본다.
 - Docker가 꺼져 있어 통합 테스트를 실행할 수 없으면 코드를 고치지 말고 사람에게 알린다.
 - 스프링이 시작할 때만 도는 코드(빈 생성, 보안 설정)는 PIT가 통합 테스트로 재지 못한다. 빈 생성 메서드를 스프링 없이 부를 수 있으면 단위 테스트로도 확인한다(결정 0204).

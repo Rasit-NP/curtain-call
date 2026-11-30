@@ -19,6 +19,7 @@ import com.curtaincall.performance.domain.SeatRepository;
 import com.curtaincall.reservation.domain.Cancellation;
 import com.curtaincall.reservation.domain.Reservation;
 import com.curtaincall.reservation.domain.ReservationRepository;
+import com.curtaincall.seatevent.domain.SeatChangeNotifier;
 
 /**
  * 예매 취소(spec 6.13, R9). 내 예매 전체를 취소하고 결제 금액 전액을 모의 환불한다. 한 트랜잭션(READ COMMITTED)에서 처리한다.
@@ -41,15 +42,18 @@ public class ReservationCancelService {
     private final PerformanceRepository performanceRepository;
     private final PaymentRepository paymentRepository;
     private final RefundGateway refundGateway;
+    private final SeatChangeNotifier seatChangeNotifier;
 
     public ReservationCancelService(Clock clock, ReservationRepository reservationRepository, SeatRepository seatRepository,
-            PerformanceRepository performanceRepository, PaymentRepository paymentRepository, RefundGateway refundGateway) {
+            PerformanceRepository performanceRepository, PaymentRepository paymentRepository, RefundGateway refundGateway,
+            SeatChangeNotifier seatChangeNotifier) {
         this.clock = clock;
         this.reservationRepository = reservationRepository;
         this.seatRepository = seatRepository;
         this.performanceRepository = performanceRepository;
         this.paymentRepository = paymentRepository;
         this.refundGateway = refundGateway;
+        this.seatChangeNotifier = seatChangeNotifier;
     }
 
     /**
@@ -90,5 +94,7 @@ public class ReservationCancelService {
         reservation.cancel(now);
         seats.forEach(Seat::cancelSale);
         payment.refund();
+        // 좌석 알림(R11): 같은 트랜잭션 안의 NOTIFY라 취소가 커밋되어야 전해진다(환불 거절·거부는 좌석이 그대로라 보내지 않는다).
+        seatChangeNotifier.seatsChanged(reservation.getPerformanceId(), seats.stream().map(Seat::getId).toList());
     }
 }

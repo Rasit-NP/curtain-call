@@ -43,7 +43,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.flywaydb:flyway-database-postgresql'
-    runtimeOnly 'org.postgresql:postgresql'
+    // 좌석 변경 알림(LISTEN)이 드라이버의 PGConnection#getNotifications를 쓴다(Issue #120). 전에는 runtimeOnly였다.
+    implementation 'org.postgresql:postgresql'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
@@ -114,14 +115,14 @@ tasks.named('jacocoTestReport', JacocoReport) {
     }
 }
 
-// 뮤테이션 테스트(PIT): 규칙 코드(R1~R9)의 변이를 테스트가 잡는지 잰다(Issue #69, 결정 0200. R7은 #73, 결정 0236. R8은 #83, 결정 0274. R9는 #104, 결정 0374).
+// 뮤테이션 테스트(PIT): 규칙 코드(R1~R11)의 변이를 테스트가 잡는지 잰다(Issue #69, 결정 0200. R7은 #73, 결정 0236. R8은 #83, 결정 0274. R9는 #104, 결정 0374. R10은 #112, 결정 0413. R11은 #120, 결정 0453).
 // ./gradlew pitest → build/reports/pitest/index.html, mutations.xml. 단위·통합 테스트를 모두 쓴다(서비스는 통합 테스트로만 덮여 있다). Docker가 필요하다.
 // 7단계에서 같은 설정으로 다시 잰다. 대상·연산자·스레드를 바꾸면 점수를 그대로 비교할 수 없으므로 결정 기록을 새로 남긴다.
 pitest {
     pitestVersion = '1.30.2'
     junit5PluginVersion = '1.2.3'
     // 규칙을 판정하거나 규칙의 오류 코드를 내는 클래스만 잰다. 고른 근거와 뺀 클래스는 docs/decisions/0201-pit-target-classes.md(R1~R6),
-    // 0236-pit-targets-r7.md(R7), 0274-pit-targets-r8.md(R8), 0374-pit-targets-r9.md(R9), 0413-pit-targets-r10.md(R10)에 있다.
+    // 0236-pit-targets-r7.md(R7), 0274-pit-targets-r8.md(R8), 0374-pit-targets-r9.md(R9), 0413-pit-targets-r10.md(R10), 0453-pit-targets-r11.md(R11)에 있다.
     targetClasses = [
             // R1·R2·R3: 선점, 한도(보유 좌석 수 읽기 OwnedSeats는 R10의 받는 사람 4석도 맡는다), 지연 만료, 좌석 상태
             'com.curtaincall.hold.application.HoldService',
@@ -155,6 +156,12 @@ pitest {
             'com.curtaincall.reservation.application.ReservationCancelService',
             // R10: 예매 선물의 오류 코드와 순서·잠금(ReservationGiftService). 받는 사람 4석은 OwnedSeats(R2 위), 받는 사람 닉네임 규칙은 Nickname(R8 위). 결정 0413
             'com.curtaincall.reservation.application.ReservationGiftService',
+            // R11(과 R3 만료 알림·R7 started): 1초·새 연결 15초 경계(SeatEventTiming), 공연별 모아 보내기·마지막으로 알린 상태와 비교·만료·시작·한도 503(SeatEventHub),
+            // 연결 전 404·409(SeatEventService). 선점·결제·취소의 NOTIFY는 위 서비스 클래스에 든다. 결정 0453
+            'com.curtaincall.seatevent.domain.SeatEventTiming',
+            'com.curtaincall.seatevent.application.SeatEventHub',
+            'com.curtaincall.seatevent.application.SeatEventHub$*',
+            'com.curtaincall.seatevent.application.SeatEventService',
     ]
     targetTests = ['com.curtaincall.*']
     mutators = ['STRONGER']

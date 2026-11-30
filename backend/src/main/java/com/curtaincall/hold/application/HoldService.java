@@ -20,6 +20,7 @@ import com.curtaincall.performance.domain.PerformanceRepository;
 import com.curtaincall.performance.domain.Seat;
 import com.curtaincall.performance.domain.SeatOrder;
 import com.curtaincall.performance.domain.SeatRepository;
+import com.curtaincall.seatevent.domain.SeatChangeNotifier;
 
 /**
  * 좌석 묶음 선점(spec 6.4), 내 선점 조회(6.5)·해제(6.6). 선점은 한 트랜잭션에서 처리해 전부 잡거나 하나도 잡지 않는다.
@@ -44,15 +45,17 @@ public class HoldService {
     private final SeatRepository seatRepository;
     private final HoldRepository holdRepository;
     private final OwnedSeats ownedSeats;
+    private final SeatChangeNotifier seatChangeNotifier;
 
     public HoldService(Clock clock, UserRepository userRepository, PerformanceRepository performanceRepository,
-            SeatRepository seatRepository, HoldRepository holdRepository, OwnedSeats ownedSeats) {
+            SeatRepository seatRepository, HoldRepository holdRepository, OwnedSeats ownedSeats, SeatChangeNotifier seatChangeNotifier) {
         this.clock = clock;
         this.userRepository = userRepository;
         this.performanceRepository = performanceRepository;
         this.seatRepository = seatRepository;
         this.holdRepository = holdRepository;
         this.ownedSeats = ownedSeats;
+        this.seatChangeNotifier = seatChangeNotifier;
     }
 
     /**
@@ -94,6 +97,8 @@ public class HoldService {
 
         Hold hold = holdRepository.save(Hold.create(userId, performanceId, seatIds, now));
         seats.forEach(seat -> seat.holdBy(hold.getId()));
+        // 좌석 알림(R11): 같은 트랜잭션 안의 NOTIFY라 커밋되어야 전해진다. 만료된 선점을 덮어쓴 좌석(holdId만 바뀜)도 든다.
+        seatChangeNotifier.seatsChanged(performanceId, seatIds);
         return new HoldDetail(hold, performance, seats.stream().sorted(SeatOrder.BY_ROW_AND_NUMBER).toList(), hold.isValidAt(now));
     }
 
@@ -130,10 +135,13 @@ public class HoldService {
                 .filter(found -> found.isOpenFor(userId))
                 .orElseThrow(HoldService::holdNotFound);
         List<Seat> seats = seatRepository.lockByPerformanceIdAndIdInOrderById(hold.getPerformanceId(), hold.getSeatIds());
-        seats.stream()
+        List<Seat> released = seats.stream()
                 .filter(seat -> hold.getId().equals(seat.getHoldId()))
-                .forEach(Seat::release);
+                .toList();
+        released.forEach(Seat::release);
         hold.release();
+        // 좌석 알림(R11): 실제로 되돌린 좌석만 알린다(만료 뒤 다른 선점이 덮어쓴 좌석은 그대로다). 없으면 보내지 않는다.
+        seatChangeNotifier.seatsChanged(hold.getPerformanceId(), released.stream().map(Seat::getId).toList());
     }
 
     private static ApiException holdNotFound() {

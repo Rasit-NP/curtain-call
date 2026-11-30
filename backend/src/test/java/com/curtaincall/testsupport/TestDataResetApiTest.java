@@ -27,6 +27,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.curtaincall.performance.application.PerformanceGenerator;
+import com.curtaincall.seatevent.application.SeatEventLoop;
+import com.curtaincall.seatevent.application.SeatEventSink;
 import com.curtaincall.support.HoldRequests;
 import com.curtaincall.support.IntegrationTest;
 import com.curtaincall.support.PaymentRequests;
@@ -73,11 +75,44 @@ class TestDataResetApiTest extends IntegrationTest {
     @Autowired
     private PerformanceGenerator performanceGenerator;
 
+    @Autowired
+    private SeatEventLoop seatEvents;
+
     @BeforeEach
     void applySeed() {
         SeedFiles.apply(dataSource);
         performanceGenerator.generateUpcoming();
         initialSeed = seedContents();
+    }
+
+    @Test
+    @DisplayName("초기화는 열린 좌석 알림 연결을 모두 닫고 공연별 상태를 지운다(초기화 뒤 같은 id로 다시 만든 공연에 이전 공연의 상태가 남지 않게)")
+    void resetClosesSeatEventConnections() throws Exception {
+        Long performanceId = jdbcTemplate.queryForObject("SELECT min(id) FROM performances", Long.class);
+        ClosableSink sink = new ClosableSink();
+        seatEvents.connect(performanceId, sink);
+        assertThat(seatEvents.connectionCount()).isEqualTo(1);
+
+        mockMvc.perform(post(RESET)).andExpect(status().isNoContent());
+
+        assertThat(seatEvents.connectionCount()).isZero();
+        assertThat(sink.closed).isTrue();
+    }
+
+    /** 닫혔는지 기억하는 좌석 알림 연결(웹 계층 없이 연결할 때). */
+    private static final class ClosableSink implements SeatEventSink {
+
+        private volatile boolean closed;
+
+        @Override
+        public boolean send(String frame) {
+            return true;
+        }
+
+        @Override
+        public void close() {
+            closed = true;
+        }
     }
 
     @Test
