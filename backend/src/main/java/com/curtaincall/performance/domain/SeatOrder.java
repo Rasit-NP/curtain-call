@@ -2,6 +2,8 @@ package com.curtaincall.performance.domain;
 
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.function.Function;
+import java.util.function.ToIntFunction;
 
 /**
  * 좌석 목록의 순서(spec 5): row, number 오름차순. row는 문자열 코드 포인트 순서, number는 숫자 순서다(A2가 A10보다 앞).
@@ -12,10 +14,14 @@ import java.util.Comparator;
  */
 public final class SeatOrder {
 
-    public static final Comparator<Seat> BY_ROW_AND_NUMBER =
-            Comparator.comparing(Seat::getRow, SeatOrder::compareRows).thenComparingInt(Seat::getNumber);
+    public static final Comparator<Seat> BY_ROW_AND_NUMBER = byRowAndNumber(Seat::getRow, Seat::getNumber);
 
     private SeatOrder() {
+    }
+
+    /** 좌석이 아닌 값(좌석 알림의 좌석 상태 등)을 같은 좌석 순서로 정렬한다. row와 number를 꺼내는 함수를 받는다. */
+    public static <T> Comparator<T> byRowAndNumber(Function<T, String> row, ToIntFunction<T> number) {
+        return Comparator.comparing(row, SeatOrder::compareRows).thenComparingInt(number);
     }
 
     static int compareRows(String a, String b) {
