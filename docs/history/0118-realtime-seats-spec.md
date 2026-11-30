@@ -64,15 +64,18 @@
 
 ## 실패와 수정
 
-- 아직 없다.
+- 없다. `./scripts/verify.sh harness`(목차 검사)와 새로 쓴 문서의 상대 링크 확인, 로컬 `./scripts/verify.sh` 전체가 처음에 통과했다.
 
 ## 리뷰
 
-- 아직 하지 않았다.
+- 문서 PR이라 루트 `CLAUDE.md` '리뷰' 표의 `low`로 했다(규칙 코드를 구현하지 않는다). 브랜치 변경에 `/code-review low`를 돌렸고 지적은 없었다.
 
 ## 결과
 
-- 아직 검증하지 않았다.
+- 로컬 `./scripts/verify.sh` 전체 통과(하네스, 백엔드 단위·통합·빌드, 프론트엔드, E2E, 부하 검사).
+  오류 코드 표를 읽는 두 테스트(`ErrorCodeTest`, `errorMessages.test.ts`)도 통과했다. 표 아래 안내가 표 정규식에 걸리지 않는다.
+- 이 PR이 병합돼도 사이트의 좌석은 아직 실시간으로 바뀌지 않는다. 남은 일: 백엔드·프론트엔드 Issue(동시 진행)와 E2E Issue를 등록한다.
+  대응표의 `미작성` 행, 오류 코드 표·`ErrorCode`·문구 파일의 `CONNECTION_LIMIT_EXCEEDED`, 운영 Caddy의 압축 제외, E2E 시나리오 2 고치기는 그 Issue들이 한다.
 
 ## 배운 점
 
