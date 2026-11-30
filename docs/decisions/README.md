@@ -216,3 +216,4 @@
 | [0412](0412-strict-string-body-field.md) | 요청 본문의 문자열 항목은 JSON 문자열만 받는다(StrictStringDeserializer): 예매 선물의 recipientNickname에 적용, 회원가입·로그인은 바꾸지 않음 | 에이전트 결정 |
 | [0413](0413-pit-targets-r10.md) | 뮤테이션 측정 대상(개정): R1~R10을 판정하거나 규칙의 오류 코드를 내는 24개 클래스. R10의 ReservationGiftService와 함께 쓰는 Nickname·OwnedSeats를 더하고 기준 93%는 그대로 | 에이전트 결정 |
 | [0420](0420-gift-screen-impl.md) | 선물 화면 구현: 선물 창은 앱 안의 창 하나를 두 단계로(GiftDialog), 닉네임 검사는 회원가입 규칙을 함께 쓰기, 버튼 아래 안내는 한 alert 안의 여러 줄, 내 예매 안내는 기록 state의 한 값(취소·선물), 꼬리표 모양 | 에이전트 결정 |
+| [0430](0430-e2e-gift.md) | E2E 예매 선물하기: 흐름은 시나리오 11 테스트 하나(보낸 사람은 시드 E2E 계정, 받는 사람은 회원가입 API), 360px은 시나리오 5에 10자 닉네임 두 계정과 공연장마다 화면으로 선물 | 에이전트 결정 |
