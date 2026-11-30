@@ -14,11 +14,13 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
@@ -45,7 +47,7 @@ public class SeatEventLoop implements SmartLifecycle, DisposableBean {
     private static final Logger log = LoggerFactory.getLogger(SeatEventLoop.class);
 
     /** 요청 스레드가 이 스레드의 일을 기다리는 상한. 넘으면 그 요청은 500이다. */
-    private static final Duration CALL_TIMEOUT = Duration.ofSeconds(10);
+    static final Duration CALL_TIMEOUT = Duration.ofSeconds(10);
     /** 깨어날 시각이 이미 지났어도 이만큼은 쉰다(허브가 바로 다음 할 일을 지우지 못하는 결함이 있어도 스레드를 혹사하지 않게). */
     private static final long MIN_WAKEUP_NANOS = TimeUnit.MILLISECONDS.toNanos(1);
     /** 다음 할 일이 멀어도 이만큼마다 깨어나 다시 판정한다(시스템 시계가 바뀌어도 늦지 않게). */
@@ -54,14 +56,22 @@ public class SeatEventLoop implements SmartLifecycle, DisposableBean {
     private final Clock clock;
     private final SeatEventHub hub;
     private final ScheduledExecutorService executor;
+    private final Duration callTimeout;
     /** 이 스레드에서만 읽고 쓴다. */
     private @Nullable ScheduledFuture<?> wakeup;
     private @Nullable Instant wakeupAt;
     private volatile boolean running;
     private volatile boolean stopped;
 
+    @Autowired
     public SeatEventLoop(Clock clock, SeatStateReader reader,
             @Value("${curtaincall.seat-events.max-connections:1000}") int maxConnections) {
+        this(clock, reader, maxConnections, CALL_TIMEOUT);
+    }
+
+    /** 테스트가 기다리는 상한을 줄여 시간 초과를 만든다. */
+    SeatEventLoop(Clock clock, SeatStateReader reader, int maxConnections, Duration callTimeout) {
+        this.callTimeout = callTimeout;
         this.clock = clock;
         this.hub = new SeatEventHub(clock, reader, maxConnections);
         this.executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
@@ -83,15 +93,23 @@ public class SeatEventLoop implements SmartLifecycle, DisposableBean {
             return () -> {
             };
         }
-        Future<SeatEventHub.Connection> registration = submit(() -> hub.connect(performanceId, sink));
+        // 등록한 연결을 따로 남긴다. 시간 초과로 Future를 취소하면 실행 중이던 등록도 상태가 '취소됨'이 되어 결과를 꺼낼 수 없기 때문이다.
+        AtomicReference<SeatEventHub.@Nullable Connection> registered = new AtomicReference<>();
+        Future<SeatEventHub.Connection> registration = submit(() -> {
+            SeatEventHub.Connection added = hub.connect(performanceId, sink);
+            registered.set(added);
+            return added;
+        });
         SeatEventHub.Connection connection;
         try {
             connection = await(registration);
         } catch (IllegalStateException ex) {
             // 기다리다 그만둔(시간 초과) 등록이 뒤늦게 끝났으면 그 연결을 뺀다. 응답하지 못한 연결이 한도를 차지하지 않게 한다.
+            // 이 일은 같은 스레드에서 등록 뒤에 돌므로, 등록이 끝났다면 이미 남겨져 있다.
             execute(() -> {
-                if (registration.state() == Future.State.SUCCESS) {
-                    hub.disconnect(registration.resultNow());
+                SeatEventHub.Connection late = registered.get();
+                if (late != null) {
+                    hub.disconnect(late);
                 }
             });
             throw ex;
@@ -190,7 +208,7 @@ public class SeatEventLoop implements SmartLifecycle, DisposableBean {
 
     private <T> T await(Future<T> future) {
         try {
-            return future.get(CALL_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+            return future.get(callTimeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (ExecutionException ex) {
             if (ex.getCause() instanceof RuntimeException runtime) {
                 throw runtime;
@@ -198,7 +216,7 @@ public class SeatEventLoop implements SmartLifecycle, DisposableBean {
             throw new IllegalStateException("좌석 알림 스레드의 일이 실패했다", ex.getCause());
         } catch (TimeoutException ex) {
             future.cancel(false);
-            throw new IllegalStateException("좌석 알림 스레드가 " + CALL_TIMEOUT + " 안에 답하지 않았다", ex);
+            throw new IllegalStateException("좌석 알림 스레드가 " + callTimeout + " 안에 답하지 않았다", ex);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("좌석 알림 스레드를 기다리다 중단됐다", ex);

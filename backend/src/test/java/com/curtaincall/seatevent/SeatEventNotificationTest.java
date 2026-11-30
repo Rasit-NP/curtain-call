@@ -23,7 +23,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import com.curtaincall.hold.domain.Hold;
 import com.curtaincall.support.MutableClock;
 import com.curtaincall.support.SeatEventIntegrationTest;
 import com.curtaincall.support.SseClient;
@@ -42,6 +41,8 @@ class SeatEventNotificationTest extends SeatEventIntegrationTest {
     /** 한국 시간 2026-12-20 19:00. */
     private static final Instant STARTS_AT = Instant.parse("2026-12-20T10:00:00Z");
     private static final Instant NOW = MutableClock.DEFAULT_INSTANT;
+    /** R3: 선점은 5분간 유효하다. 구현의 상수를 쓰지 않고 명세 값을 그대로 쓴다. */
+    private static final Duration HOLD_VALIDITY = Duration.ofMinutes(5);
 
     @Autowired
     private TestPerformances performances;
@@ -210,7 +211,7 @@ class SeatEventNotificationTest extends SeatEventIntegrationTest {
         SseClient client = subscribe(performance);
         advance(FIFTEEN_SECONDS);
         // NOTIFY 없이 좌석을 바꾼다(LISTEN이 끊긴 동안 받지 못한 변경과 같다).
-        long holdId = holds.insertHold(bob, performance, "ACTIVE", clock.instant(), clock.instant().plus(Hold.VALIDITY));
+        long holdId = holds.insertHold(bob, performance, "ACTIVE", clock.instant(), clock.instant().plus(HOLD_VALIDITY));
         jdbcTemplate.update("INSERT INTO hold_seats (hold_id, seat_id) VALUES (?, ?)", holdId, a3);
         holds.updateSeat(a3, "HELD", holdId);
 
@@ -228,7 +229,7 @@ class SeatEventNotificationTest extends SeatEventIntegrationTest {
         SseClient client = subscribe(performance);
         long bobHold = holdId(mockMvc.perform(hold(bob, performance, a3)).andExpect(status().isCreated()).andReturn());
         assertThat(client.nextSeats()).isEqualTo(Map.of(a3, "HELD"));
-        Instant expiresAt = NOW.plus(Hold.VALIDITY);
+        Instant expiresAt = NOW.plus(HOLD_VALIDITY);
 
         clock.setInstant(expiresAt.minusSeconds(1));
         seatEvents.runDue();
@@ -249,7 +250,7 @@ class SeatEventNotificationTest extends SeatEventIntegrationTest {
         clock.advance(Duration.ofMinutes(2));
         SseClient client = subscribe(performance);
 
-        clock.setInstant(NOW.plus(Hold.VALIDITY));
+        clock.setInstant(NOW.plus(HOLD_VALIDITY));
         seatEvents.runDue();
 
         assertThat(client.nextSeats()).isEqualTo(Map.of(a3, "AVAILABLE"));
@@ -272,7 +273,7 @@ class SeatEventNotificationTest extends SeatEventIntegrationTest {
         mockMvc.perform(release(carol, carolHold)).andExpect(status().isNoContent());
         assertThat(client.nextSeats()).isEqualTo(Map.of(a2, "AVAILABLE"));
 
-        clock.setInstant(NOW.plus(Hold.VALIDITY).plusSeconds(1));
+        clock.setInstant(NOW.plus(HOLD_VALIDITY).plusSeconds(1));
         seatEvents.runDue();
         mockMvc.perform(hold(alice, performance, a5)).andExpect(status().isCreated());
         assertThat(client.nextSeats()).isEqualTo(Map.of(a5, "HELD"));
@@ -284,7 +285,7 @@ class SeatEventNotificationTest extends SeatEventIntegrationTest {
         SseClient client = subscribe(performance);
         mockMvc.perform(hold(bob, performance, a3)).andExpect(status().isCreated());
         assertThat(client.nextSeats()).isEqualTo(Map.of(a3, "HELD"));
-        clock.setInstant(NOW.plus(Hold.VALIDITY));
+        clock.setInstant(NOW.plus(HOLD_VALIDITY));
         seatEvents.runDue();
         assertThat(client.nextSeats()).isEqualTo(Map.of(a3, "AVAILABLE"));
 
