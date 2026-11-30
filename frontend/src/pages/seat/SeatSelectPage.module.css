@@ -142,6 +142,17 @@
   margin: 0;
 }
 
+/* 끊김 안내(배치도 위, spec 7.2). 행동을 요구하지 않는 상태 알림이라 오류 안내(.alert)와 다른 차분한 색이다. */
+.disconnected {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  font-size: var(--font-size-400);
+}
+
 /* 넓은 화면: 배치도 왼쪽, 요약 칸 오른쪽. 요약 칸은 스크롤해도 위에 붙어 따라온다. */
 @media (min-width: 48rem) {
   .info {
