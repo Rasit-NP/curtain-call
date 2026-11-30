@@ -1,7 +1,7 @@
 # #121 좌석 선택 화면의 실시간 반영(R11): 좌석 알림 연결과 맞추기, 잡힘 안내, 끊김 안내, 다시 연결, 운영 웹 서버 설정
 
 - 기간: 2026-11-30 ~
-- Issue: [#121](https://github.com/Rasit-NP/curtain-call/issues/121), PR: 만드는 중
+- Issue: [#121](https://github.com/Rasit-NP/curtain-call/issues/121), PR: [#123](https://github.com/Rasit-NP/curtain-call/pull/123)
 - 관련 결정: 사람이 정한 [0440](../decisions/0440-realtime-seats-adopted.md)(R11 정책·문구, #118 세션의 11·12번 포함), #118의 에이전트 결정 [0442](../decisions/0442-seat-event-screen.md)(화면의 연결·순서·다시 연결·프록시)·[0443](../decisions/0443-r11-test-matrix.md)(대응표),
   기존 [0080](../decisions/0080-frontend-seat-selection-human.md)~[0082](../decisions/0082-frontend-seat-selection-impl.md)(좌석 선택 화면), [0132](../decisions/0132-frontend-late-responses-and-auth-notice.md)(늦게 온 응답), [0223](../decisions/0223-frontend-image-impl.md)(운영 웹 이미지)
 
@@ -72,3 +72,4 @@
     - 두 좌석을 고른 뒤 다른 사용자(API)가 그중 하나와 고르지 않은 좌석을 선점하자 0.1초 남짓 만에 둘 다 '선택 불가'가 되고, 고른 좌석이 빠지며 잡힘 안내와 줄어든 합계가 보였다.
     - 다른 사용자가 해제하자 1.3초 뒤 두 좌석이 '선택 가능'으로 돌아왔다. 선점 알림 뒤 1초 안의 변경이라 서버가 1초가 될 때 보낸 것이다(R11).
     - 스크린샷에서 잡힌 좌석이 옅은 빨강으로 보였다. 클래스와 계산된 색을 찍어 보니 배치도에 원래 있던 색 전환(transition)의 중간이었고, 1초 뒤에는 다른 '선택 불가' 좌석과 같은 회색이었다. 결함이 아니다.
+14. PR [#123](https://github.com/Rasit-NP/curtain-call/pull/123)을 만들었다.
