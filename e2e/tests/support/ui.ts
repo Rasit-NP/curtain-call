@@ -99,6 +99,12 @@ export function mainMenu(page: Page): Locator {
   return page.getByRole('navigation', { name: '주 메뉴' });
 }
 
+/** 헤더의 '로그아웃'을 누른다. 공연 목록으로 가고 헤더가 '로그인'으로 바뀔 때까지 기다린다(spec 7.8). */
+export async function logOut(page: Page): Promise<void> {
+  await mainMenu(page).getByRole('button', { name: '로그아웃', exact: true }).click();
+  await expect(mainMenu(page).getByRole('link', { name: '로그인', exact: true })).toBeVisible();
+}
+
 /** 헤더의 "OO님"(spec 7.8). 보이는 닉네임은 좁은 화면에서 '…'으로 줄 수 있어(결정 0291) 전체 "OO님"인 title로 찾는다. */
 export function headerUserName(page: Page, nickname: string): Locator {
   return mainMenu(page).getByTitle(`${nickname}님`, { exact: true });

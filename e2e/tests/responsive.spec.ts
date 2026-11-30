@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { USER } from './support/accounts';
+import { USER, type NewAccount } from './support/accounts';
 import { getReservationDetail, listPerformances, listWorks, reserveSeats, resetData, signUp, type Seat } from './support/api';
-import { appDialog, dateButtons, logIn, screenRegion, seatButton, seatList, timeLinks, workStrip } from './support/ui';
+import { appDialog, dateButtons, logIn, logOut, screenRegion, seatButton, seatList, timeLinks, workStrip } from './support/ui';
 
 // 시나리오 5(대응표 'E2E 시나리오 대응'): 휴대폰 폭(360px)의 반응형(Issue #84, 결정 0281·0285)
 
@@ -352,5 +352,121 @@ test('360px 폭: 예매 상세(티켓 카드, 버튼 세 개가 한 줄)와 확�
     expect(await overflowing(seatMap.getByRole('img')), `좌석 보기(${venue}): 화면 폭을 넘거나 글자가 넘친 좌석`).toEqual([]);
     await seatView.getByRole('button', { name: '닫기', exact: true }).click();
     await expect(seatView).toHaveCount(0);
+  }
+});
+
+/** 예매 상세 맨 아래에 늘 보이는 안내 네 줄(spec 7.12). 네 번째 줄이 선물 안내다(#113). */
+const DETAIL_GUIDE = [
+  '공연 시작 20분 전까지 이 화면에서 예매를 취소할 수 있습니다.',
+  '공연 시작 20분 전부터 공연 시작 전까지는 현장에서 취소할 수 있습니다.',
+  '취소하면 결제 금액 전액이 환불됩니다.',
+  '공연 시작 전까지 다른 회원에게 닉네임으로 예매를 선물할 수 있습니다. 선물받은 예매는 다시 선물할 수 없습니다.',
+];
+
+test("360px 폭: 선물 창의 두 단계, '…님이 보낸 선물'이 있는 내 예매 카드·티켓 카드, 예매 상세 아래 안내 네 줄에 가로 스크롤이 없다(Issue #116)", async ({
+  page,
+  request,
+}) => {
+  // 닉네임이 가장 긴(10자, 한글) 보낸 사람과 받는 사람: 꼬리표, 선물 창 2단계 제목, 선물 안내, 확인 창의 환불 안내가 가장 길어진다.
+  // 배치를 보려는 준비 계정이라 회원가입 API로 만든다(결정 0320).
+  const sender: NewAccount = { username: 'long-sender', password: 'long-pass1', nickname: '커튼콜을사랑하는관객' };
+  const recipient: NewAccount = { username: 'long-recipient', password: 'long-pass2', nickname: '선물을받는소극장관객' };
+  await signUp(request, sender);
+  await signUp(request, recipient);
+  // 공연장마다 작품(제목)과 장소 이름이 달라 카드·창의 글자 길이가 다르므로, 공연장마다 첫 공연의 두 석을 API로 예매한다(결정 0390과 같다).
+  const performances = await listPerformances(request);
+  const perVenue = [...new Map(performances.map((performance) => [performance.venue, performance])).values()];
+  expect(perVenue.length, '공연장 수').toBeGreaterThanOrEqual(2);
+  const reservations: { venue: string; id: number }[] = [];
+  for (const performance of perVenue) {
+    const seatIds = performance.availableSeats.slice(0, 2).map((seat) => seat.id);
+    reservations.push({ venue: performance.venue, id: await reserveSeats(request, sender, performance.id, seatIds) });
+  }
+
+  // 보낸 사람: 공연장마다 예매 상세(아래 안내 네 줄) → 선물 창 1단계(처음, 빈칸 문구) → 2단계 → '선물하기' → 내 예매의 선물 안내
+  await logIn(page, sender);
+  for (const { venue, id } of reservations) {
+    await page.goto(`/reservations/${id}`);
+    const detailScreen = screenRegion(page, '예매 상세');
+    const guide = detailScreen.getByRole('listitem');
+    await expect(guide).toHaveText(DETAIL_GUIDE);
+    await expectNoHorizontalScroll(page, `예매 상세(${venue})`);
+    expect(await overflowing(guide), `예매 상세(${venue}): 화면 폭을 넘거나 글자가 넘친 안내`).toEqual([]);
+
+    await detailScreen.getByRole('button', { name: '선물하기', exact: true }).click();
+    const nicknameStep = appDialog(page, '예매 선물하기');
+    const nicknameField = nicknameStep.getByLabel('받는 분 닉네임', { exact: true });
+    await expect(nicknameField).toBeFocused();
+    await expectNoHorizontalScroll(page, `선물 창 1단계(${venue})`);
+    expect(await outsideScreen(nicknameStep), `선물 창 1단계(${venue}): 창이 화면 폭을 넘음`).toBeNull();
+    expect(await overflowing(nicknameStep.getByRole('button')), `선물 창 1단계(${venue}): 넘친 버튼`).toEqual([]);
+    // 빈칸으로 '다음': 안내 글자 아래에 문구가 하나 더 뜬다(창이 가장 길어지는 1단계, spec 7.12).
+    await nicknameStep.getByRole('button', { name: '다음', exact: true }).click();
+    await expect(nicknameField).toHaveAccessibleDescription('한글·영문·숫자 2~10자 받는 분 닉네임을 입력해 주세요.');
+    await expectNoHorizontalScroll(page, `선물 창 1단계(${venue}, 칸 아래 문구)`);
+    expect(await outsideScreen(nicknameStep), `선물 창 1단계(${venue}, 칸 아래 문구): 창이 화면 폭을 넘음`).toBeNull();
+
+    await nicknameField.fill(recipient.nickname);
+    await nicknameStep.getByRole('button', { name: '다음', exact: true }).click();
+    const confirmStep = appDialog(page, `${recipient.nickname}님에게 선물할까요?`);
+    await expect(confirmStep.getByRole('button', { name: '이전', exact: true })).toBeFocused();
+    await expectNoHorizontalScroll(page, `선물 창 2단계(${venue})`);
+    expect(await outsideScreen(confirmStep), `선물 창 2단계(${venue}): 창이 화면 폭을 넘음`).toBeNull();
+    expect(await overflowing(confirmStep.getByRole('heading')), `선물 창 2단계(${venue}): 넘친 제목`).toEqual([]);
+    expect(await overflowing(confirmStep.getByRole('button')), `선물 창 2단계(${venue}): 넘친 버튼`).toEqual([]);
+    await confirmStep.getByRole('button', { name: '선물하기', exact: true }).click();
+
+    const myScreen = screenRegion(page, '내 예매');
+    const notice = myScreen.getByRole('status').filter({ hasText: '선물했습니다.' });
+    await expect(notice).toHaveText(`${recipient.nickname}님에게 예매를 선물했습니다.`);
+    await expectNoHorizontalScroll(page, `내 예매(${venue}의 선물 안내)`);
+    expect(await overflowing(notice), `내 예매(${venue}): 화면 폭을 넘거나 글자가 넘친 선물 안내`).toEqual([]);
+  }
+
+  // 받는 사람: 내 예매(꼬리표가 있는 카드가 공연장 수만큼) → 공연장마다 예매 상세(꼬리표가 있는 티켓 카드, 다시 선물 안내, 아래 안내 네 줄) → 확인 창(환불받는 사람)
+  await logOut(page);
+  await logIn(page, recipient);
+  await page.goto('/reservations');
+  const myScreen = screenRegion(page, '내 예매');
+  const cards = myScreen.getByRole('listitem').getByRole('link');
+  await expect(cards).toHaveCount(reservations.length);
+  const cardTags = myScreen.getByText(`${sender.nickname}님이 보낸 선물`, { exact: true });
+  await expect(cardTags).toHaveCount(reservations.length);
+  await expectNoHorizontalScroll(page, '받는 사람의 내 예매');
+  expect(await overflowing(cards), '받는 사람의 내 예매: 화면 폭을 넘거나 글자가 넘친 카드').toEqual([]);
+  expect(await overflowing(cardTags), '받는 사람의 내 예매: 화면 폭을 넘거나 글자가 넘친 꼬리표').toEqual([]);
+  for (const [index] of reservations.entries()) {
+    expect(await clippedByAncestor(cardTags.nth(index)), `받는 사람의 내 예매: 잘린 꼬리표 ${index + 1}`).toBeNull();
+  }
+
+  for (const { venue, id } of reservations) {
+    const detail = await getReservationDetail(request, recipient, id);
+    await page.goto(`/reservations/${id}`);
+    const detailScreen = screenRegion(page, '예매 상세');
+    const ticket = detailScreen.getByRole('article', { name: detail.performance.title, exact: true });
+    const ticketTag = ticket.getByText(`${sender.nickname}님이 보낸 선물`, { exact: true });
+    await expect(ticketTag).toBeVisible();
+    await expect(detailScreen.getByRole('alert')).toHaveText('선물받은 예매는 다시 선물할 수 없습니다.');
+    await expect(detailScreen.getByRole('listitem')).toHaveText(DETAIL_GUIDE);
+    await expectNoHorizontalScroll(page, `받은 예매의 예매 상세(${venue})`);
+    expect(await overflowing(ticket), `받은 예매의 예매 상세(${venue}): 화면 폭을 넘거나 글자가 넘친 티켓 카드`).toEqual([]);
+    expect(await clippedByAncestor(ticket), `받은 예매의 예매 상세(${venue}): 무대에 잘린 티켓 카드`).toBeNull();
+    expect(await overflowing(ticketTag), `받은 예매의 예매 상세(${venue}): 글자가 넘친 꼬리표`).toEqual([]);
+    expect(await clippedByAncestor(ticketTag), `받은 예매의 예매 상세(${venue}): 잘린 꼬리표`).toBeNull();
+    const actions = detailScreen.getByRole('button');
+    await expect(actions).toHaveText(['예매 취소', '좌석 보기', '선물하기']);
+    expect(await notInOneRow(actions), `받은 예매의 예매 상세(${venue}): 한 줄이 아닌 버튼`).toEqual([]);
+    expect(await overflowing(actions), `받은 예매의 예매 상세(${venue}): 화면 폭을 넘거나 글자가 넘친 버튼`).toEqual([]);
+    expect(await overflowing(detailScreen.getByRole('listitem')), `받은 예매의 예매 상세(${venue}): 넘친 안내`).toEqual([]);
+
+    // 받은 예매의 확인 창: 환불 금액 아래에 결제한 사람(10자 닉네임)이 더해진다. 닫기만 한다.
+    await detailScreen.getByRole('button', { name: '예매 취소', exact: true }).click();
+    const confirm = appDialog(page, '예매를 취소할까요?');
+    await expect(confirm.getByText(`환불은 결제한 ${sender.nickname}님에게 됩니다.`, { exact: true })).toBeVisible();
+    await expectNoHorizontalScroll(page, `받은 예매의 확인 창(${venue})`);
+    expect(await outsideScreen(confirm), `받은 예매의 확인 창(${venue}): 창이 화면 폭을 넘음`).toBeNull();
+    expect(await overflowing(confirm.getByRole('button')), `받은 예매의 확인 창(${venue}): 넘친 버튼`).toEqual([]);
+    await confirm.getByRole('button', { name: '닫기', exact: true }).click();
+    await expect(confirm).toHaveCount(0);
   }
 });

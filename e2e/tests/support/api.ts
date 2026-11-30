@@ -175,6 +175,8 @@ export interface ReservationDetail {
   cancellation: 'AVAILABLE' | 'ON_SITE' | 'CLOSED';
   /** 그 공연의 모든 좌석 위치(상태 없음) */
   seatMap: { id: number; row: string; number: number; gridRow: number; gridColumn: number }[];
+  /** 선물받은 예매면 보낸 사람(결제한 사람)의 닉네임, 아니면 null(R10) */
+  giftedBy: string | null;
 }
 
 /** account의 예매 상세 API(spec 6.14). 화면이 보여 준 예매번호·금액·배치도를 실제 서버의 값과 맞춰 볼 때 쓴다. */
