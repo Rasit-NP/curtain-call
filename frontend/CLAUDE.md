@@ -22,7 +22,7 @@
 
 ## 구조
 
-- `src/api/`: API 클라이언트. `fetch` 호출은 여기서만 한다.
+- `src/api/`: API 클라이언트. `fetch` 호출과 `EventSource`(좌석 알림, `seatEvents.ts`)는 여기서만 쓴다. 밖에서 쓰면 린트가 막는다.
 - `src/auth/`: 로그인 상태와 토큰·닉네임 저장, 로그인·회원가입 화면의 돌아갈 화면(`loginRedirect.ts`)
 - `src/pages/`: 라우트 단위 화면(로그인, 회원가입, 공연 목록, 작품 화면(회차 선택), 좌석 선택, 결제·예매 확인, 내 예매, 예매 상세). 회원가입 칸 검사 규칙은 `src/pages/signup/signupRules.ts`이고,
   닉네임 규칙(`isValidNickname`, `NICKNAME_HINT`)은 예매 상세의 선물 창(`src/pages/reservations/GiftDialog.tsx`)도 함께 쓴다(결정 0420)
@@ -32,7 +32,7 @@
 - `src/styles/`: 디자인 토큰(`tokens.css`), 전역 기본 스타일(`global.css`), 대비 계산(`contrast.ts`)과 토큰 검사(`tokens.test.ts`)
 - `public/posters/`: 작품 포스터 SVG와 기본 이미지(`default.svg`). 빌드 결과 `/posters/...`에 그대로 나간다(결정 0286). 작품과 포스터 경로는 백엔드가 정하고,
   백엔드 `PosterFilesTest`와 `src/components/posterFiles.test.ts`가 파일이 있는지 본다(결정 0333).
-- `src/test/`: 테스트 설정, MSW 핸들러, 테스트 데이터 생성 함수
+- `src/test/`: 테스트 설정, MSW 핸들러, 테스트 데이터 생성 함수, 흉내 EventSource(`eventSource.ts`), 좌석 선택 화면 테스트 도우미(`seatPage.ts`)
 - `Dockerfile`, `Caddyfile`, `scripts/check-image.sh`: 운영 웹 이미지와 그 확인 스크립트(아래 '운영 이미지')
 
 ## API 연동
@@ -41,6 +41,10 @@
   환경변수 `CURTAINCALL_API_TARGET`이 있으면 그곳으로 넘긴다. E2E가 자기가 띄운 백엔드로 바꿀 때 쓴다(결정 0161·0162).
   운영에서는 웹 이미지의 Caddy가 같은 출처에서 `/api`를 백엔드로 넘긴다(`docs/spec.md` 7.9).
 - 오류는 응답 본문(`ProblemDetail`)의 `code`로 구분한다. 사용자에게 보여 줄 문구는 code별로 한 파일에 모은다.
+- 좌석 선택 화면은 좌석 알림(`GET /api/performances/{id}/seat-events`, SSE)에 EventSource로 연결한다(R11, `docs/spec.md` 6.16·7.2). 공개 API라 토큰을 붙이지 않는다(R6).
+  상태와 그 바뀜(공연 상세와 알림의 순서, 잡힘 안내, 선점 요청 중, started)은 `src/pages/seat/seatScreen.ts`의 reducer,
+  연결·다시 연결(1·2·4·8초 뒤 15초마다 + 0~1초 무작위, online·탭 보임이면 바로)·끊김 안내 5초는 `useSeatEvents.ts`다(결정 0442·0460).
+  폴링은 하지 않는다. 6.3은 화면을 열 때, 알림 연결이 열릴 때(맞추기), `409 SEAT_ALREADY_HELD` 뒤에만 부른다.
 - `401 AUTH_REQUIRED`를 받으면 저장된 토큰을 지우고 로그인 화면으로 보낸다.
   로그인 실패(`401 INVALID_CREDENTIALS`)에는 적용하지 않고, 로그인 화면에 안내 문구만 보여 준다(`docs/spec.md`).
 
@@ -65,6 +69,8 @@
 
 - 버튼과 입력은 역할과 이름으로 찾을 수 있게 만든다(`<button>`, `<label>` 사용). 단위 테스트와 E2E가 이 이름으로 요소를 찾는다.
 - 좌석 버튼의 접근성 이름에는 좌석 표시 이름과 상태를 넣는다. 예: `A3 선택 가능`, `A3 선택됨`, `A4 선택 불가`(`docs/spec.md` 7.2)
+- 좌석 선택 화면의 잡힘 안내('{좌석} 좌석을 다른 고객이 먼저 선택해 선택에서 뺐습니다.')는 안내 문구와 같은 `role="alert"` 상자의 마지막 줄이고,
+  끊김 안내('실시간 좌석 반영이 끊겼습니다. 다시 연결하는 중입니다.')는 배치도와 요약 위의 `role="status"`다(R11, 결정 0440·0460).
 - 공연 목록의 작품 카드는 카드 전체가 작품 화면 링크이고 이름은 작품 제목이다(`docs/spec.md` 7.7).
   내 예매의 예매 카드도 카드 전체가 예매 상세(`/reservations/{id}`) 링크이고, 이름은 카드의 글자(제목, 일시·장소, 좌석, 금액)다(`docs/spec.md` 7.4).
   선물받은 예매(`giftedBy`가 있음)는 제목 위에 '{보낸 사람 닉네임}님이 보낸 선물' 꼬리표가 있어 링크 이름이 그것으로 시작한다(R10).
@@ -91,12 +97,14 @@
 ## 운영 이미지
 
 - `Dockerfile`: Node(루트 `.nvmrc`와 같은 판)로 빌드하고 Caddy 이미지에 `dist`와 `Caddyfile`을 넣는다. 두 베이스 이미지는 판과 다이제스트로 고정한다(결정 0223).
-- `Caddyfile`: 화면 경로는 `index.html`로 대체(새로 고침 포함), `/api/*`만 백엔드로 넘긴다. `/assets/*`(글꼴 조각 포함, 1년 캐시)와 `/posters/*`(매번 확인)는 파일 그대로 주고 없으면 404다. 환경변수 두 개를 받는다.
+- `Caddyfile`: 화면 경로는 `index.html`로 대체(새로 고침 포함), `/api/*`만 백엔드로 넘긴다. 압축할 글자 응답 종류를 직접 적어 좌석 알림(`text/event-stream`)은 압축하지 않는다(결정 0462).
+  새 글자 응답 종류가 생기면 그 목록에 더한다. `/assets/*`(글꼴 조각 포함, 1년 캐시)와 `/posters/*`(매번 확인)는 파일 그대로 주고 없으면 404다. 환경변수 두 개를 받는다.
   - `CURTAINCALL_SITE_ADDRESS`: 사이트 주소. 도메인을 주면 HTTPS 인증서를 자동으로 받고(포트 80·443을 열고 `/data`를 볼륨으로 남긴다) HTTP는 HTTPS로 보낸다. 없으면 `:80`(HTTP만).
   - `CURTAINCALL_API_UPSTREAM`: 백엔드 주소(호스트:포트). 없으면 `backend:8080`.
 - 만들기: `frontend/`에서 `docker build -t curtain-call-web .`
 - 확인: `frontend/`에서 `./scripts/check-image.sh`(20초 남짓, Docker 필요). 이미지를 만들고 흉내 백엔드와 함께 빈 포트에 띄워
-  화면 경로·새로 고침, 산출물·캐시, 글꼴(`font/woff2`), 포스터(`image/svg+xml`, 없으면 404), `/api` 프록시(경로·쿼리·메서드·헤더·본문, `/actuator`는 넘기지 않음), 보안 헤더, 백엔드가 꺼졌을 때 502,
+  화면 경로·새로 고침, 산출물·캐시·압축, 글꼴(`font/woff2`), 포스터(`image/svg+xml`, 없으면 404), `/api` 프록시(경로·쿼리·메서드·헤더·본문, `/actuator`는 넘기지 않음),
+  좌석 알림(흉내 SSE 서버가 연결을 연 채 보낸 이벤트가 바로 오고 `Content-Encoding`이 없음), 보안 헤더, 백엔드가 꺼졌을 때 502,
   사이트 주소를 줬을 때 HTTPS를 확인하고 모두 지운다. `Dockerfile`이나 `Caddyfile`을 바꾸면 돌린다. `verify.sh`에는 들어 있지 않다.
 - 실제 백엔드와 확인할 때는 사람이 띄운 8080 백엔드나 개발 DB(5432)를 쓰지 않는다. 지금 코드의 백엔드를 빈 포트에 띄우고(`backend/`에서
   `./gradlew bootE2eRun --args='--server.address=127.0.0.1 --server.port=<포트>'`, 실행마다 임시 DB) 이미지를
@@ -107,6 +115,9 @@
 - 사용자 관점에서 검증한다. `getByRole`, `getByLabelText`로 요소를 찾고 `user-event`로 조작한다.
   상태 변수나 CSS 클래스 같은 구현 세부는 검사하지 않는다.
 - API는 MSW로 흉내 낸다. 실패 응답(401, 409, 500)과 느린 응답도 핸들러로 만들어 검증한다.
+- 좌석 알림은 흉내 EventSource(`src/test/eventSource.ts`, `setup.ts`가 전역으로 둔다)로 본다. 연결은 저절로 열리지 않고 테스트가 `open()`·`emit()`·`fail()`로 서버 쪽 일을 일으킨다.
+  테스트가 끝날 때 닫히지 않은 연결이 있으면 실패한다. 시간 경계(끊김 안내 5초, 다시 연결 간격)는 `vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })`와
+  `act(() => vi.advanceTimersByTimeAsync(ms))`로 보고, 그동안은 user-event 대신 `fireEvent`를 쓴다(React Testing Library의 `setTimeout(0)` 대기가 멈춘다, 결정 0461).
 - 화면마다 정상 흐름, 입력 검증(예: 5번째 좌석 선택 막기), 오류 코드별 안내 문구, 로딩 상태를 검증한다.
 - 테스트 이름은 관련 규칙이 있으면 규칙 번호로 시작한다. 예: `R2: 5번째 좌석은 선택할 수 없다`
 - 커버리지에서 `src/test/`, `src/main.tsx`, 타입 정의 파일(`*.d.ts`)은 뺀다.
