@@ -17,6 +17,7 @@ export const ERROR_CODES = [
   'USERNAME_TAKEN',
   'NICKNAME_TAKEN',
   'INTERNAL_ERROR',
+  'CONNECTION_LIMIT_EXCEEDED',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

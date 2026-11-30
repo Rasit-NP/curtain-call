@@ -94,16 +94,15 @@
 | 409 | `SEAT_ALREADY_HELD` | 이미 선점되거나 판매된 좌석 (R1) |
 | 409 | `HOLD_LIMIT_EXCEEDED` | 4석 초과 (R2), 예매 선물로 받는 사람이 4석 초과 (R10) |
 | 409 | `HOLD_EXPIRED` | 만료된 선점으로 결제 (R4) |
-| 409 | `PERFORMANCE_STARTED` | 이미 시작한 공연의 좌석 조회, 선점, 결제, 예매 취소, 예매 선물 (R7) |
+| 409 | `PERFORMANCE_STARTED` | 이미 시작한 공연의 좌석 조회, 선점, 결제, 예매 취소, 예매 선물, 좌석 알림 연결 (R7) |
 | 409 | `CANCEL_DEADLINE_PASSED` | 공연 시작 20분 전부터 시작 전까지의 예매 취소 (R9) |
 | 409 | `REGIFT_NOT_ALLOWED` | 선물받은 예매를 다시 선물 (R10) |
 | 409 | `USERNAME_TAKEN` | 이미 있는 아이디로 회원가입 (R8) |
 | 409 | `NICKNAME_TAKEN` | 이미 있는 닉네임으로 회원가입 (R8) |
 | 500 | `INTERNAL_ERROR` | 예상하지 못한 오류 |
+| 503 | `CONNECTION_LIMIT_EXCEEDED` | 이 서버의 좌석 알림 연결 수가 한도에 닿음 (R11) |
 
 새 코드가 필요하면 이 표에 먼저 추가하고 PR 본문에 적는다.
-좌석 알림(R11)의 새 코드 `503 CONNECTION_LIMIT_EXCEEDED`(서버의 알림 연결 수가 한도에 닿음)는 명세 6.16에 먼저 정했고,
-백엔드 Issue가 백엔드 `ErrorCode`·프론트엔드 문구와 함께 이 표에 더한다(두 영역의 테스트가 이 표를 읽어, 표만 먼저 바꾸면 실패한다). `PERFORMANCE_STARTED`의 상황에 '좌석 알림 연결'을 더하는 것도 그때 한다.
 백엔드 `ErrorCodeTest`와 프론트엔드 `errorMessages.test.ts`가 이 표를 읽으므로, 표·백엔드 `ErrorCode`·프론트엔드 코드 목록과 문구는 같은 PR에서 함께 바꾼다.
 
 ## 명령
