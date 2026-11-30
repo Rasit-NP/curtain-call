@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { USER, type NewAccount } from './support/accounts';
-import { getReservationDetail, listPerformances, listWorks, reserveSeats, resetData, signUp, type Seat } from './support/api';
-import { appDialog, dateButtons, logIn, logOut, screenRegion, seatButton, seatList, timeLinks, workStrip } from './support/ui';
+import { OTHER_USER, USER, type NewAccount } from './support/accounts';
+import { getReservationDetail, holdSeats, listPerformances, listWorks, reserveSeats, resetData, signUp, type Seat } from './support/api';
+import { appDialog, dateButtons, logIn, logOut, screenRegion, seatButton, seatList, seatName, timeLinks, workStrip } from './support/ui';
 
 // 시나리오 5(대응표 'E2E 시나리오 대응'): 휴대폰 폭(360px)의 반응형(Issue #84, 결정 0281·0285)
 
@@ -468,5 +468,89 @@ test("360px 폭: 선물 창의 두 단계, '…님이 보낸 선물'이 있는 �
     expect(await overflowing(confirm.getByRole('button')), `받은 예매의 확인 창(${venue}): 넘친 버튼`).toEqual([]);
     await confirm.getByRole('button', { name: '닫기', exact: true }).click();
     await expect(confirm).toHaveCount(0);
+  }
+});
+
+/** 좌석 알림 경로(spec 6.16). 끊김 안내를 띄우려고 이 경로만 막는다(시나리오 2와 같은 방법, 결정 0463·0470). */
+const SEAT_EVENTS = '**/api/performances/*/seat-events';
+
+const DISCONNECTED = '실시간 좌석 반영이 끊겼습니다. 다시 연결하는 중입니다.';
+
+test('360px 폭: 좌석 선택의 끊김 안내(배치도 위)와 두 줄 안내(다른 안내 + 잡힘 안내, 아래 고정 바 안)가 가로로 넘치거나 잘리지 않는다(Issue #124)', async ({
+  page,
+  request,
+}) => {
+  const performances = await listPerformances(request);
+  const perVenue = [...new Map(performances.map((performance) => [performance.venue, performance])).values()];
+  expect(perVenue.length, '공연장 수').toBeGreaterThanOrEqual(2);
+  await logIn(page, USER);
+
+  // 끊김 안내: 이 화면에서만 좌석 알림 경로를 막으면, 화면을 연 지 5초가 넘을 때 배치도 위에 뜬다(spec 7.2 '끊김 안내').
+  // 안내는 배치도 위의 화면 폭 한 줄 상자라 공연장마다 같은 글자·폭이므로 첫 공연장에서만 본다(5초를 실제로 기다린다, 결정 0470).
+  const seatEventRequests: string[] = [];
+  await page.route(SEAT_EVENTS, async (route) => {
+    seatEventRequests.push(route.request().url());
+    await route.abort();
+  });
+  await page.goto(`/performances/${perVenue[0].id}`);
+  const firstScreen = screenRegion(page, '좌석 선택');
+  await expect(firstScreen.getByRole('group', { name: '좌석' }).getByRole('button').first()).toBeVisible();
+  await expect.poll(() => seatEventRequests.length).toBeGreaterThan(0);
+  const disconnected = firstScreen.getByRole('status').filter({ hasText: DISCONNECTED });
+  // 고정 대기가 아니라, 5초 뒤 뜨는 안내를 기본(5초)보다 긴 시간 동안 기다린다.
+  await expect(disconnected).toHaveText(DISCONNECTED, { timeout: 15_000 });
+  await expect(disconnected).toBeInViewport({ ratio: 1 });
+  await expectNoHorizontalScroll(page, `좌석 선택(${perVenue[0].venue}, 끊김 안내)`);
+  expect(await overflowing(disconnected), `좌석 선택(${perVenue[0].venue}): 화면 폭을 넘거나 글자가 넘친 끊김 안내`).toEqual([]);
+  expect(await clippedByAncestor(disconnected), `좌석 선택(${perVenue[0].venue}): 잘린 끊김 안내`).toBeNull();
+  await page.unroute(SEAT_EVENTS);
+
+  // 두 줄 안내: 4석을 고르고 5번째를 눌러 한도 안내를 띄운 뒤, 다른 사용자가 고른 좌석 하나를 선점하면 그 아래 줄에 잡힘 안내가 더해진다(spec 7.2, 결정 0440 11번).
+  // 잡힌 좌석의 이름과 바에 남은 좌석 글자가 공연장마다 달라 공연장마다 본다. 좌석 알림은 막지 않는다.
+  for (const performance of perVenue) {
+    const seats = performance.availableSeats.slice(0, 5);
+    expect(seats.length, `좌석 선택(${performance.venue}): 빈 좌석 수`).toBe(5);
+    await page.goto(`/performances/${performance.id}`);
+    const seatScreen = screenRegion(page, '좌석 선택');
+    for (const seat of seats.slice(0, 4)) {
+      await seatButton(page, seat, '선택 가능').click();
+      await expect(seatButton(page, seat, '선택됨')).toBeVisible();
+    }
+    await seatButton(page, seats[4], '선택 가능').click();
+    const notice = seatScreen.getByRole('alert');
+    const limitLine = notice.getByText('한 공연에서 최대 4석까지 예매할 수 있습니다.', { exact: true });
+    await expect(limitLine).toBeVisible();
+
+    const taken = seats[1];
+    await holdSeats(request, OTHER_USER, performance.id, [taken.id]);
+    const takenLine = notice.getByText(`${seatName(taken)} 좌석을 다른 고객이 먼저 선택해 선택에서 뺐습니다.`, { exact: true });
+    await expect(takenLine).toBeVisible();
+    await expect(seatButton(page, taken, '선택 불가')).toBeDisabled();
+    const remaining = seats.slice(0, 4).filter((seat) => seat.id !== taken.id);
+    await expect(seatScreen.getByText(`선택한 좌석 ${seatList(remaining)}`, { exact: true })).toBeVisible();
+
+    // 잡힘 안내는 한도 안내 아래 줄이다.
+    const limitBox = await limitLine.boundingBox();
+    const takenBox = await takenLine.boundingBox();
+    expect(takenBox!.y, `좌석 선택(${performance.venue}): 잡힘 안내가 한도 안내 아래 줄`).toBeGreaterThanOrEqual(limitBox!.y + limitBox!.height);
+
+    // 맨 위와 끝까지 스크롤한 뒤: 두 줄 안내와 바의 버튼이 화면 안에 다 보이고, 넘치거나 잘리지 않는다.
+    const submit = seatScreen.getByRole('button', { name: '좌석 선택 완료' });
+    for (const where of ['맨 위', '끝까지 스크롤']) {
+      if (where === '끝까지 스크롤') {
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        await expect
+          .poll(() => page.evaluate(() => Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight))
+          .toBe(true);
+      }
+      const label = `좌석 선택(${performance.venue}, 두 줄 안내, ${where})`;
+      for (const part of [notice, submit]) await expect(part).toBeInViewport({ ratio: 1 });
+      await expectNoHorizontalScroll(page, label);
+      expect(await overflowing(notice), `${label}: 화면 폭을 넘거나 글자가 넘친 안내`).toEqual([]);
+      for (const line of [limitLine, takenLine]) {
+        expect(await overflowing(line), `${label}: 글자가 넘친 줄`).toEqual([]);
+        expect(await clippedByAncestor(line), `${label}: 잘린 줄`).toBeNull();
+      }
+    }
   }
 });
