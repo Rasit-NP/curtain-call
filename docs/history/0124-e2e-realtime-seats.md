@@ -1,7 +1,7 @@
 # #124 E2E 좌석 실시간 반영(R11): 다른 사용자의 선점·해제가 새로고침 없이 좌석 화면에 보임, 360px 끊김 안내·두 줄 안내
 
 - 기간: 2026-12-01 ~
-- Issue: [#124](https://github.com/Rasit-NP/curtain-call/issues/124), PR: (만든 뒤 적음)
+- Issue: [#124](https://github.com/Rasit-NP/curtain-call/issues/124), PR: [#125](https://github.com/Rasit-NP/curtain-call/pull/125)
 - 관련 결정: 새 [0470](../decisions/0470-e2e-realtime-seats.md)(에이전트 결정). 사람이 정한 [0440](../decisions/0440-realtime-seats-adopted.md)(R11 정책·문구),
   #118의 에이전트 결정 [0442](../decisions/0442-seat-event-screen.md)(화면의 연결·맞추기·프록시)·[0443](../decisions/0443-r11-test-matrix.md)(E2E 범위),
   #121의 [0463](../decisions/0463-e2e-scenario2-blocks-seat-events.md)(시나리오 2는 좌석 알림 경로를 막음), 기존 [0163](../decisions/0163-e2e-test-writing.md)·[0390](../decisions/0390-e2e-reservation-cancel.md)·[0430](../decisions/0430-e2e-gift.md)을 따른다
@@ -70,7 +70,7 @@
 
 ## 리뷰
 
-- (PR을 만든 뒤 사람이 요청하면 `/code-review low`)
+- 사람이 요청하면 `/code-review low`(테스트만 더함)로 한다. 아직 요청 없음.
 
 ## 결과
 
