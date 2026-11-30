@@ -170,6 +170,16 @@ describe('좌석 선택 화면: 좌석 알림 연결(R11)', () => {
     expect(openEventSources()).toHaveLength(0);
   });
 
+  it('좌석이 하나도 없는 공연은 알릴 좌석이 없어 연결을 닫는다', async () => {
+    saveAccessToken('token-1');
+    detailSequence(detailResponse({ seats: [] }));
+
+    renderApp(SEAT_PAGE_PATH);
+
+    await waitFor(() => expect(page().getByRole('status')).toHaveTextContent('좌석 정보가 없습니다.'));
+    expect(openEventSources()).toHaveLength(0);
+  });
+
   it('화면을 열 때 공연 상세가 그 밖의 오류면 지금처럼 문구만 보여 주고, 연결을 닫아 좌석을 다시 불러오지 않는다', async () => {
     saveAccessToken('token-1');
     const calls = detailSequence(() => problem(500, 'INTERNAL_ERROR'), detailResponse());
@@ -218,9 +228,10 @@ describe('좌석 선택 화면: 맞추기(R11)', () => {
     await waitFor(() => expect(calls.count).toBe(2));
 
     emitSeats({ A3: 'AVAILABLE', A4: 'HELD' });
-    emitSeats({ A4: 'AVAILABLE' });
 
     // 응답 전에는 받은 알림을 그리지 않는다.
+    expect(seat('A4 선택 가능')).toBeEnabled();
+    emitSeats({ A4: 'AVAILABLE' });
     expect(seat('A4 선택 가능')).toBeEnabled();
     expect(seat('A5 선택 가능')).toBeEnabled();
 
@@ -645,7 +656,11 @@ describe('좌석 선택 화면: 공연 시작(R7, started)', () => {
     expect(alertLines()).toEqual([HOLD_LIMIT, taken('A4')]);
     const source = liveEventSource();
 
-    emitStarted();
+    act(() => {
+      source.emit('started', {});
+      // 서버가 이어서 연결을 닫는다. 화면은 started를 받자마자 닫아 그 끊김을 다시 연결할 일로 받지 않는다.
+      expect(source.closed).toBe(true);
+    });
 
     expect(alertLines()).toEqual([STARTED]);
     expect(page().getByRole('link', { name: '공연 목록' })).toHaveAttribute('href', '/');
@@ -870,6 +885,38 @@ describe('좌석 선택 화면: 다시 연결(R11)', () => {
     await advance(1);
     expect(eventSources()).toHaveLength(3);
     open();
+  });
+
+  it('R11: 지난 연결로 보낸 맞추기의 응답이 다시 연결한 뒤에 오면, 그 연결로 맞춘 것으로 보지 않는다(끊김 안내·간격 그대로)', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    useFakeTimers();
+    saveAccessToken('token-1');
+    const { open, opened } = gate();
+    const calls = detailSequence(detailResponse(), async () => {
+      await opened;
+      return HttpResponse.json(layoutDetail({ A2: 'HELD' }));
+    });
+    renderApp(SEAT_PAGE_PATH);
+    await advance(0);
+    act(() => liveEventSource().open());
+    await advance(0);
+    expect(calls.count).toBe(2);
+    act(() => liveEventSource().fail());
+    await advance(1000);
+    expect(eventSources()).toHaveLength(2);
+
+    // 첫 연결로 보낸 맞추기의 응답이 이제 온다. 좌석은 반영하지만 두 번째 연결은 아직 맞추지 않았다.
+    open();
+    await advance(0);
+    expect(seat('A2 선택 불가')).toBeDisabled();
+
+    act(() => liveEventSource().fail());
+    await advance(1999);
+    expect(eventSources()).toHaveLength(2);
+    await advance(1);
+    expect(eventSources()).toHaveLength(3);
+    await advance(2000);
+    expect(disconnectedNotice()).toBeDefined();
   });
 
   it('R11: 기다리는 동안 브라우저가 다시 온라인이 되면(online) 바로 다시 연결한다', async () => {
