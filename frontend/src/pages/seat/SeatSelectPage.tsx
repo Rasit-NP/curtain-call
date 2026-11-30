@@ -268,8 +268,8 @@ function SeatSelection({ performance, selectedIds, busy, started, notice, discon
                 <p key={index}>{errorMessage(code)}</p>
               ))}
               {takenSeats.length > 0 && (
-              <p key="taken">{formatSeats(takenSeats)} 좌석을 다른 고객이 먼저 선택해 선택에서 뺐습니다.</p>
-            )}
+                <p key="taken">{formatSeats(takenSeats)} 좌석을 다른 고객이 먼저 선택해 선택에서 뺐습니다.</p>
+              )}
             </div>
           )}
           {notice?.codes.some(leadsToList) && (
