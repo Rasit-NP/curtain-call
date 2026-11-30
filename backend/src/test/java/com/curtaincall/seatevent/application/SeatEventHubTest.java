@@ -84,17 +84,18 @@ class SeatEventHubTest {
         }
 
         @Test
-        @DisplayName("R7: 연결하는 순간 시작 시각과 같거나 지났으면 409 PERFORMANCE_STARTED이고 연결로 세지 않는다(처음 읽는 공연과 이미 있는 공연)")
-        void startedPerformanceIsRejected() {
-            long other = db.performance(STARTS_AT);
-            hub.connect(performance, new FakeSink());
+        @DisplayName("R7: 요청 검사(409) 뒤 등록하는 사이에 시작 시각이 지났으면 연결하고, 곧바로 started를 보낸 뒤 닫는다(연결 중에 시작한 것과 같다)")
+        void startedWhileConnecting() {
             clock.setInstant(STARTS_AT);
+            FakeSink sink = new FakeSink();
 
-            assertThatThrownBy(() -> hub.connect(performance, new FakeSink()))
-                    .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.errorCode()).isEqualTo(ErrorCode.PERFORMANCE_STARTED));
-            assertThatThrownBy(() -> hub.connect(other, new FakeSink()))
-                    .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.errorCode()).isEqualTo(ErrorCode.PERFORMANCE_STARTED));
-            assertThat(hub.connectionCount()).isEqualTo(1);
+            hub.connect(performance, sink);
+            assertThat(hub.nextDue()).contains(STARTS_AT);
+            hub.runDue();
+
+            assertThat(sink.frames).containsExactly(": connected\n\n", "event: started\ndata: {}\n\n");
+            assertThat(sink.closed).isTrue();
+            assertThat(hub.connectionCount()).isZero();
         }
 
         @Test
@@ -134,6 +135,32 @@ class SeatEventHubTest {
             hub.connect(other, new FakeSink());
 
             assertThat(hub.connectionCount()).isEqualTo(3);
+        }
+
+        @Test
+        @DisplayName("연결 수가 한도면 처음 연결하는 공연도 503 CONNECTION_LIMIT_EXCEEDED이고 그 공연의 좌석을 읽지 않는다")
+        void connectionLimitForNewPerformance() {
+            for (int i = 0; i < 3; i++) {
+                hub.connect(performance, new FakeSink());
+            }
+            long other = db.performance(STARTS_AT);
+
+            assertThatThrownBy(() -> hub.connect(other, new FakeSink()))
+                    .isInstanceOfSatisfying(ApiException.class,
+                            ex -> assertThat(ex.errorCode()).isEqualTo(ErrorCode.CONNECTION_LIMIT_EXCEEDED));
+            assertThat(db.loads).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("연결하자마자 ': connected' 쓰기가 실패하면(그 사이 화면이 닫힘) 연결로 세지 않고, 그 공연의 다른 연결이 없으면 상태도 지운다")
+        void connectedWriteFailure() {
+            FakeSink gone = new FakeSink();
+            gone.failing = true;
+
+            hub.connect(performance, gone);
+
+            assertThat(hub.connectionCount()).isZero();
+            assertThat(hub.nextDue()).isEmpty();
         }
 
         @Test
@@ -325,6 +352,40 @@ class SeatEventHubTest {
 
             assertThat(sink.events()).containsExactly(seats(a3, "HELD"));
         }
+
+        @Test
+        @DisplayName("R11: 읽기에 실패한 뒤 1초 안에 받은 변경은 바로 읽지 않고 다시 읽을 때 함께 보낸다(앞서 보낸 알림이 있어도 다시 읽는 시각까지 기다린다)")
+        void changesDuringRetryWait() {
+            FakeSink sink = oldConnection();
+            db.hold(a2, T0.plus(FIVE_MINUTES));
+            notifyChanged(performance, a2);
+            clock.setInstant(T0.plusSeconds(2));
+            db.hold(a3, T0.plus(FIVE_MINUTES));
+            db.failNextRead = true;
+            notifyChanged(performance, a3);
+            assertThat(hub.nextDue()).contains(T0.plusSeconds(3));
+
+            clock.setInstant(T0.plusMillis(2500));
+            db.hold(a5, T0.plus(FIVE_MINUTES));
+            notifyChanged(performance, a5);
+            assertThat(db.reads).as("다시 읽는 시각 전에는 읽지 않는다").isEqualTo(2);
+
+            clock.setInstant(T0.plusSeconds(3));
+            hub.runDue();
+            assertThat(sink.events()).containsExactly(seats(a2, "HELD"), seats(a3, "HELD", a5, "HELD"));
+        }
+
+        @Test
+        @DisplayName("R11: 알림의 좌석이 그 공연에 없으면(읽은 좌석이 없으면) 새 연결에도 아무것도 보내지 않는다")
+        void unknownSeatsAreNotSent() {
+            FakeSink fresh = new FakeSink();
+            hub.connect(performance, fresh);
+
+            notifyChanged(performance, 999L);
+
+            assertThat(fresh.events()).isEmpty();
+            assertThat(db.reads).isEqualTo(1);
+        }
     }
 
     @Nested
@@ -462,6 +523,39 @@ class SeatEventHubTest {
         }
 
         @Test
+        @DisplayName("R7: 시작 시각이 지났는데 아직 started를 보내기 전이면(보낸 알림이 없어도) 그 뒤 받은 좌석 변화와 다시 맞추기는 보내지 않고 started만 간다")
+        void changesBeforeStartedIsSentAreIgnored() {
+            FakeSink sink = oldConnection();
+            clock.setInstant(STARTS_AT.plusMillis(100));
+            db.hold(a3, STARTS_AT.plus(FIVE_MINUTES));
+
+            notifyChanged(performance, a3);
+            hub.resyncAll();
+            hub.runDue();
+
+            assertThat(sink.events()).containsExactly("event: started\ndata: {}\n\n");
+            assertThat(db.reads).isZero();
+        }
+
+        @Test
+        @DisplayName("R7: started가 1초를 기다리는 동안에는 그 사이의 만료도 돌리지 않는다(다음 할 일은 started)")
+        void expiryWhileWaitingForStarted() {
+            db.hold(a5, STARTS_AT.plusMillis(200));
+            FakeSink sink = oldConnection();
+            clock.setInstant(STARTS_AT.minusMillis(500));
+            db.hold(a3, STARTS_AT.plus(FIVE_MINUTES));
+            notifyChanged(performance, a3);
+
+            clock.setInstant(STARTS_AT);
+            hub.runDue();
+
+            assertThat(hub.nextDue()).contains(STARTS_AT.plusMillis(500));
+            clock.setInstant(STARTS_AT.plusMillis(500));
+            hub.runDue();
+            assertThat(sink.events()).containsExactly(seats(a3, "HELD"), "event: started\ndata: {}\n\n");
+        }
+
+        @Test
         @DisplayName("R7: 시작 시각이 지난 뒤 받은 좌석 변화는 보내지 않는다(started가 대신한다)")
         void changesAfterStartAreIgnored() {
             FakeSink sink = oldConnection();
@@ -527,6 +621,21 @@ class SeatEventHubTest {
         }
 
         @Test
+        @DisplayName("주석 줄 쓰기가 실패해 공연의 연결이 모두 빠지면, 같은 때 만료 시각이 된 좌석도 DB를 읽지 않는다")
+        void noReadAfterLastConnectionDies() {
+            db.hold(a3, T0.plusSeconds(15));
+            FakeSink gone = new FakeSink();
+            hub.connect(performance, gone);
+            gone.failing = true;
+
+            clock.setInstant(T0.plusSeconds(15));
+            hub.runDue();
+
+            assertThat(hub.connectionCount()).isZero();
+            assertThat(db.reads).isZero();
+        }
+
+        @Test
         @DisplayName("알림 쓰기가 실패한 연결은 수에서 빼고, 다른 연결에 보냈으면 마지막 알림 시각을 고친다")
         void eventFailureRemovesConnection() {
             FakeSink gone = oldConnection();
@@ -565,15 +674,27 @@ class SeatEventHubTest {
         @DisplayName("다음 할 일 시각은 주석 줄, 모은 알림, 만료, 시작 중 가장 이른 시각이다")
         void nextDue() {
             assertThat(hub.nextDue()).isEmpty();
-
-            Instant expiresAt = T0.plusSeconds(10);
-            db.hold(a3, expiresAt);
+            db.hold(a3, T0.plusSeconds(10));
+            db.hold(a5, T0.plusMillis(10_500));
             hub.connect(performance, new FakeSink());
-            assertThat(hub.nextDue()).contains(expiresAt);
+            assertThat(hub.nextDue()).as("가장 이른 만료").contains(T0.plusSeconds(10));
 
-            clock.setInstant(expiresAt);
+            clock.setInstant(T0.plusSeconds(10));
             hub.runDue();
-            assertThat(hub.nextDue()).contains(T0.plusSeconds(15));
+            assertThat(hub.nextDue()).as("다음 만료").contains(T0.plusMillis(10_500));
+
+            clock.setInstant(T0.plusMillis(10_200));
+            db.hold(a2, T0.plus(FIVE_MINUTES));
+            notifyChanged(performance, a2);
+            assertThat(hub.nextDue()).as("모은 좌석(11초)보다 만료(10.5초)가 먼저").contains(T0.plusMillis(10_500));
+
+            clock.setInstant(T0.plusMillis(10_500));
+            hub.runDue();
+            assertThat(hub.nextDue()).as("모은 좌석(11초)이 주석 줄(15초)보다 먼저").contains(T0.plusSeconds(11));
+
+            clock.setInstant(T0.plusSeconds(11));
+            hub.runDue();
+            assertThat(hub.nextDue()).as("주석 줄이 시작보다 먼저").contains(T0.plusSeconds(15));
         }
     }
 

@@ -24,6 +24,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 
+import com.curtaincall.seatevent.application.SeatEventService;
+import com.curtaincall.seatevent.application.SeatEventSink;
 import com.curtaincall.support.SeatEventIntegrationTest;
 import com.curtaincall.support.SseClient;
 import com.curtaincall.support.TestPerformances;
@@ -44,6 +46,9 @@ class SeatEventApiTest extends SeatEventIntegrationTest {
 
     @Autowired
     private DataSource dataSource;
+
+    @Autowired
+    private SeatEventService seatEventService;
 
     private long performance;
     private long a1;
@@ -223,6 +228,32 @@ class SeatEventApiTest extends SeatEventIntegrationTest {
         mockMvc.perform(hold(bob, performance, a1, a2)).andExpect(status().isCreated());
         for (SseClient client : open) {
             assertThat(client.nextSeats()).isEqualTo(Map.of(a1, "HELD", a2, "HELD"));
+        }
+    }
+
+    @Test
+    @DisplayName("연결이 끝났다는 콜백(화면이 닫혀 서블릿 컨테이너가 알린 경우)을 부르면 그 연결을 수에서 빼고, 여러 번 불러도 한 번만 뺀다")
+    void closeCallbackRemovesConnection() {
+        Runnable closeFirst = seatEventService.open(performance, new SilentSink());
+        seatEventService.open(performance, new SilentSink());
+        assertThat(seatEvents.connectionCount()).isEqualTo(2);
+
+        closeFirst.run();
+        closeFirst.run();
+
+        assertThat(seatEvents.connectionCount()).isEqualTo(1);
+    }
+
+    /** 쓰기를 모두 받아 버리는 연결(웹 계층 없이 서비스로 연결할 때). */
+    private static final class SilentSink implements SeatEventSink {
+
+        @Override
+        public boolean send(String frame) {
+            return true;
+        }
+
+        @Override
+        public void close() {
         }
     }
 

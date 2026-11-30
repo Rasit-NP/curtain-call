@@ -83,7 +83,19 @@ public class SeatEventLoop implements SmartLifecycle, DisposableBean {
             return () -> {
             };
         }
-        SeatEventHub.Connection connection = call(() -> hub.connect(performanceId, sink));
+        Future<SeatEventHub.Connection> registration = submit(() -> hub.connect(performanceId, sink));
+        SeatEventHub.Connection connection;
+        try {
+            connection = await(registration);
+        } catch (IllegalStateException ex) {
+            // 기다리다 그만둔(시간 초과) 등록이 뒤늦게 끝났으면 그 연결을 뺀다. 응답하지 못한 연결이 한도를 차지하지 않게 한다.
+            execute(() -> {
+                if (registration.state() == Future.State.SUCCESS) {
+                    hub.disconnect(registration.resultNow());
+                }
+            });
+            throw ex;
+        }
         return () -> execute(() -> hub.disconnect(connection));
     }
 
@@ -159,9 +171,12 @@ public class SeatEventLoop implements SmartLifecycle, DisposableBean {
     }
 
     private <T> T call(Callable<T> task) {
-        Future<T> future;
+        return await(submit(task));
+    }
+
+    private <T> Future<T> submit(Callable<T> task) {
         try {
-            future = executor.submit(() -> {
+            return executor.submit(() -> {
                 try {
                     return task.call();
                 } finally {
@@ -171,6 +186,9 @@ public class SeatEventLoop implements SmartLifecycle, DisposableBean {
         } catch (RejectedExecutionException ex) {
             throw new IllegalStateException("좌석 알림 스레드가 멈췄다", ex);
         }
+    }
+
+    private <T> T await(Future<T> future) {
         try {
             return future.get(CALL_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
         } catch (ExecutionException ex) {
@@ -212,9 +230,14 @@ public class SeatEventLoop implements SmartLifecycle, DisposableBean {
             return;
         }
         Duration untilDue = Duration.between(clock.instant(), next.get());
-        long delay = untilDue.compareTo(Duration.ofNanos(MAX_WAKEUP_NANOS)) > 0
-                ? MAX_WAKEUP_NANOS
-                : Math.max(MIN_WAKEUP_NANOS, untilDue.toNanos());
+        long delay;
+        if (untilDue.isNegative()) {
+            delay = MIN_WAKEUP_NANOS;
+        } else if (untilDue.compareTo(Duration.ofNanos(MAX_WAKEUP_NANOS)) > 0) {
+            delay = MAX_WAKEUP_NANOS;
+        } else {
+            delay = Math.max(MIN_WAKEUP_NANOS, untilDue.toNanos());
+        }
         try {
             wakeup = executor.schedule(() -> runAndRearm(hub::runDue), delay, TimeUnit.NANOSECONDS);
             wakeupAt = next.get();

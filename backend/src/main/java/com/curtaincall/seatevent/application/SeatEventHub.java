@@ -64,23 +64,22 @@ public final class SeatEventHub {
     }
 
     /**
-     * 공연 performanceId에 연결 하나를 더하고 {@code : connected}를 보낸다. 오류 순서(spec 6.16): 404 NOT_FOUND → 409 PERFORMANCE_STARTED →
-     * 503 CONNECTION_LIMIT_EXCEEDED. 404·409는 요청 스레드가 먼저 보지만(SeatEventService), 그 뒤 여기 오기까지 공연이 시작했을 수 있어 다시 본다.
+     * 공연 performanceId에 연결 하나를 더하고 {@code : connected}를 보낸다. 연결 수가 한도면 503 CONNECTION_LIMIT_EXCEEDED다(spec 6.16).
+     * 연결 전 404·409는 요청 스레드가 먼저 본다(SeatEventService). 그 뒤 여기 오기까지 공연이 시작했으면 연결하고, 시작 알림이 1초 규칙대로 바로 가서 닫힌다
+     * (연결 중에 시작한 것과 같다). 공연이 없으면(요청 스레드가 본 뒤 사라진 경우) 404 NOT_FOUND다.
      */
     public Connection connect(long performanceId, SeatEventSink sink) {
         Instant now = clock.instant();
+        if (connections >= maxConnections) {
+            throw new ApiException(ErrorCode.CONNECTION_LIMIT_EXCEEDED);
+        }
         Feed feed = feeds.get(performanceId);
         if (feed == null) {
             SeatStateReader.Snapshot snapshot = reader.load(performanceId, now)
                     .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "공연을 찾을 수 없습니다."));
-            requireNotStarted(snapshot.startsAt(), now);
-            requireCapacity();
             feed = new Feed(performanceId, snapshot.startsAt());
             feed.remember(snapshot.seats());
             feeds.put(performanceId, feed);
-        } else {
-            requireNotStarted(feed.startsAt, now);
-            requireCapacity();
         }
         Connection connection = new Connection(performanceId, sink, now);
         feed.connections.add(connection);
@@ -134,9 +133,8 @@ public final class SeatEventHub {
                     start(feed);
                     continue;
                 }
-                // 시작 알림이 1초를 기다린다. 모은 좌석 변화와 만료는 보내지 않는다(started가 대신한다).
-                feed.pending.clear();
-                feed.flushAt = null;
+                // 시작 알림이 1초를 기다린다. 모은 좌석 변화와 만료는 보내지 않는다(started가 대신한다). 다음 할 일은 시작 알림과 주석 줄뿐이다.
+                feed.retryAt = null;
                 feed.expiries.clear();
                 sendPings(feed, now);
                 continue;
@@ -168,18 +166,6 @@ public final class SeatEventHub {
         return connections;
     }
 
-    private void requireNotStarted(Instant startsAt, Instant now) {
-        if (!now.isBefore(startsAt)) {
-            throw new ApiException(ErrorCode.PERFORMANCE_STARTED);
-        }
-    }
-
-    private void requireCapacity() {
-        if (connections >= maxConnections) {
-            throw new ApiException(ErrorCode.CONNECTION_LIMIT_EXCEEDED);
-        }
-    }
-
     private static boolean hasStarted(Feed feed, Instant now) {
         return !now.isBefore(feed.startsAt);
     }
@@ -194,20 +180,18 @@ public final class SeatEventHub {
         }
     }
 
-    /** 모은 좌석이 있으면 보낼 수 있을 때 보내고, 아니면 보낼 수 있는 시각을 정해 둔다. */
+    /**
+     * 모은 좌석이 있으면 보낼 수 있을 때 보낸다. 보낼 수 없으면 기다린다: 읽기에 실패했으면 다시 읽을 시각까지, 아니면 마지막 알림 + 1초까지
+     * ({@link Feed#nextDue()}가 그 시각을 준다). 다시 읽을 시각은 늘 마지막 알림 + 1초보다 뒤다(보낼 수 있을 때만 읽기 때문이다).
+     */
     private void sendOrWait(Feed feed, Instant now) {
         if (feed.pending.isEmpty()) {
             return;
         }
-        Instant at = SeatEventTiming.earliestSendAt(feed.lastSentAt, now);
-        if (feed.flushAt != null && feed.flushAt.isAfter(at)) {
-            at = feed.flushAt;
+        boolean waiting = feed.retryAt != null ? now.isBefore(feed.retryAt) : !SeatEventTiming.canSendAt(feed.lastSentAt, now);
+        if (!waiting) {
+            flush(feed, now);
         }
-        if (now.isBefore(at)) {
-            feed.flushAt = at;
-            return;
-        }
-        flush(feed, now);
     }
 
     private void flush(Feed feed, Instant now) {
@@ -217,15 +201,18 @@ public final class SeatEventHub {
         } catch (RuntimeException ex) {
             // 모은 좌석을 잃지 않고 1초 뒤 다시 읽는다. DB가 끊겼으면 LISTEN도 끊겨 다시 붙을 때 모든 좌석을 다시 읽는다.
             log.warn("좌석 알림을 보내려고 공연 {}의 좌석을 읽지 못했다. 1초 뒤 다시 읽는다.", feed.performanceId, ex);
-            feed.flushAt = now.plus(SeatEventTiming.MIN_INTERVAL);
+            feed.retryAt = now.plus(SeatEventTiming.MIN_INTERVAL);
             return;
         }
         feed.pending.clear();
-        feed.flushAt = null;
+        feed.retryAt = null;
+        if (states.isEmpty()) {
+            return;
+        }
 
         List<SeatState> all = states.stream().sorted(SeatState.SEAT_ORDER).toList();
         List<SeatState> changed = all.stream().filter(seat -> feed.lastNotified.get(seat.id()) != seat.status()).toList();
-        @Nullable String allFrame = all.isEmpty() ? null : SeatEventFrames.seats(all);
+        String allFrame = SeatEventFrames.seats(all);
         @Nullable String changedFrame = changed.isEmpty() ? null : SeatEventFrames.seats(changed);
         boolean sent = false;
         for (Connection connection : List.copyOf(feed.connections)) {
@@ -265,7 +252,6 @@ public final class SeatEventHub {
             connection.sink.close();
         }
         connections -= feed.connections.size();
-        feed.connections.clear();
         feeds.remove(feed.performanceId, feed);
     }
 
@@ -283,10 +269,6 @@ public final class SeatEventHub {
             this.connectedAt = connectedAt;
             this.nextPingAt = connectedAt.plus(SeatEventTiming.PING_INTERVAL);
         }
-
-        public long performanceId() {
-            return performanceId;
-        }
     }
 
     /** 알림을 받는 공연 하나의 상태. */
@@ -302,39 +284,43 @@ public final class SeatEventHub {
         /** 만료 시각 → 그때 다시 판정할 좌석. */
         private final NavigableMap<Instant, Set<Long>> expiries = new TreeMap<>();
         private @Nullable Instant lastSentAt;
-        /** 모은 좌석을 보낼 시각(1초를 기다리거나 읽기 실패 뒤 다시 읽을 때). 모은 좌석이 없으면 null. */
-        private @Nullable Instant flushAt;
+        /** 모은 좌석을 읽지 못했을 때 다시 읽을 시각(1초 뒤). 그 밖에는 null. */
+        private @Nullable Instant retryAt;
 
         private Feed(long performanceId, Instant startsAt) {
             this.performanceId = performanceId;
             this.startsAt = startsAt;
         }
 
-        /** 읽은 좌석 상태를 마지막으로 알린 상태로 기억하고, HELD 좌석은 그 선점의 만료 시각에 다시 판정하게 예약한다(R3). */
+        /** 읽은 좌석 상태를 마지막으로 알린 상태로 기억하고, HELD 좌석(만료 시각이 있는 좌석)은 그 선점의 만료 시각에 다시 판정하게 예약한다(R3). */
         private void remember(List<SeatState> seats) {
             for (SeatState seat : seats) {
                 lastNotified.put(seat.id(), seat.status());
-                if (seat.status() == SeatStatus.HELD && seat.expiresAt() != null) {
-                    expiries.computeIfAbsent(seat.expiresAt(), at -> new HashSet<>()).add(seat.id());
+                Instant expiresAt = seat.expiresAt();
+                if (expiresAt != null) {
+                    expiries.computeIfAbsent(expiresAt, at -> new HashSet<>()).add(seat.id());
                 }
             }
         }
 
-        /** 이 공연의 다음 할 일 시각: 시작 알림(1초 규칙), 모은 좌석, 만료, 주석 줄 중 가장 이른 것. */
+        /** 이 공연의 다음 할 일 시각: 시작 알림(1초 규칙), 모은 좌석(다시 읽기, 아니면 마지막 알림 + 1초), 만료, 주석 줄 중 가장 이른 것. */
         private Instant nextDue() {
             Instant due = SeatEventTiming.earliestSendAt(lastSentAt, startsAt);
-            if (flushAt != null && flushAt.isBefore(due)) {
-                due = flushAt;
+            if (!pending.isEmpty()) {
+                // 보낸 적이 없으면 보낼 수 있는 가장 이른 시각은 '언제든'(Instant.MIN)이라 곧바로 돌린다.
+                due = earlier(due, retryAt != null ? retryAt : SeatEventTiming.earliestSendAt(lastSentAt, Instant.MIN));
             }
-            if (!expiries.isEmpty() && expiries.firstKey().isBefore(due)) {
-                due = expiries.firstKey();
+            if (!expiries.isEmpty()) {
+                due = earlier(due, expiries.firstKey());
             }
             for (Connection connection : connections) {
-                if (connection.nextPingAt.isBefore(due)) {
-                    due = connection.nextPingAt;
-                }
+                due = earlier(due, connection.nextPingAt);
             }
             return due;
+        }
+
+        private static Instant earlier(Instant a, Instant b) {
+            return b.isBefore(a) ? b : a;
         }
     }
 }
