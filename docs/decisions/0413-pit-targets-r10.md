@@ -1,6 +1,6 @@
 # 0413. 뮤테이션 측정 대상(개정): R1~R10을 판정하거나 규칙의 오류 코드를 내는 24개 클래스. R10의 ReservationGiftService와 함께 쓰는 Nickname·OwnedSeats를 더하고 기준 93%는 그대로
 
-- 상태: 에이전트 결정
+- 상태: 대체됨(→0453)
 - 날짜: 2026-11-30
 - 결정한 사람: 에이전트(Issue #112 '에이전트가 정하는 것': R10을 판정하거나 R10의 오류 코드를 내는 클래스를 뮤테이션 측정 대상에 넣을지. 규칙 코드이므로 넣는 것을 기본으로 한다)
 - 관련: Issue [#112](https://github.com/Rasit-NP/curtain-call/issues/112), 결정 [0200](0200-pit-setup.md), [0201](0201-pit-target-classes.md), [0203](0203-pit-threshold.md),

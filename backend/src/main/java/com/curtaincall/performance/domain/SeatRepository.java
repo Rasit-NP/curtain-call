@@ -31,6 +31,10 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
      * 같은 좌석들을 다른 순서로 담은 묶음끼리 교착 상태가 생기지 않는다. PostgreSQL에서는 {@code SELECT ... ORDER BY id FOR NO KEY UPDATE}이고,
      * 정렬한 순서대로 잠근다. 다른 트랜잭션이 잡고 있으면 끝날 때까지 기다렸다가 그 트랜잭션이 바꾼 값을 읽는다.
      */
+    /** 이 공연의 좌석 중 ids를 잠그지 않고 읽는다(좌석 알림이 보낼 좌석을 다시 읽을 때, spec 2.4). 그 공연의 좌석이 아닌 id는 빠진다. */
+    @Query("select s from Seat s where s.performance.id = :performanceId and s.id in :ids")
+    List<Seat> findByPerformanceIdAndIdIn(long performanceId, Collection<Long> ids);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from Seat s where s.performance.id = :performanceId and s.id in :ids order by s.id asc")
     List<Seat> lockByPerformanceIdAndIdInOrderById(long performanceId, Collection<Long> ids);

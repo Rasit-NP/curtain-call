@@ -18,6 +18,10 @@ spring:
       accept-float-as-int: false
     mapper:
       allow-coercion-of-scalars: false
+curtaincall:
+  seat-events:
+    # 좌석 알림(SSE, spec 6.16) 연결 수 한도. 백엔드 하나마다 세고, 닿으면 새 연결은 503 CONNECTION_LIMIT_EXCEEDED다(결정 0441).
+    max-connections: 1000
 management:
   endpoint:
     health:

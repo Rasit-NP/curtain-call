@@ -31,6 +31,7 @@ import com.curtaincall.reservation.application.ReservationDetail;
 import com.curtaincall.reservation.application.ReservationNumbers;
 import com.curtaincall.reservation.domain.Reservation;
 import com.curtaincall.reservation.domain.ReservationRepository;
+import com.curtaincall.seatevent.domain.SeatChangeNotifier;
 
 /**
  * 결제(spec 6.7). 선점 1건을 모의 결제하고, 승인되면 예매를 만든다. 한 트랜잭션(READ COMMITTED)에서 처리한다.
@@ -60,11 +61,12 @@ public class PaymentService {
     private final PaymentGateway paymentGateway;
     private final IdempotencyRecordRepository idempotencyRecordRepository;
     private final ReservationNumbers reservationNumbers;
+    private final SeatChangeNotifier seatChangeNotifier;
 
     public PaymentService(Clock clock, UserRepository userRepository, HoldRepository holdRepository, SeatRepository seatRepository,
             PerformanceRepository performanceRepository, ReservationRepository reservationRepository,
             PaymentRepository paymentRepository, PaymentGateway paymentGateway, IdempotencyRecordRepository idempotencyRecordRepository,
-            ReservationNumbers reservationNumbers) {
+            ReservationNumbers reservationNumbers, SeatChangeNotifier seatChangeNotifier) {
         this.clock = clock;
         this.userRepository = userRepository;
         this.holdRepository = holdRepository;
@@ -75,6 +77,7 @@ public class PaymentService {
         this.paymentGateway = paymentGateway;
         this.idempotencyRecordRepository = idempotencyRecordRepository;
         this.reservationNumbers = reservationNumbers;
+        this.seatChangeNotifier = seatChangeNotifier;
     }
 
     /**
@@ -153,6 +156,8 @@ public class PaymentService {
         }
 
         seats.forEach(seat -> seat.sell(hold.getId()));
+        // 좌석 알림(R11): 같은 트랜잭션 안의 NOTIFY라 결제가 커밋되어야 전해진다(거절·거부는 좌석이 그대로라 보내지 않는다).
+        seatChangeNotifier.seatsChanged(hold.getPerformanceId(), seats.stream().map(Seat::getId).toList());
         hold.pay(now);
         Reservation reservation = reservationRepository.save(Reservation.of(hold, amount, now, reservationNumbers.issue(now)));
         Payment payment = paymentRepository.save(Payment.succeeded(userId, hold.getId(), amount, reservation.getId(), now));
