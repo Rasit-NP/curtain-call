@@ -1,7 +1,7 @@
 # #130 PIT·k6 재측정: 규칙 코드의 뮤테이션 점수와 부하 전체 측정을 지금의 main으로 다시 재고 보고서에 이어 쓰기
 
 - 기간: 2026-12-01 ~
-- Issue: [#130](https://github.com/Rasit-NP/curtain-call/issues/130), PR: (만든 뒤 적음)
+- Issue: [#130](https://github.com/Rasit-NP/curtain-call/issues/130), PR: [#134](https://github.com/Rasit-NP/curtain-call/pull/134)
 - 동시 진행: [#131](https://github.com/Rasit-NP/curtain-call/issues/131)(README, 이 Issue의 측정값을 옮긴다. PR은 이 Issue가 병합된 뒤),
   [#132](https://github.com/Rasit-NP/curtain-call/issues/132)(프론트엔드 간헐 실패 테스트). 각각 다른 워크트리 세션
 - 관련 결정: [0500](../decisions/0500-final-remeasure.md)(에이전트). 기존 [0200](../decisions/0200-pit-setup.md)·[0202](../decisions/0202-pit-when-to-run.md)·[0203](../decisions/0203-pit-threshold.md)·
@@ -36,6 +36,8 @@
 7. **PR 정확성 검사**(`./scripts/verify.sh load`, 9.0초): 요청 771건, 검사 120개, 라운드 39개 모두 통과, 5xx 0건. 지연 시간 중앙값 20.8ms, p95 193.6ms(기록만).
 8. 문서: `docs/mutation-testing.md` '7단계 재측정(#130)'(결과 요약, #120과 비교, 클래스별, 손 변이), `docs/load-testing.md` '7단계 재측정(#130)'(정합성, rush, churn, 엔드포인트별, 해석)과
    '측정 이력' 3줄, '시간과 지연 시간(기록)' 1줄, 결정 0500. 테스트를 더하지 않아 `docs/test-matrix.md`는 고치지 않았다. 결함을 찾지 않아 `docs/agent-log.md`도 고치지 않았다.
+9. 그사이 #132가 main에 병합돼(프론트엔드 테스트만) 브랜치를 main(`9080633`) 위로 다시 올렸다. 두 목차의 충돌은 번호 순으로 풀었다(0130·0132, 0500·0520).
+   로컬 `./scripts/verify.sh` 전체(하네스 → 백엔드 → 프론트엔드 → E2E → 부하 검사)가 통과했고 PR [#134](https://github.com/Rasit-NP/curtain-call/pull/134)를 열었다.
 
 ## 결과
 
