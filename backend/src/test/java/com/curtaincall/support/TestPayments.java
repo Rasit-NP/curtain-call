@@ -151,6 +151,17 @@ public class TestPayments {
         return payment(id);
     }
 
+    /** 주문 번호의 결제 행(id와 {@link #payment}의 열). */
+    public Map<String, Object> paymentRowOfOrder(String orderId) {
+        Long id = jdbcTemplate.queryForObject("SELECT id FROM payments WHERE order_id = ?", Long.class, orderId);
+        if (id == null) {
+            throw new IllegalStateException("주문이 없다: " + orderId);
+        }
+        Map<String, Object> row = new LinkedHashMap<>(payment(id));
+        row.put("id", id);
+        return row;
+    }
+
     /** 주문 번호의 결제 상태(READY·SUCCEEDED·FAILED·CLOSED·REFUNDED). */
     public String orderStatus(String orderId) {
         return jdbcTemplate.queryForObject("SELECT status FROM payments WHERE order_id = ?", String.class, orderId);
