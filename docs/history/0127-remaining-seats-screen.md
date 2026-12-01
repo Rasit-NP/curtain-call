@@ -1,7 +1,7 @@
 # #127 작품 화면의 남은 좌석 수(프론트엔드): 시간 버튼의 '76/100석'·'매진', E2E 갱신
 
 - 기간: 2026-12-01 ~
-- Issue: [#127](https://github.com/Rasit-NP/curtain-call/issues/127), PR: (만들기 전)
+- Issue: [#127](https://github.com/Rasit-NP/curtain-call/issues/127), PR: (이 PR)
 - 관련 결정: 새 [0490](../decisions/0490-remaining-seats-adopted.md)(사람이 정한 정책, 채택), [0491](../decisions/0491-remaining-seats-screen.md)(모양·접근성·구현·E2E, 에이전트 결정),
   [0492](../decisions/0492-remaining-seats-bold-number.md)(사람이 고른 글자 모양, 채택, 0491의 '모양' 대체).
   기존 [0343](../decisions/0343-works-flow-cgv-adopted.md)(남은 좌석 수를 로드맵 선택 항목으로 미룸), [0344](../decisions/0344-works-page-layout.md)(시간 버튼과 이름), [0345](../decisions/0345-works-page-impl.md)·[0350](../decisions/0350-work-switcher-adopted.md)을 따른다
@@ -39,6 +39,11 @@
 
 8. B 모양의 1280px·360px 스크린샷(장소·가격이 같은 작품, 버튼마다 장소·가격이 붙는 작품, 매진 포함)을 다시 보이자 사람이 "이대로 확정"이라고 답했다(2026-12-01).
    PR은 #126이 병합된 뒤 main을 받아 E2E를 실제 백엔드로 돌리고 만든다.
+9. **#126 병합 뒤**: PR [#128](https://github.com/Rasit-NP/curtain-call/pull/128)이 병합되어 `origin/main`을 받았다. 두 목차(결정 0480·0481과 0490~0492, 진행 기록 0126과 0127)만 충돌해 둘 다 번호 순서로 남겼다.
+   명세(5장·6.12는 #126, 7.11·8장은 이 Issue)와 대응표는 자동으로 합쳐졌다.
+   - E2E 시나리오 8·5(8개 테스트)를 실제 백엔드(실행마다 임시 DB, 빈 포트, `reuseExistingServer: false`)로 돌려 처음부터 통과했다. 실제 시드에서 시간 버튼의 이름은 예컨대 `40/40석(남은 좌석 40석, 전체 40석)`이었다.
+   - E2E 되돌림 확인: 시간 버튼 이름에서 좌석 수를 잠시 빼면 시나리오 8(`Expected / 40\/40석\(남은 좌석 40석, 전체 40석\)( |$)/`, `Received "1. 16.(토) 14:00"`)과 시나리오 5가 실패하고, 되돌리면 통과한다.
+   - `./scripts/verify.sh` 전체(하네스, 백엔드, 프론트엔드, E2E, 부하 검사) 통과. 뮤테이션 측정 대상(백엔드)은 바꾸지 않았다.
 
 ## 판단과 근거
 
