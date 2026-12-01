@@ -144,6 +144,15 @@ export async function holdSeats(
 }
 
 /**
+ * account의 선점을 해제한다(spec 6.6). 204여야 한다. 다른 사용자가 잡은 좌석을 다시 풀어 주는 행동을 브라우저 없이 만든다(e2e/CLAUDE.md).
+ */
+export async function releaseHold(request: APIRequestContext, account: Account, holdId: number): Promise<void> {
+  const token = await logIn(request, account);
+  const response = await request.delete(`/api/holds/${holdId}`, { headers: { Authorization: `Bearer ${token}` } });
+  expect(response.status(), `${account.username}의 DELETE /api/holds/${holdId}`).toBe(204);
+}
+
+/**
  * account로 좌석 묶음을 선점하고 결제해(spec 6.4, 6.7) 예매 id를 준다. 화면으로 예매하는 것이 시나리오가 아닌 테스트의 준비에 쓴다
  * (예: 360px 검사에서 공연장마다 예매 상세를 열 예매).
  */

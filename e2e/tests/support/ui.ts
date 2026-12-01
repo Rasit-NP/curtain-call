@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page, type Request } from '@playwright/test';
 import type { Account, NewAccount } from './accounts';
 import type { ChosenPerformance, Seat } from './api';
 
@@ -118,4 +118,35 @@ export function won(amount: number): string {
 /** 앱 안의 창(role="dialog", 이름은 창 제목, 결정 0380). 화면 영역 밖(body 끝)에 그려지므로 화면 전체에서 찾는다. */
 export function appDialog(page: Page, title: string): Locator {
   return page.getByRole('dialog', { name: title, exact: true });
+}
+
+/**
+ * 좌석 선택 화면이 좌석 알림에 연결되고(200 text/event-stream) 그 연결로 공연 상세를 다시 불러와 맞출 때(spec 7.2 '맞추기')까지 기다리는 함수를 준다.
+ * 화면을 열기 전에 불러 둔다(연결과 맞추기 요청을 놓치지 않게). 맞춘 뒤의 좌석 변화는 좌석 알림으로만 화면에 닿는다(폴링 없음, spec 7.2).
+ * 연결보다 먼저 시작한 공연 상세 요청(화면을 열 때의 그리기용)은 맞추기가 아니라 세지 않는다.
+ */
+export function watchSeatEventsSync(page: Page, performanceId: number): () => Promise<void> {
+  const eventsPath = `/api/performances/${performanceId}/seat-events`;
+  const detailPath = `/api/performances/${performanceId}`;
+  let opened = false;
+  const syncRequests: Request[] = [];
+  page.on('response', (response) => {
+    if (new URL(response.url()).pathname === eventsPath && response.status() === 200) opened = true;
+  });
+  page.on('request', (request) => {
+    if (opened && request.method() === 'GET' && new URL(request.url()).pathname === detailPath) syncRequests.push(request);
+  });
+  return async () => {
+    await expect
+      .poll(
+        async () => {
+          for (const request of syncRequests) {
+            if ((await request.response())?.ok()) return true;
+          }
+          return false;
+        },
+        { message: `공연 ${performanceId}의 좌석 알림 연결(200)과 그 뒤의 공연 상세(맞추기)` },
+      )
+      .toBe(true);
+  };
 }
