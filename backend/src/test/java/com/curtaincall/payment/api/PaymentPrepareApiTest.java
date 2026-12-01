@@ -139,6 +139,34 @@ class PaymentPrepareApiTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("R2: 결제 준비 뒤 결제창에 있는 동안에도 그 선점은 보유 좌석 수에 든다(같은 사용자가 같은 공연에 새로 선점해 4석을 넘으면 409 HOLD_LIMIT_EXCEEDED)")
+    void preparedHoldStillCountsTowardsLimit() throws Exception {
+        long a4 = performances.addSeat(performance, "A", 4, 1, 4);
+        long a5 = performances.addSeat(performance, "A", 5, 1, 5);
+        long hold = createHold(alice, a1, a2, a3);
+        prepareOrder(alice, hold);
+
+        expectProblem(mockMvc.perform(hold(alice, performance, a4, a5)), 409, "HOLD_LIMIT_EXCEEDED");
+        mockMvc.perform(hold(alice, performance, a4)).andExpect(status().isCreated());
+    }
+
+    @Test
+    @DisplayName("R3: 결제 준비는 선점의 만료 시각을 늘리지 않고, 결제창에 있는 동안 만료 시각이 지나면 다른 사용자가 그 좌석을 선점할 수 있다")
+    void prepareDoesNotExtendHold() throws Exception {
+        long hold = createHold(alice, a1);
+        Timestamp expiresAt = payments.holdExpiresAt(hold);
+        clock.advance(Duration.ofMinutes(4));
+
+        prepareOrder(alice, hold);
+
+        assertThat(payments.holdExpiresAt(hold)).isEqualTo(expiresAt);
+        clock.setInstant(expiresAt.toInstant().minusSeconds(1));
+        expectProblem(mockMvc.perform(hold(bob, performance, a1)), 409, "SEAT_ALREADY_HELD");
+        clock.setInstant(expiresAt.toInstant());
+        mockMvc.perform(hold(bob, performance, a1)).andExpect(status().isCreated());
+    }
+
+    @Test
     @DisplayName("R4: 만료 시각 1초 전에는 준비되고, 만료 시각과 같은 순간에는 409 HOLD_EXPIRED이며 결제 행을 만들지 않는다")
     void expiryBoundary() throws Exception {
         long hold = createHold(alice, a1);

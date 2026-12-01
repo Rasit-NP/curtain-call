@@ -22,7 +22,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import com.curtaincall.payment.application.OrderCleanup;
 import com.curtaincall.support.MutableClock;
+import com.curtaincall.support.PaymentRequests;
+import com.curtaincall.support.PaymentRequests.Order;
 import com.curtaincall.support.SeatEventIntegrationTest;
 import com.curtaincall.support.SseClient;
 import com.curtaincall.support.TestHolds;
@@ -51,6 +54,9 @@ class SeatEventNotificationTest extends SeatEventIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private OrderCleanup orderCleanup;
 
     private long venue;
     private long performance;
@@ -146,6 +152,30 @@ class SeatEventNotificationTest extends SeatEventIntegrationTest {
         mockMvc.perform(hold(bob, performance, a5)).andExpect(status().isCreated());
 
         assertThat(client.nextSeats()).isEqualTo(Map.of(a5, "HELD"));
+    }
+
+    @Test
+    @DisplayName("R11: 결제 준비, 결과를 모르는 승인(502), 주문 정리는 좌석이 그대로라 알리지 않는다(토스로 바꿔도 알림은 그대로)")
+    void prepareUnknownConfirmAndCleanupAreNotNotified() throws Exception {
+        SseClient client = subscribe(performance);
+        long aliceHold = holdId(mockMvc.perform(hold(alice, performance, a1)).andExpect(status().isCreated()).andReturn());
+        assertThat(client.nextSeats()).isEqualTo(Map.of(a1, "HELD"));
+
+        clock.advance(ONE_SECOND);
+        Order order = prepareOrder(alice, aliceHold);
+        toss.confirms().unknownNext(true);
+        mockMvc.perform(PaymentRequests.confirm(order)).andExpect(status().isBadGateway());
+        mockMvc.perform(hold(bob, performance, a5)).andExpect(status().isCreated());
+        assertThat(client.nextSeats()).as("준비·결과 모름은 알리지 않는다").isEqualTo(Map.of(a5, "HELD"));
+
+        clock.setInstant(NOW.plus(HOLD_VALIDITY));
+        seatEvents.runDue();
+        assertThat(client.nextSeats()).isEqualTo(Map.of(a1, "AVAILABLE"));
+        clock.setInstant(NOW.plus(HOLD_VALIDITY).plus(Duration.ofMinutes(1)));
+        assertThat(orderCleanup.run()).isEqualTo(1);
+        mockMvc.perform(hold(carol, performance, a2)).andExpect(status().isCreated());
+        assertThat(client.nextSeats()).as("주문 정리(토스 결제 취소 포함)는 알리지 않는다").isEqualTo(Map.of(a2, "HELD"));
+        assertThat(toss.cancels().callCount()).isEqualTo(1);
     }
 
     @Test
