@@ -1,6 +1,6 @@
 # #121 좌석 선택 화면의 실시간 반영(R11): 좌석 알림 연결과 맞추기, 잡힘 안내, 끊김 안내, 다시 연결, 운영 웹 서버 설정
 
-- 기간: 2026-11-30 ~
+- 기간: 2026-11-30 ~ 2026-12-01
 - Issue: [#121](https://github.com/Rasit-NP/curtain-call/issues/121), PR: [#123](https://github.com/Rasit-NP/curtain-call/pull/123)
 - 관련 결정: 사람이 정한 [0440](../decisions/0440-realtime-seats-adopted.md)(R11 정책·문구, #118 세션의 11·12번 포함), #118의 에이전트 결정 [0442](../decisions/0442-seat-event-screen.md)(화면의 연결·순서·다시 연결·프록시)·[0443](../decisions/0443-r11-test-matrix.md)(대응표),
   기존 [0080](../decisions/0080-frontend-seat-selection-human.md)~[0082](../decisions/0082-frontend-seat-selection-impl.md)(좌석 선택 화면), [0132](../decisions/0132-frontend-late-responses-and-auth-notice.md)(늦게 온 응답), [0223](../decisions/0223-frontend-image-impl.md)(운영 웹 이미지)
@@ -78,3 +78,10 @@
     - 선점 요청이 서버에서는 커밋됐는데 응답을 잃으면(응답 없음·500), 내 선점으로 HELD가 된 고른 좌석에도 '다른 고객이 먼저 선택해' 안내가 뜬다.
       좌석 알림은 누가 잡았는지 담지 않으므로(R11, 명세 6.16) 화면이 가를 수 없다. 드문 경우이고 좌석은 빠지므로 고치지 않았다.
 16. PR CI `verify`가 통과했다([46452998671](https://github.com/Rasit-NP/curtain-call/actions/runs/46452998671), 37c123d). 앞의 두 실행은 새 커밋이 올라와 취소됐다. 병합은 사람이 한다.
+
+## 결과
+
+사람이 PR [#123](https://github.com/Rasit-NP/curtain-call/pull/123)을 PR CI `verify`가 통과한 뒤 2026-12-01 01:00(한국 시간)에 main에 병합했다(병합 커밋 `92c7f95`). main CD([실행 46456854479](https://github.com/Rasit-NP/curtain-call/actions/runs/46456854479))의 `verify`가 통과하고 `deploy`가 배포했다(웹 이미지만 새로 올림).
+병합한 내용: feat: 좌석 선택 화면의 실시간 반영(R11) — 좌석 알림 연결과 맞추기, 잡힘 안내, 끊김 안내, 다시 연결, 운영 웹 서버 설정.
+
+이 절은 처음에 없었다. 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.

@@ -74,3 +74,5 @@
 
 `./scripts/verify.sh` 전체 통과(2026-11-28, 하네스, 백엔드 단위 149개·통합 298개, 프론트엔드 220개. E2E는 이 브랜치에 영역이 없어 SKIP). 테스트 수는 바뀌지 않았다.
 PR [#62](https://github.com/Rasit-NP/curtain-call/pull/62)를 만들었다.
+
+사람이 PR [#62](https://github.com/Rasit-NP/curtain-call/pull/62)를 2026-11-28 02:33(한국 시간)에 main에 병합했다(병합 커밋 `2ff4bab`). 그때는 main push에서 도는 CI가 없었다(CI는 #67에서 생김). 이 문단은 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.

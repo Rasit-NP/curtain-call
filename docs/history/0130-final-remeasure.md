@@ -1,6 +1,6 @@
 # #130 PIT·k6 재측정: 규칙 코드의 뮤테이션 점수와 부하 전체 측정을 지금의 main으로 다시 재고 보고서에 이어 쓰기
 
-- 기간: 2026-12-01 ~
+- 기간: 2026-12-01
 - Issue: [#130](https://github.com/Rasit-NP/curtain-call/issues/130), PR: [#134](https://github.com/Rasit-NP/curtain-call/pull/134)
 - 동시 진행: [#131](https://github.com/Rasit-NP/curtain-call/issues/131)(README, 이 Issue의 측정값을 옮긴다. PR은 이 Issue가 병합된 뒤),
   [#132](https://github.com/Rasit-NP/curtain-call/issues/132)(프론트엔드 간헐 실패 테스트). 각각 다른 워크트리 세션
@@ -45,6 +45,7 @@
 - k6: 정합성은 CI·이 Mac(두 번) 모두 통과. CI 러너의 처리량 한계(초당 약 1,250~1,290건)와 이 Mac(조용할 때 초당 2,000건 넘게 p99 5ms 남짓)은 기준과 같다.
   R11이 쓰기 트랜잭션마다 NOTIFY를 더했지만 이 시나리오에서 처리량이 줄어든 흔적은 없다.
 - 운영 코드는 바꾸지 않았다. 운영 코드의 결함은 찾지 않았다.
+- 사람이 PR [#134](https://github.com/Rasit-NP/curtain-call/pull/134)를 PR CI `verify`가 통과한 뒤 2026-12-01 16:42(한국 시간)에 main에 병합했다(병합 커밋 `9a37e75`). main CD([실행 46600576691](https://github.com/Rasit-NP/curtain-call/actions/runs/46600576691))의 `verify`가 통과하고 `deploy`가 배포했다(바뀐 이미지가 없어 다시 띄운 컨테이너는 없음). 이 줄은 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.
 
 ## 배운 점
 

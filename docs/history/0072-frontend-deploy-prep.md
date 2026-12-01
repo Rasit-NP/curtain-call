@@ -1,7 +1,7 @@
 # #72 배포 준비(프론트엔드): 운영 이미지(같은 출처 /api), 시연 안내 배너, PERFORMANCE_STARTED 문구와 화면 처리
 
-- 기간: 2026-11-28 ~
-- Issue: [#72](https://github.com/Rasit-NP/curtain-call/issues/72)
+- 기간: 2026-11-28
+- Issue: [#72](https://github.com/Rasit-NP/curtain-call/issues/72), PR: [#76](https://github.com/Rasit-NP/curtain-call/pull/76)
 - 관련 결정: [0220](../decisions/0220-deploy-prep-frontend-adopted.md)(사람, 메인 세션), [0221](../decisions/0221-frontend-r7-human.md)(사람),
   [0222](../decisions/0222-frontend-deploy-prep-recommended.md)(에이전트, 사람이 추천대로 맡김), [0223](../decisions/0223-frontend-image-impl.md)(에이전트).
   기존 [0080](../decisions/0080-frontend-seat-selection-human.md)~[0082](../decisions/0082-frontend-seat-selection-impl.md)(좌석 선택 화면),
@@ -77,3 +77,10 @@ AWS Lightsail 서울 리전 VM 한 대에 Docker Compose로 웹(Caddy)·백엔�
 - #73: R7 규칙 문장(루트 `CLAUDE.md`), 서버 판정(좌석 조회·선점·결제의 `409 PERFORMANCE_STARTED`), 명세 2·3·6·8장, 대응표 R7의 백엔드 행. 좌석 조회 거절은 사람이 이 세션에서 정했다(0221).
 - #74: Compose에서 웹 이미지에 `CURTAINCALL_SITE_ADDRESS`(도메인)를 주고 포트 80·443과 `/data` 볼륨을 연다. 백엔드 서비스 이름이 `backend`가 아니면 `CURTAINCALL_API_UPSTREAM`을 준다.
   CI에서 `frontend/scripts/check-image.sh`를 부를지 정한다. 실제 도메인의 인증서 발급은 서버에서 확인한다.
+
+## 결과
+
+사람이 PR [#76](https://github.com/Rasit-NP/curtain-call/pull/76)을 PR CI `verify`가 통과한 뒤 2026-11-28 22:53(한국 시간)에 main에 병합했다(병합 커밋 `82ba184`). main push의 CI([실행 46151865343](https://github.com/Rasit-NP/curtain-call/actions/runs/46151865343))가 통과했다(배포 잡은 #74에서 생김).
+병합한 내용: feat: 배포 준비(프론트엔드) — 운영 웹 이미지(Caddy, 같은 출처 /api), 시연 안내 배너, PERFORMANCE_STARTED 화면 처리(R7).
+
+이 절은 처음에 없었다. 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.

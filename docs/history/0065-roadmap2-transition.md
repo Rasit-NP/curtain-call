@@ -1,6 +1,6 @@
 # #65 로드맵 2 전환(0단계): 회원가입을 범위에 넣고, Issue 등록 전 승인 규칙과 CI·배포 넘김 조건 정리
 
-- 기간: 2026-11-28 ~
+- 기간: 2026-11-28
 - Issue: [#65](https://github.com/Rasit-NP/curtain-call/issues/65), PR: [#66](https://github.com/Rasit-NP/curtain-call/pull/66)
 - 관련 결정: [0180](../decisions/0180-roadmap2-transition.md), [0181](../decisions/0181-signup-in-scope.md), [0182](../decisions/0182-no-queue-no-performance-registration.md),
   [0183](../decisions/0183-github-actions.md), [0184](../decisions/0184-deploy-first.md), [0185](../decisions/0185-issue-creation-approval.md)(0026 대체),
@@ -68,6 +68,8 @@ Issue가 에이전트에게 맡긴 것(문구와 위치, 결정 파일 나누기
 
 `./scripts/verify.sh` 전체 통과(2026-11-28, 하네스, 백엔드 단위 153개·통합 307개, 프론트엔드, E2E). 문서만 바꿔 테스트와 대응표는 그대로다.
 PR [#66](https://github.com/Rasit-NP/curtain-call/pull/66)을 만들었다.
+
+사람이 PR [#66](https://github.com/Rasit-NP/curtain-call/pull/66)을 2026-11-28 04:31(한국 시간)에 main에 병합했다(병합 커밋 `4349942`). 그때는 main push에서 도는 CI가 없었다(CI는 #67에서 생김). 이 문단은 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.
 
 ## 배운 점
 

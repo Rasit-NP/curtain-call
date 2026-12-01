@@ -1,6 +1,6 @@
 # #104 예매 취소 API와 예매 상세 API(R9): 모의 환불, 예매번호, 좌석 제약 다시 설계, 새 오류 코드
 
-- 기간: 2026-11-29 ~
+- 기간: 2026-11-29
 - Issue: [#104](https://github.com/Rasit-NP/curtain-call/issues/104), PR: [#106](https://github.com/Rasit-NP/curtain-call/pull/106)
 - 짝 Issue: [#105](https://github.com/Rasit-NP/curtain-call/issues/105)(예매 상세 화면과 취소, 다른 워크트리 세션에서 동시에 진행. 이 PR이 먼저 병합된다)
 - 관련 결정: 명세 Issue #102의 [0360](../decisions/0360-reservation-cancel-adopted.md)(사람), [0361](../decisions/0361-cancel-locking.md)~[0363](../decisions/0363-r9-test-matrix.md)(에이전트).
@@ -54,6 +54,7 @@
 - 사용자가 아직 볼 수 없는 것: 예매 상세 화면과 취소 버튼은 #105(프론트엔드)가 만든다. 이 PR만 병합되면 API는 있지만 화면에서는 취소할 수 없다.
 - 리뷰(`/code-review high`): 머지 전에 고칠 결함은 없었다. 지적 4개 중 테스트 도우미의 예매번호가 1만 번째부터 형식을 어기는 것은 고쳤고, V10 뒤 되돌리기의 결제 500과
   예매번호 동시 충돌은 결정 0370·0371에 적은 대로 받아들였다. PR 템플릿의 'R1~R6' 표기는 이 Issue 밖이라 남겼다.
+- 사람이 PR [#106](https://github.com/Rasit-NP/curtain-call/pull/106)을 PR CI `verify`가 통과한 뒤 2026-11-29 23:55(한국 시간)에 main에 병합했다(병합 커밋 `521061c`). main CD([실행 46275530586](https://github.com/Rasit-NP/curtain-call/actions/runs/46275530586))는 `verify`가 통과했지만 `deploy`가 백엔드 이미지를 만들다 Gradle 플러그인(`spring-boot-buildpack-platform`)을 Maven 저장소에서 내려받지 못해 실패했다(서버는 직전 배포 그대로). 15분 뒤 #105 병합 커밋(`19e6525`)의 CD가 이 변경까지 함께 배포했다. 이 줄은 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.
 
 ## 배운 점
 

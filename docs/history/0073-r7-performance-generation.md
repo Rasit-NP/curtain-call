@@ -1,6 +1,6 @@
 # #73 지난 공연(R7)과 공연 주기 생성
 
-- 기간: 2026-11-28 ~
+- 기간: 2026-11-28
 - Issue: [#73](https://github.com/Rasit-NP/curtain-call/issues/73), PR: [#77](https://github.com/Rasit-NP/curtain-call/pull/77)
 - 관련 결정: [0230](../decisions/0230-r7-and-performance-generation-adopted.md)(사람), [0231](../decisions/0231-r7-error-order.md), [0232](../decisions/0232-r7-release-unchanged.md)(사람이 추천 선택지를 고름),
   [0233](../decisions/0233-r7-impl.md), [0234](../decisions/0234-performance-generation-impl.md), [0235](../decisions/0235-seed-with-performance-generation.md), [0236](../decisions/0236-pit-targets-r7.md)(에이전트).
@@ -111,3 +111,4 @@ E2E 테스트 코드는 고칠 것이 없었다(공연을 목록·상세 API로 
 - CI: 통과 — [실행 46154468593](https://github.com/Rasit-NP/curtain-call/actions/runs/46154468593) (`verify` 3분 8초, 커밋 `6e21300`).
 - 남은 일: 루트 `CLAUDE.md`의 'R1~R6'이라고 적힌 세 곳(정책 결정, 테스트 원칙의 되돌림 확인, 리뷰 강도 표)은 이 Issue가 고칠 범위('비즈니스 규칙의 R7과 R3')밖이라 두었다.
   R7도 같은 원칙(되돌림 확인, 리뷰 high)을 따랐다. 고칠지는 메인 세션에 알린다.
+- 사람이 PR [#77](https://github.com/Rasit-NP/curtain-call/pull/77)을 PR CI `verify`가 통과한 뒤 2026-11-28 23:31(한국 시간)에 main에 병합했다(병합 커밋 `fe46ba4`). main push의 CI([실행 46155094252](https://github.com/Rasit-NP/curtain-call/actions/runs/46155094252))가 통과했다(배포 잡은 #74에서 생김). 이 줄은 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.

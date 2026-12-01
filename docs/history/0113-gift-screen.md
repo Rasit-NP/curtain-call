@@ -1,6 +1,6 @@
 # #113 예매 선물하기 화면(R10): 두 단계 선물 창, 받은 선물 꼬리표, 받은 예매의 취소 안내
 
-- 기간: 2026-11-30 ~
+- 기간: 2026-11-30
 - Issue: [#113](https://github.com/Rasit-NP/curtain-call/issues/113), PR: [#115](https://github.com/Rasit-NP/curtain-call/pull/115)
 - 관련 결정: 사람이 정한 [0400](../decisions/0400-gift-adopted.md)(선물 정책·문구, #110 세션의 10·11번 포함), #110의 에이전트 결정 [0402](../decisions/0402-gift-internal-and-api-details.md)(화면 배치·초점)·[0403](../decisions/0403-r10-test-matrix.md)(대응표),
   기존 [0132](../decisions/0132-frontend-late-responses-and-auth-notice.md)(늦게 온 응답), [0280](../decisions/0280-ui-direction-adopted.md)(UI 방향), [0380](../decisions/0380-app-dialog-a11y.md)(앱 안의 창), [0381](../decisions/0381-ticket-card-layout.md)(티켓 카드), [0382](../decisions/0382-reservation-detail-impl.md)(예매 상세 구현)
@@ -58,3 +58,10 @@
 14. 리뷰(`/code-review high`, PR #115): 머지 전에 고칠 결함은 없었다. 사소한 지적 둘을 남긴다.
     응답에 `giftedBy` 항목이 아예 없으면(#112 없는 백엔드) `!== null` 비교라 'undefined님이 보낸 선물'로 보인다(명세상 항목은 늘 있고 백엔드가 먼저 병합됐다),
     버튼 아래 안내의 문단 key가 글자라 같은 문구가 두 줄이 되면 key가 겹친다(지금은 생기지 않는다). 둘 다 고치지 않고 사람에게 보고한다.
+
+## 결과
+
+사람이 PR [#115](https://github.com/Rasit-NP/curtain-call/pull/115)를 PR CI `verify`가 통과한 뒤 2026-11-30 15:03(한국 시간)에 main에 병합했다(병합 커밋 `42558d7`). main CD([실행 46363705811](https://github.com/Rasit-NP/curtain-call/actions/runs/46363705811))의 `verify`가 통과하고 `deploy`가 배포했다(웹 이미지만 새로 올림).
+병합한 내용: feat: 예매 선물하기 화면(R10) — 두 단계 선물 창, 받은 선물 꼬리표, 받은 예매의 취소 안내.
+
+이 절은 처음에 없었다. 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.

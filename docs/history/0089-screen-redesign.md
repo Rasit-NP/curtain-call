@@ -1,6 +1,6 @@
 # #89 화면 개편: 공연 목록·좌석 선택·결제·내 예매, 공연 포스터 표시
 
-- 기간: 2026-11-29 ~
+- 기간: 2026-11-29
 - Issue: [#89](https://github.com/Rasit-NP/curtain-call/issues/89), PR: [#90](https://github.com/Rasit-NP/curtain-call/pull/90)
 - 관련 결정: [0300](../decisions/0300-screen-redesign-adopted.md)(이 Issue, 사람), [0301](../decisions/0301-screen-redesign-layout.md)·[0302](../decisions/0302-screen-redesign-impl.md)(에이전트). 기존 [0080](../decisions/0080-frontend-seat-selection-human.md)~[0082](../decisions/0082-frontend-seat-selection-impl.md), [0130](../decisions/0130-frontend-payment-human.md)~[0134](../decisions/0134-frontend-payment-impl.md),
   [0163](../decisions/0163-e2e-test-writing.md), [0280](../decisions/0280-ui-direction-adopted.md)~[0286](../decisions/0286-poster-files-impl.md)을 따른다
@@ -65,3 +65,10 @@
 | 내 예매에서 Poster 대신 `<img>`(기본 이미지로 바꾸지 않음) | 내 예매 2개 |
 | 휴대폰 바를 고정하지 않음(`position: static`) | E2E 고정 바(맨 위에서 '선택한 좌석'이 31%만 보임) |
 | 휴대폰 바를 `position: fixed`로(끝에서 제자리로 돌아오지 않음) | E2E 고정 바(끝까지 스크롤하면 마지막 줄 좌석 10개가 가려짐). 처음 쓴 테스트는 좌석 하나만 고른 낮은 바라 화면이 스크롤되지 않는 데서 먼저 멈췄다. 5번째 좌석 안내로 바를 가장 크게 만든 뒤 끝까지 스크롤하도록 테스트를 고쳐 겹침을 잡게 했다 |
+
+## 결과
+
+사람이 PR [#90](https://github.com/Rasit-NP/curtain-call/pull/90)을 PR CI `verify`가 통과한 뒤 2026-11-29 07:01(한국 시간)에 main에 병합했다(병합 커밋 `7d2c8f8`). main CD([실행 46194492764](https://github.com/Rasit-NP/curtain-call/actions/runs/46194492764))의 `verify`가 통과하고 `deploy`가 배포했다(웹 이미지만 새로 올림).
+병합한 내용: feat: 화면 개편 — 공연 목록·좌석 선택·결제·내 예매에 공연 포스터, 휴대폰 좌석 선택의 아래 고정 바.
+
+이 절은 처음에 없었다. 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.

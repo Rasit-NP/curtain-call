@@ -1,6 +1,6 @@
 # #84 UI 기반: 디자인 토큰, 공통 컴포넌트, 헤더·레이아웃 반응형, 공연 포스터 이미지
 
-- 기간: 2026-11-29 ~
+- 기간: 2026-11-29
 - Issue: [#84](https://github.com/Rasit-NP/curtain-call/issues/84), PR: [#86](https://github.com/Rasit-NP/curtain-call/pull/86)
 - 관련 결정: [0280](../decisions/0280-ui-direction-adopted.md)·[0281](../decisions/0281-mobile-header-one-row.md)(사람),
   [0282](../decisions/0282-design-tokens-impl.md)~[0286](../decisions/0286-poster-files-impl.md)(에이전트). 기존 [0082](../decisions/0082-frontend-seat-selection-impl.md), [0223](../decisions/0223-frontend-image-impl.md)을 따른다
@@ -66,3 +66,4 @@
 - 프론트엔드 단위 테스트 20파일 235개 → 26파일 299개. 새 테스트: 대비 계산 6, 토큰 검사 27, Button 5, TextField 6, Poster 7, 포스터 파일 13.
 - 360px E2E 통과, 운영 이미지 확인 63개 통과.
 - 로컬 `./scripts/verify.sh` 전체 통과(하네스, 백엔드 단위·통합·빌드, 프론트엔드 타입·린트·테스트·빌드, E2E 시나리오 1~5). PR [#86](https://github.com/Rasit-NP/curtain-call/pull/86)을 만들었다.
+- 사람이 PR [#86](https://github.com/Rasit-NP/curtain-call/pull/86)을 PR CI `verify`가 통과한 뒤 2026-11-29 05:04(한국 시간)에 main에 병합했다(병합 커밋 `bd3514f`). main CD([실행 46184415210](https://github.com/Rasit-NP/curtain-call/actions/runs/46184415210))의 `verify`가 통과하고 `deploy`가 배포했다(웹 이미지만 새로 올림). 이 줄은 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.

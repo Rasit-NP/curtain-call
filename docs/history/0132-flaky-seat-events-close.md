@@ -1,6 +1,6 @@
 # #132 좌석 선택 화면 테스트의 간헐 실패: 결제 화면으로 가면서 연결을 닫는지 보는 테스트 등 7곳이 연결이 닫히기 전에 확인
 
-- 기간: 2026-12-01 ~
+- 기간: 2026-12-01
 - Issue: [#132](https://github.com/Rasit-NP/curtain-call/issues/132), PR: [#133](https://github.com/Rasit-NP/curtain-call/pull/133)
 - 관련 결정: 새 [0520](../decisions/0520-wait-for-seat-events-close-in-tests.md)(에이전트 결정). 기존 [0065](../decisions/0065-frontend-load-hook-and-screen-tests.md)(화면 테스트는 라우터 위치가 아니라 그려진 화면을 기다림),
   [0442](../decisions/0442-seat-event-screen.md)(화면을 떠나면 연결을 닫음), [0461](../decisions/0461-seat-realtime-screen-tests.md)(흉내 EventSource와 테스트 방법)을 따른다
@@ -94,8 +94,9 @@
 ## 결과
 
 - 고친 뒤 로컬에서 대상 7곳을 300번씩 반복해 실패 0번, 리눅스 컨테이너 전체 실행 50번 모두 통과(고치기 전에는 30번 중 1번 실패).
-- `verify.sh quick`, `verify.sh frontend`, `./scripts/verify.sh` 전체(하네스, 백엔드, 프론트엔드, E2E, 부하 검사)가 로컬에서 통과했다. CI 결과는 PR에 적는다.
+- `verify.sh quick`, `verify.sh frontend`, `./scripts/verify.sh` 전체(하네스, 백엔드, 프론트엔드, E2E, 부하 검사)가 로컬에서 통과했다. PR CI `verify`도 통과했다.
 - 병합돼도 배포된 사이트의 화면은 바뀌지 않는다(테스트와 문서만 바뀐다).
+- 사람이 PR [#133](https://github.com/Rasit-NP/curtain-call/pull/133)을 PR CI `verify`가 통과한 뒤 2026-12-01 16:31(한국 시간)에 main에 병합했다(병합 커밋 `9080633`). main CD([실행 46599132693](https://github.com/Rasit-NP/curtain-call/actions/runs/46599132693))의 `verify`가 통과하고 `deploy`가 배포했다(웹 이미지만 새로 올림). 이 줄은 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.
 
 ## 배운 점
 

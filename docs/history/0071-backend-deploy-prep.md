@@ -1,6 +1,6 @@
 # #71 배포 준비(백엔드): 컨테이너 이미지, 운영 시연 데이터, 운영에서 E2E 초기화 API 닫힘 확인
 
-- 기간: 2026-11-28 ~
+- 기간: 2026-11-28
 - Issue: [#71](https://github.com/Rasit-NP/curtain-call/issues/71), PR: [#75](https://github.com/Rasit-NP/curtain-call/pull/75)
 - 관련 결정: [0210](../decisions/0210-deploy-hosting.md), [0211](../decisions/0211-prod-demo-data.md), [0212](../decisions/0212-prod-reset-api-closed.md)(사람),
   [0213](../decisions/0213-prod-demo-data-impl.md), [0214](../decisions/0214-backend-image.md), [0215](../decisions/0215-deploy-check-methods.md)(에이전트).
@@ -82,3 +82,10 @@ AWS Lightsail 서울 리전 2GB VM 한 대에 Docker Compose로 웹(Caddy)·백�
 ## 남은 일
 
 - README에 시연 계정 안내: 이 Issue가 고치는 파일에 README가 없다. 배포 주소가 정해지는 #74(또는 사람이 정한 Issue)에서 함께 쓴다(결정 0211).
+
+## 결과
+
+사람이 PR [#75](https://github.com/Rasit-NP/curtain-call/pull/75)를 PR CI `verify`가 통과한 뒤 2026-11-28 22:35(한국 시간)에 main에 병합했다(병합 커밋 `338eb7a`). main push의 CI([실행 46150381706](https://github.com/Rasit-NP/curtain-call/actions/runs/46150381706))가 통과했다(배포 잡은 #74에서 생김).
+병합한 내용: chore: 배포 준비(백엔드) — 컨테이너 이미지, 운영 시연 데이터, 운영에서 초기화 API 닫힘 확인.
+
+이 절은 처음에 없었다. 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.

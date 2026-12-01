@@ -1,6 +1,6 @@
 # #102 명세: 예매 취소(R9)와 예매 상세 — 취소 마감·모의 환불, 취소·예매 상세 API, 예매 상세 화면
 
-- 기간: 2026-11-29 ~
+- 기간: 2026-11-29
 - Issue: [#102](https://github.com/Rasit-NP/curtain-call/issues/102), PR: [#103](https://github.com/Rasit-NP/curtain-call/pull/103)
 - 관련 결정: [0360](../decisions/0360-reservation-cancel-adopted.md)(사람이 정한 정책), [0361](../decisions/0361-cancel-locking.md)(잠금), [0362](../decisions/0362-cancel-internal-states.md)(내부 상태와 명세 세부),
   [0363](../decisions/0363-r9-test-matrix.md)(대응표 구성). 기존 [0100](../decisions/0100-hold-concurrency-v2.md)(잠금 순서), [0190](../decisions/0190-ci-scope-docs-only.md)(CI 범위),
@@ -68,6 +68,7 @@
 - PR [#103](https://github.com/Rasit-NP/curtain-call/pull/103)의 CI `verify`가 전체 검증(`all`, 루트 `CLAUDE.md`를 바꿔 `docs/`만의 PR이 아님)으로 통과했다(4분 11초, [실행](https://github.com/Rasit-NP/curtain-call/actions/runs/46268894058)).
 - 오류 코드 표를 읽는 두 테스트(`ErrorCodeTest`, `errorMessages.test.ts`)도 통과했다. R9 문장과 표 아래 안내가 표 정규식에 걸리지 않는다.
 - 남은 일: 이 PR이 병합된 뒤 백엔드·프론트엔드 Issue(동시 진행)와 E2E Issue를 등록한다. 대응표의 `미작성` 행과 오류 코드 표·문구 파일 추가는 그 Issue들이 한다.
+- 사람이 PR [#103](https://github.com/Rasit-NP/curtain-call/pull/103)을 PR CI `verify`가 통과한 뒤 2026-11-29 22:52(한국 시간)에 main에 병합했다(병합 커밋 `812dfae`). main CD([실행 46269779320](https://github.com/Rasit-NP/curtain-call/actions/runs/46269779320))의 `verify`가 통과하고 `deploy`가 배포했다(바뀐 이미지가 없어 다시 띄운 컨테이너는 없음). 이 줄은 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.
 
 ## 배운 점
 

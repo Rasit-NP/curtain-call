@@ -1,7 +1,7 @@
 # #110 명세: 예매 선물하기(R10) — 닉네임으로 예매 전체 선물, 받는 사람 4석 제한, 선물받은 예매의 취소·환불, 동시성
 
-- 기간: 2026-11-30 ~
-- Issue: [#110](https://github.com/Rasit-NP/curtain-call/issues/110), PR: 만드는 중
+- 기간: 2026-11-30
+- Issue: [#110](https://github.com/Rasit-NP/curtain-call/issues/110), PR: [#111](https://github.com/Rasit-NP/curtain-call/pull/111)
 - 관련 결정: [0400](../decisions/0400-gift-adopted.md)(사람이 정한 정책), [0401](../decisions/0401-gift-locking.md)(잠금과 겹칠 때의 결과),
   [0402](../decisions/0402-gift-internal-and-api-details.md)(내부 저장·오류 검사 순서·명세 세부), [0403](../decisions/0403-r10-test-matrix.md)(대응표 구성).
   기존 [0100](../decisions/0100-hold-concurrency-v2.md)·[0361](../decisions/0361-cancel-locking.md)(잠금 순서), [0231](../decisions/0231-r7-error-order.md)(R7 오류 순서),
@@ -76,6 +76,7 @@
 - 오류 코드 표를 읽는 두 테스트(`ErrorCodeTest`, `errorMessages.test.ts`)도 통과했다. R10 문장과 표 아래 안내가 표 정규식에 걸리지 않는다.
 - 이 PR이 병합돼도 사이트에서는 아직 선물할 수 없다('선물하기'는 준비 중 안내 그대로). 남은 일: 백엔드·프론트엔드 Issue(동시 진행)와 E2E Issue를 등록한다.
   대응표의 `미작성` 행, 오류 코드 표·`ErrorCode`·문구 파일의 새 코드 세 개, 모의 환불에 넘기는 사용자를 결제의 사용자로 고치는 일은 그 Issue들이 한다.
+- 사람이 PR [#111](https://github.com/Rasit-NP/curtain-call/pull/111)을 PR CI `verify`가 통과한 뒤 2026-11-30 02:07(한국 시간)에 main에 병합했다(병합 커밋 `ff42596`). main CD([실행 46287824472](https://github.com/Rasit-NP/curtain-call/actions/runs/46287824472))의 `verify`가 통과하고 `deploy`가 배포했다(바뀐 이미지가 없어 다시 띄운 컨테이너는 없음). 이 줄은 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.
 
 ## 배운 점
 

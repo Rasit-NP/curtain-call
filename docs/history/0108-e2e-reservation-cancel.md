@@ -1,6 +1,6 @@
 # #108 E2E 예매 취소(R9): 내 예매 → 예매 상세 → 취소, 풀린 좌석 다시 선점, 360px 예매 상세·좌석 보기
 
-- 기간: 2026-11-30 ~
+- 기간: 2026-11-30
 - Issue: [#108](https://github.com/Rasit-NP/curtain-call/issues/108), PR: [#109](https://github.com/Rasit-NP/curtain-call/pull/109)
 - 관련 결정: 기존 [0161](../decisions/0161-e2e-environment.md)·[0162](../decisions/0162-e2e-setup-impl.md)·[0163](../decisions/0163-e2e-test-writing.md)(E2E 환경과 작성 규칙),
   [0285](../decisions/0285-responsive-impl.md)·[0345](../decisions/0345-works-page-impl.md)·[0352](../decisions/0352-work-switcher-impl.md)(360px 검사 방식),
@@ -81,6 +81,7 @@
 
 - `./scripts/verify.sh` 전체가 로컬에서 통과했다(하네스, 백엔드 단위·통합·빌드, 프론트엔드, E2E 16개: 기존 14개 + 새 2개(25.4초), k6 정확성 검사). 제품 코드는 바꾸지 않았고 화면의 결함은 찾지 못했다.
 - 병합돼도 배포된 사이트의 화면은 바뀌지 않는다(E2E 테스트와 문서만 더한다). 예매 취소와 예매 상세 화면은 #105 배포로 이미 사이트에 있다.
+- 사람이 PR [#109](https://github.com/Rasit-NP/curtain-call/pull/109)를 PR CI `verify`가 통과한 뒤 2026-11-30 01:10(한국 시간)에 main에 병합했다(병합 커밋 `62456ca`). main CD([실행 46282532485](https://github.com/Rasit-NP/curtain-call/actions/runs/46282532485))의 `verify`가 통과하고 `deploy`가 배포했다(바뀐 이미지가 없어 다시 띄운 컨테이너는 없음). 이 줄은 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.
 
 ## 배운 점
 

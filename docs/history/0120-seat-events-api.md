@@ -1,6 +1,6 @@
 # #120 좌석 알림 API(R11): SSE와 LISTEN/NOTIFY, 공연별로 모아 보내기, 만료·공연 시작 알림, 연결 수 한도, 새 오류 코드
 
-- 기간: 2026-11-30 ~
+- 기간: 2026-11-30 ~ 2026-12-01
 - Issue: [#120](https://github.com/Rasit-NP/curtain-call/issues/120), PR: [#122](https://github.com/Rasit-NP/curtain-call/pull/122)
 - 짝 Issue: [#121](https://github.com/Rasit-NP/curtain-call/issues/121)(좌석 선택 화면의 실시간 반영, 다른 워크트리 세션에서 동시에 진행. 새 오류 코드 때문에 이 PR이 먼저 병합된다)
 - 관련 결정: 명세 Issue #118의 [0440](../decisions/0440-realtime-seats-adopted.md)(사람), [0441](../decisions/0441-seat-event-server.md)~[0443](../decisions/0443-r11-test-matrix.md)(에이전트).
@@ -90,6 +90,7 @@
 - 좌석 알림 API(명세 6.16)와 NOTIFY·LISTEN, 공연별 모아 보내기, 만료·시작 알림, 연결 수 한도, 새 오류 코드 `503 CONNECTION_LIMIT_EXCEEDED`를 만들었다.
   백엔드 테스트는 단위 365개·통합 603개(새 단위 44, 새 통합 37), 뮤테이션 96.1%(새로 남은 변이 없음).
 - 이 PR만 병합되면 사이트의 좌석은 아직 실시간으로 바뀌지 않는다. 화면 연결은 프론트엔드 #121이 한다.
+- 사람이 PR [#122](https://github.com/Rasit-NP/curtain-call/pull/122)를 PR CI `verify`가 통과한 뒤 2026-12-01 00:29(한국 시간)에 main에 병합했다(병합 커밋 `90f8814`). main CD([실행 46450956198](https://github.com/Rasit-NP/curtain-call/actions/runs/46450956198))의 `verify`가 통과하고 `deploy`가 배포했다(백엔드·웹 이미지를 새로 올림). 이 줄은 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.
 
 ## 배운 점
 

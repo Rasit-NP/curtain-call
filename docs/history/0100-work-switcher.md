@@ -1,6 +1,6 @@
 # #100 작품 화면에서 다른 작품 고르기: 위쪽 포스터 줄, 작품을 바꿔도 날짜 유지
 
-- 기간: 2026-11-29 ~
+- 기간: 2026-11-29
 - Issue: [#100](https://github.com/Rasit-NP/curtain-call/issues/100), PR: [#101](https://github.com/Rasit-NP/curtain-call/pull/101)
 - 관련 결정: 기존 [0280](../decisions/0280-ui-direction-adopted.md)~[0286](../decisions/0286-poster-files-impl.md)(UI 기반·공통 컴포넌트·360px),
   [0300](../decisions/0300-screen-redesign-adopted.md)~[0302](../decisions/0302-screen-redesign-impl.md)(포스터), [0343](../decisions/0343-works-flow-cgv-adopted.md)~[0346](../decisions/0346-date-strip-two-lines-adopted.md)(작품 화면, 날짜 띠)를 따른다
@@ -74,3 +74,10 @@
     1·2·4번은 배치·움직임이라 Chromium 스크립트(작품 8개 흉내 응답, 저장소에 넣지 않음)로 확인했다: 700px 마우스 창은 88px 넘치는데 화살표 없이 얇은 스크롤 막대, 터치 360px은 막대 없음,
     1280px 첫 포스터의 초점 테두리 여유 8px ≥ 6px, 360px에서 8번 작품을 열면 줄의 스크롤이 한 번에 400px. 2·4번을 고치기 전으로 되돌려 같은 스크립트를 돌리면 여유 4px(잘림)과 19단계 미끄러짐이 나와, 확인이 고치기 전 코드를 가려낸다.
     `./scripts/verify.sh frontend`와 `e2e`(14개)가 통과했다.
+
+## 결과
+
+사람이 PR [#101](https://github.com/Rasit-NP/curtain-call/pull/101)을 PR CI `verify`가 통과한 뒤 2026-11-29 21:03(한국 시간)에 main에 병합했다(병합 커밋 `a6530e2`). main CD([실행 46260278513](https://github.com/Rasit-NP/curtain-call/actions/runs/46260278513))의 `verify`가 통과하고 `deploy`가 배포했다(웹 이미지만 새로 올림).
+병합한 내용: feat: 작품 화면에서 다른 작품 고르기 — 위쪽 포스터 줄, 작품을 바꿔도 날짜 유지, 주소의 날짜(?date=).
+
+이 절은 처음에 없었다. 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.

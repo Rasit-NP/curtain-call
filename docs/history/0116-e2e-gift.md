@@ -1,6 +1,6 @@
 # #116 E2E 예매 선물하기(R10): 화면으로 선물 → 받는 사람의 내 예매·예매 상세 꼬리표 → 받은 예매 취소, 360px 선물 창
 
-- 기간: 2026-11-30 ~
+- 기간: 2026-11-30
 - Issue: [#116](https://github.com/Rasit-NP/curtain-call/issues/116), PR: [#117](https://github.com/Rasit-NP/curtain-call/pull/117)
 - 관련 결정: 기존 [0161](../decisions/0161-e2e-environment.md)·[0162](../decisions/0162-e2e-setup-impl.md)·[0163](../decisions/0163-e2e-test-writing.md)(E2E 환경과 작성 규칙),
   [0320](../decisions/0320-e2e-signup-scenarios.md)(먼저 있어야 하는 계정은 회원가입 API로), [0390](../decisions/0390-e2e-reservation-cancel.md)(시나리오 10과 360px 예매 상세 검사),
@@ -85,6 +85,7 @@
 
 - `./scripts/verify.sh` 전체가 로컬에서 통과했다(하네스, 백엔드 단위·통합·빌드, 프론트엔드, E2E 18개: 기존 16개 + 새 2개(45.5초), k6 정확성 검사). 제품 코드는 바꾸지 않았고 화면의 결함은 찾지 못했다.
 - 병합돼도 배포된 사이트의 화면은 바뀌지 않는다(E2E 테스트와 문서만 더한다). 선물하기 화면은 #113 배포로 이미 사이트에 있다.
+- 사람이 PR [#117](https://github.com/Rasit-NP/curtain-call/pull/117)을 PR CI `verify`가 통과한 뒤 2026-11-30 15:48(한국 시간)에 main에 병합했다(병합 커밋 `277b411`). main CD([실행 46368963774](https://github.com/Rasit-NP/curtain-call/actions/runs/46368963774))의 `verify`가 통과하고 `deploy`가 배포했다(바뀐 이미지가 없어 다시 띄운 컨테이너는 없음). 이 줄은 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.
 
 ## 배운 점
 

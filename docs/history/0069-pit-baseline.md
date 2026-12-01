@@ -1,6 +1,6 @@
 # #69 뮤테이션 테스트(PIT) 기준선: 규칙 코드 점수 측정, 살아남은 변이 분석·테스트 보강, 재측정
 
-- 기간: 2026-11-28 ~
+- 기간: 2026-11-28
 - Issue: [#69](https://github.com/Rasit-NP/curtain-call/issues/69), PR: [#70](https://github.com/Rasit-NP/curtain-call/pull/70)
 - 관련 결정: [0202](../decisions/0202-pit-when-to-run.md), [0203](../decisions/0203-pit-threshold.md)(사람),
   [0200](../decisions/0200-pit-setup.md), [0201](../decisions/0201-pit-target-classes.md), [0204](../decisions/0204-pit-survivor-classification.md)(에이전트).
@@ -101,6 +101,7 @@
   - 통합: `AuthenticationTest` 1개(R6 `WWW-Authenticate`)
 - 남은 14개: 동등 변이 6, 죽은 코드 2, 검증할 가치가 낮음 2, PIT 측정 한계(`SecurityConfig`) 4.
 - PIT가 바꾸지 못하는 보장(잠금 애노테이션, JPQL·SQL 문자열, DB 제약, 상수 4석·5분, 보안 설정의 경로 문자열)과 그것을 지키는 테스트·되돌림 확인을 보고서에 표로 이었다.
+- 사람이 PR [#70](https://github.com/Rasit-NP/curtain-call/pull/70)을 PR CI `verify`가 통과한 뒤 2026-11-28 08:53(한국 시간)에 main에 병합했다(병합 커밋 `d6b5ba9`). main push의 CI([실행 46084971556](https://github.com/Rasit-NP/curtain-call/actions/runs/46084971556))가 통과했다(배포 잡은 #74에서 생김). 이 줄은 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.
 
 ## 배운 점
 

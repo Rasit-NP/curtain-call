@@ -1,7 +1,7 @@
 # #74 배포 파이프라인: main 병합 → 이미지 빌드·배포 → 상태 확인 (Lightsail, Docker Compose)
 
-- 기간: 2026-11-28 ~
-- Issue: [#74](https://github.com/Rasit-NP/curtain-call/issues/74)
+- 기간: 2026-11-28 ~ 2026-11-29
+- Issue: [#74](https://github.com/Rasit-NP/curtain-call/issues/74), PR: [#78](https://github.com/Rasit-NP/curtain-call/pull/78)
 - 관련 결정: [0240](../decisions/0240-deploy-pipeline-adopted.md), [0241](../decisions/0241-deploy-downtime-allowed.md)(사람),
   [0242](../decisions/0242-image-transfer-over-ssh.md), [0243](../decisions/0243-deploy-server-access.md)(에이전트, 사람이 추천대로 맡김),
   [0244](../decisions/0244-deploy-pipeline-impl.md)(에이전트).
@@ -99,3 +99,10 @@
 - 병합 뒤: 첫 배포 실행 결과(전송·교체 시간, 인증서 발급, 공개 주소)를 확인해 후속 문서 PR로 이 파일에 적는다.
 - 무중단 배포 전환(결정 0241, 사람이 정함): 로드맵에 넣을 일로 메인 세션에 넘긴다.
 - 범위 밖: `frontend/scripts/check-image.sh` 마지막 줄 `$failures건`이 이 Issue의 로캘 결함과 같은 실수다(같은 종류 두 번째, 루트 `CLAUDE.md` '환경 개선').
+
+## 결과
+
+사람이 PR [#78](https://github.com/Rasit-NP/curtain-call/pull/78)을 PR CI `verify`가 통과한 뒤 2026-11-29 02:15(한국 시간)에 main에 병합했다(병합 커밋 `619837b`). main push의 CI([실행 46169491390](https://github.com/Rasit-NP/curtain-call/actions/runs/46169491390))가 통과하고, 배포 잡이 처음으로 실제 서버에 배포했다(백엔드·웹 이미지를 새로 올림). 배포 잡은 2분 45초(서버로 보내기 41초, 서버에서 올리기 30초)였고, 인증서는 컨테이너가 뜬 뒤 13초 만에 받아 HTTPS가 열렸다. 그 뒤 백엔드가 바뀐 배포는 모두 웹도 함께 바뀌어 `/api`와 화면이 14~17초 끊겼다(결정 0241이 로컬에서 잰 '백엔드만 바뀌면 2.5초'와 다른 경우). 자세한 것은 [`docs/deploy.md`](../deploy.md) '배포 기록'에 적었다.
+병합한 내용: chore: 배포 파이프라인 — verify 통과한 main 커밋을 Lightsail에 SSH로 배포, 상태 확인·자동 되돌리기, 서버 준비 스크립트.
+
+이 절은 처음에 없었다. 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.
