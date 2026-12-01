@@ -1,6 +1,6 @@
 # #79 환경 개선: 셸 스크립트에서 한글 바로 앞 변수는 ${...}로 감싸기(macOS bash 3.2), 하네스 검사, 루트 CLAUDE.md의 R1~R6 표기
 
-- 기간: 2026-11-29 ~
+- 기간: 2026-11-29
 - Issue: [#79](https://github.com/Rasit-NP/curtain-call/issues/79), PR: [#80](https://github.com/Rasit-NP/curtain-call/pull/80)
 - 관련 결정: [0250](../decisions/0250-shell-vars-and-rule-range-adopted.md)(사람), [0251](../decisions/0251-shell-vars-check-impl.md)(에이전트).
   기존 [0001](../decisions/0001-verify-single-entry.md), [0193](../decisions/0193-ci-workflow-impl.md), [0244](../decisions/0244-deploy-pipeline-impl.md)를 따른다
@@ -75,3 +75,10 @@
 
 - `.github/pull_request_template.md`의 'R1~R6' 두 곳(관련 규칙, 되돌림 확인 안내). Issue가 정한 범위는 루트 `CLAUDE.md` 세 곳이다.
 - `docs/agent-log.md`의 #74 두 줄의 PR 칸이 '(이 PR)'로 남아 있다(PR #78).
+
+## 결과
+
+사람이 PR [#80](https://github.com/Rasit-NP/curtain-call/pull/80)을 PR CI `verify`가 통과한 뒤 2026-11-29 03:12(한국 시간)에 main에 병합했다(병합 커밋 `ba01502`). main push의 CI([실행 46174579336](https://github.com/Rasit-NP/curtain-call/actions/runs/46174579336))가 통과하고 배포 잡이 배포했다(웹 이미지만 새로 올림).
+병합한 내용: chore: 셸 스크립트에서 한글 등 ASCII 밖 문자 바로 앞 변수는 ${...}로 감싸기(macOS bash 3.2), 하네스 검사, 루트 CLAUDE.md의 R1~R6을 '비즈니스 규칙'으로.
+
+이 절은 처음에 없었다. 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.

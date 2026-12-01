@@ -1,7 +1,7 @@
 # #131 README 갱신: 새 기능, 측정 결과, 개발 과정, 스크린샷
 
-- 기간: 2026-12-01 ~
-- Issue: [#131](https://github.com/Rasit-NP/curtain-call/issues/131), PR: (만든 뒤 적는다)
+- 기간: 2026-12-01
+- Issue: [#131](https://github.com/Rasit-NP/curtain-call/issues/131), PR: [#135](https://github.com/Rasit-NP/curtain-call/pull/135)
 - 관련 결정: [0510](../decisions/0510-readme-development-process-adopted.md)(사람), [0511](../decisions/0511-readme-screenshots-131.md)·[0512](../decisions/0512-readme-content-131.md)(에이전트).
   대체한 결정: [0172](../decisions/0172-readme-scope-run-first.md)(→0510), [0173](../decisions/0173-readme-screenshots.md)·[0175](../decisions/0175-readme-screenshot-method.md)(→0511), [0174](../decisions/0174-readme-content.md)(→0512).
   기존 [0170](../decisions/0170-readme-korean-only.md), [0211](../decisions/0211-prod-demo-data.md)를 따른다
@@ -53,3 +53,10 @@
 ## 실패와 수정
 
 - 사례 표의 과장: 진행 5번. 기록을 다시 읽어 고쳤다. 제품 결함이 아니라 `docs/agent-log.md`에는 적지 않았다.
+
+## 결과
+
+사람이 PR [#135](https://github.com/Rasit-NP/curtain-call/pull/135)를 PR CI `verify`가 통과한 뒤 2026-12-01 17:08(한국 시간)에 main에 병합했다(병합 커밋 `24e602a`). main CD([실행 46604222643](https://github.com/Rasit-NP/curtain-call/actions/runs/46604222643))의 `verify`가 통과하고 `deploy`가 배포했다(바뀐 이미지가 없어 다시 띄운 컨테이너는 없음).
+병합한 내용: docs: README 갱신 — 새 기능(작품 화면·남은 좌석, 예매 취소·상세, 선물하기, 좌석 실시간 반영), 측정 결과, 개발 과정, 스크린샷.
+
+이 절은 처음에 없었다. 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.

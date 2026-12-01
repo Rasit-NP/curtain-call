@@ -1,6 +1,6 @@
 # #105 예매 상세 화면과 예매 취소(R9): 내 예매 → 티켓 모양 상세, 취소 확인 창, 좌석 보기, 선물하기 안내
 
-- 기간: 2026-11-29 ~
+- 기간: 2026-11-29 ~ 2026-11-30
 - Issue: [#105](https://github.com/Rasit-NP/curtain-call/issues/105), PR: [#107](https://github.com/Rasit-NP/curtain-call/pull/107)
 - 관련 결정: 이 Issue의 에이전트 결정 [0380](../decisions/0380-app-dialog-a11y.md)(앱 안의 창 접근성), [0381](../decisions/0381-ticket-card-layout.md)(티켓 카드 모양), [0382](../decisions/0382-reservation-detail-impl.md)(구현).
   사람이 정한 [0360](../decisions/0360-reservation-cancel-adopted.md), #102의 화면 세부 [0362](../decisions/0362-cancel-internal-states.md),
@@ -72,3 +72,10 @@
     되돌림 확인 셋을 더했다: U(409 CANCEL_DEADLINE_PASSED를 문구로) → 그 테스트, V(402 뒤 다시 취소할 수 없게) → 402 테스트, W(ON_SITE 안내를 다른 문구로) → ON_SITE·409 테스트.
 14. `./scripts/verify.sh` 전체(하네스, 백엔드 단위·통합·빌드, 프론트엔드 521개·빌드, E2E 14개, k6 정확성 검사)가 로컬에서 통과했다. 기존 E2E는 고칠 곳이 없었다.
     PR [#107](https://github.com/Rasit-NP/curtain-call/pull/107)을 만들었다. 리뷰 강도는 규칙 코드(R9 취소, R6)라 `high`다.
+
+## 결과
+
+사람이 PR [#107](https://github.com/Rasit-NP/curtain-call/pull/107)을 PR CI `verify`가 통과한 뒤 2026-11-30 00:10(한국 시간)에 main에 병합했다(병합 커밋 `19e6525`). main CD([실행 46276906317](https://github.com/Rasit-NP/curtain-call/actions/runs/46276906317))의 `verify`가 통과하고 `deploy`가 배포했다(백엔드·웹 이미지를 새로 올림).
+병합한 내용: feat: 예매 상세 화면과 예매 취소(R9) — 티켓 카드, 취소 확인 창, 좌석 보기, 선물하기 안내, 내 예매 카드 링크.
+
+이 절은 처음에 없었다. 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.

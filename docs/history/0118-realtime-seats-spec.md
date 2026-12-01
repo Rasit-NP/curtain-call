@@ -1,7 +1,7 @@
 # #118 명세: 좌석 실시간 반영(R11) — 바뀐 좌석을 모아 보내는 SSE 알림, 만료·공연 시작 알림, 끊김 안내
 
-- 기간: 2026-11-30 ~
-- Issue: [#118](https://github.com/Rasit-NP/curtain-call/issues/118), PR: 만드는 중
+- 기간: 2026-11-30
+- Issue: [#118](https://github.com/Rasit-NP/curtain-call/issues/118), PR: [#119](https://github.com/Rasit-NP/curtain-call/pull/119)
 - 관련 결정: [0440](../decisions/0440-realtime-seats-adopted.md)(사람이 정한 정책), [0441](../decisions/0441-seat-event-server.md)(서버 구조),
   [0442](../decisions/0442-seat-event-screen.md)(좌석 선택 화면의 연결·순서 처리와 프록시), [0443](../decisions/0443-r11-test-matrix.md)(대응표 구성).
   기존 [0080](../decisions/0080-frontend-seat-selection-human.md)·[0081](../decisions/0081-frontend-seat-selection-recommended.md)(좌석 선택 화면), [0221](../decisions/0221-frontend-r7-human.md)(시작한 공연의 좌석 선택 화면),
@@ -76,6 +76,7 @@
   오류 코드 표를 읽는 두 테스트(`ErrorCodeTest`, `errorMessages.test.ts`)도 통과했다. 표 아래 안내가 표 정규식에 걸리지 않는다.
 - 이 PR이 병합돼도 사이트의 좌석은 아직 실시간으로 바뀌지 않는다. 남은 일: 백엔드·프론트엔드 Issue(동시 진행)와 E2E Issue를 등록한다.
   대응표의 `미작성` 행, 오류 코드 표·`ErrorCode`·문구 파일의 `CONNECTION_LIMIT_EXCEEDED`, 운영 Caddy의 압축 제외, E2E 시나리오 2 고치기는 그 Issue들이 한다.
+- 사람이 PR [#119](https://github.com/Rasit-NP/curtain-call/pull/119)를 PR CI `verify`가 통과한 뒤 2026-11-30 17:36(한국 시간)에 main에 병합했다(병합 커밋 `0f9f89f`). main CD([실행 46383237459](https://github.com/Rasit-NP/curtain-call/actions/runs/46383237459))의 `verify`가 통과하고 `deploy`가 배포했다(바뀐 이미지가 없어 다시 띄운 컨테이너는 없음). 이 줄은 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.
 
 ## 배운 점
 

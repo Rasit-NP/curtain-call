@@ -1,6 +1,6 @@
 # #83 회원가입 API와 닉네임(R8), 공연 포스터 주소(posterUrl)
 
-- 기간: 2026-11-29 ~
+- 기간: 2026-11-29
 - Issue: [#83](https://github.com/Rasit-NP/curtain-call/issues/83), PR: [#85](https://github.com/Rasit-NP/curtain-call/pull/85)
 - 관련 결정: [0270](../decisions/0270-signup-nickname-poster-adopted.md)(사람), [0271](../decisions/0271-signup-impl.md), [0272](../decisions/0272-seed-nicknames.md),
   [0273](../decisions/0273-poster-url-storage.md), [0274](../decisions/0274-pit-targets-r8.md)(에이전트).
@@ -83,12 +83,13 @@ R8 구현을 하나씩 되돌려 R8 테스트를 돌리고 원래대로 돌려�
 
 ## 결과
 
-- PR [#85](https://github.com/Rasit-NP/curtain-call/pull/85). 로컬 `./scripts/verify.sh` 전체(하네스·백엔드·프론트엔드·E2E) 통과. CI 결과는 PR에서 확인한다.
+- PR [#85](https://github.com/Rasit-NP/curtain-call/pull/85). 로컬 `./scripts/verify.sh` 전체(하네스·백엔드·프론트엔드·E2E) 통과. PR CI `verify`도 통과했다.
 - 뮤테이션: 대상 19개, 258개 중 242개를 죽여 93.8%(기준 93%). 새로 남은 2개는 방어 코드(동등 변이 1, 죽은 코드 1).
 - Issue의 완료 조건마다 테스트가 있다: 경계값(`NewAccountTest`, `SignupApiTest`), NFC·대소문자(`SignupApiTest`, `UserSchemaTest`), 가입 토큰과 로그인 닉네임(`SignupApiTest`),
   R8 동시성(`SignupConcurrencyTest`), 72바이트 로그인(`LoginApiTest`), 모든 공연 응답의 `posterUrl`과 시드·생성·배포 서버의 포스터(공연 API 테스트들, `PerformanceSeedTest`,
   `PerformanceGeneratorTest`, `ProdProfileTest`, `ProdMigrationOrderTest`).
 - 남은 일: 프론트엔드의 로그인 응답 타입(`nickname`)·공연 타입(`posterUrl`)과 화면(4단계), 포스터 파일(#84).
+- 사람이 PR [#85](https://github.com/Rasit-NP/curtain-call/pull/85)를 PR CI `verify`가 통과한 뒤 2026-11-29 04:52(한국 시간)에 main에 병합했다(병합 커밋 `da49919`). main CD([실행 46183397470](https://github.com/Rasit-NP/curtain-call/actions/runs/46183397470))의 `verify`가 통과하고 `deploy`가 배포했다(백엔드·웹 이미지를 새로 올림). 이 줄은 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.
 
 ## 배운 점
 

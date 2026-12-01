@@ -1,6 +1,6 @@
 # #87 회원가입 화면: /signup, 로그인 화면·헤더의 링크, 헤더의 닉네임 표시
 
-- 기간: 2026-11-29 ~
+- 기간: 2026-11-29
 - Issue: [#87](https://github.com/Rasit-NP/curtain-call/issues/87), PR: [#88](https://github.com/Rasit-NP/curtain-call/pull/88)
 - 관련 결정: [0270](../decisions/0270-signup-nickname-poster-adopted.md)(3단계, 사람), [0290](../decisions/0290-signup-screen-adopted.md)(이 Issue, 사람),
   [0291](../decisions/0291-header-nickname-impl.md)·[0292](../decisions/0292-signup-screen-impl.md)(에이전트). 기존 [0132](../decisions/0132-frontend-late-responses-and-auth-notice.md), [0281](../decisions/0281-mobile-header-one-row.md), [0284](../decisions/0284-common-components.md), [0285](../decisions/0285-responsive-impl.md)을 따른다
@@ -62,3 +62,10 @@
 | 화면을 떠난 뒤 온 성공에 화면을 옮김 | 회원가입 화면 1개 |
 | 진행 중 표시(ref)로 두 번째 제출을 막지 않음 | (처음엔 통과) → 폼 제출 테스트를 더한 뒤 1개 |
 | "OO님"의 최소 폭 0을 뺌(CSS) | E2E 1개(`10자 닉네임으로 로그인한 공연 목록: 가로 스크롤`) |
+
+## 결과
+
+사람이 PR [#88](https://github.com/Rasit-NP/curtain-call/pull/88)을 PR CI `verify`가 통과한 뒤 2026-11-29 06:23(한국 시간)에 main에 병합했다(병합 커밋 `6d8aa9b`). main CD([실행 46191330587](https://github.com/Rasit-NP/curtain-call/actions/runs/46191330587))의 `verify`가 통과하고 `deploy`가 배포했다(웹 이미지만 새로 올림).
+병합한 내용: feat: 회원가입 화면 /signup, 로그인 화면·헤더의 회원가입 링크, 헤더의 닉네임 표시.
+
+이 절은 처음에 없었다. 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.

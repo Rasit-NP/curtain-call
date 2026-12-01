@@ -780,7 +780,7 @@ Idempotency-Key: 6f1c2e7a-0b5d-4c1e-9a7f-2d3b4c5e6f70
 요청:
 
 ```json
-{ "recipientNickname": "밥" }
+{ "recipientNickname": "바다" }
 ```
 
 성공하면 `204 No Content`이고 본문은 없다. 그 예매는 받는 사람의 것이 되어 받는 사람의 내 예매(6.8)에 `giftedBy`와 함께 나오고, 보낸 사람의 내 예매에서 빠진다.

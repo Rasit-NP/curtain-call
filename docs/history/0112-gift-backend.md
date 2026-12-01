@@ -1,6 +1,6 @@
 # #112 예매 선물하기 API(R10): 받는 사람 4석 제한, 선물받은 예매의 환불은 결제한 사람에게, 동시성, 새 오류 코드 세 개
 
-- 기간: 2026-11-30 ~
+- 기간: 2026-11-30
 - Issue: [#112](https://github.com/Rasit-NP/curtain-call/issues/112), PR: [#114](https://github.com/Rasit-NP/curtain-call/pull/114)
 - 짝 Issue: [#113](https://github.com/Rasit-NP/curtain-call/issues/113)(선물 창과 받은 선물 표시, 다른 워크트리 세션에서 동시에 진행. 새 오류 코드 때문에 이 PR이 먼저 병합된다)
 - 관련 결정: 명세 Issue #110의 [0400](../decisions/0400-gift-adopted.md)(사람), [0401](../decisions/0401-gift-locking.md)~[0403](../decisions/0403-r10-test-matrix.md)(에이전트).
@@ -65,6 +65,7 @@
 - 선물 API, 내 예매·예매 상세의 `giftedBy`, 선물받은 예매의 환불을 결제한 사람에게, 새 오류 코드 세 개, k6 R10 라운드 둘, 뮤테이션 95.1%.
 - 이 PR만 병합되면 사이트에서는 아직 선물할 수 없다. 화면은 프론트엔드 #113이 병합될 때까지 '준비 중' 안내다.
 - 후속: 회원가입 요청의 숫자 값(결정 0412), 명세의 1자 닉네임 예시 '밥'(#113 세션이 알림).
+- 사람이 PR [#114](https://github.com/Rasit-NP/curtain-call/pull/114)를 PR CI `verify`가 통과한 뒤 2026-11-30 03:19(한국 시간)에 main에 병합했다(병합 커밋 `17e980a`). main CD([실행 46294548679](https://github.com/Rasit-NP/curtain-call/actions/runs/46294548679))의 `verify`가 통과하고 `deploy`가 배포했다(백엔드·웹 이미지를 새로 올림). 이 줄은 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.
 
 ## 배운 점
 

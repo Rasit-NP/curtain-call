@@ -1,6 +1,6 @@
 # #96 작품별 공연 목록(백엔드): 작품 테이블과 GET /api/works, 기존 회차 옮기기
 
-- 기간: 2026-11-29 ~
+- 기간: 2026-11-29
 - Issue: [#96](https://github.com/Rasit-NP/curtain-call/issues/96), PR: [#98](https://github.com/Rasit-NP/curtain-call/pull/98)
 - 짝 Issue: [#97](https://github.com/Rasit-NP/curtain-call/issues/97)(작품별 공연 목록 화면, 다른 워크트리 세션에서 동시에 진행)
 - 관련 결정: [0330](../decisions/0330-works-adopted.md)(사람), [0331](../decisions/0331-works-schema-migration.md)~[0333](../decisions/0333-works-seed.md)(에이전트). 기존 [0213](../decisions/0213-prod-demo-data-impl.md), [0233](../decisions/0233-r7-impl.md)~[0235](../decisions/0235-seed-with-performance-generation.md), [0273](../decisions/0273-poster-url-storage.md), [0286](../decisions/0286-poster-files-impl.md)을 따른다
@@ -66,6 +66,7 @@
 
 - PR [#98](https://github.com/Rasit-NP/curtain-call/pull/98): 작품 테이블과 `GET /api/works`, 배포 서버의 회차를 작품으로 옮기는 V9, 작품 4개·공연장 4곳. 로컬 전체 검증과 CI 통과, 뮤테이션 93.9%.
 - 병합 뒤에도 배포 사이트의 공연 목록 화면은 회차마다 카드 하나(28장)다. 작품별 카드는 #97이 병합돼야 보인다.
+- 사람이 PR [#98](https://github.com/Rasit-NP/curtain-call/pull/98)을 PR CI `verify`가 통과한 뒤 2026-11-29 16:12(한국 시간)에 main에 병합했다(병합 커밋 `7a61817`). main CD([실행 46236905203](https://github.com/Rasit-NP/curtain-call/actions/runs/46236905203))의 `verify`가 늦게 끝나는 사이 #97 병합 커밋(`041fde1`, 이 커밋을 포함)이 먼저 배포돼, `deploy`는 순서 꼬임 확인(결정 0244)대로 건너뛰었다. 이 변경은 `041fde1` 배포로 서버에 올라갔다. 이 줄은 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.
 
 ## 배운 점
 

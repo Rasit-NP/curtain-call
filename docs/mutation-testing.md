@@ -15,7 +15,8 @@
 - 리포트: `backend/build/reports/pitest/index.html`(HTML), `mutations.xml`(XML, 변이마다 상태와 죽인 테스트). 워크플로는 산출물 `mutation-report-<시도>`로 30일 남긴다.
 - 도구와 설정([결정 0200](decisions/0200-pit-setup.md)): Gradle 플러그인 `info.solidsoft.pitest` 1.19.0, PIT 1.30.2, `pitest-junit5-plugin` 1.2.3.
   연산자 `STRONGER`, 스레드 4, 시간 제한 기본값, 증분 분석 없음. 단위 테스트와 통합 테스트(Testcontainers PostgreSQL)를 모두 쓴다.
-- 대상([결정 0201](decisions/0201-pit-target-classes.md)): R1~R6을 판정하거나 규칙의 오류 코드를 내는 15개 클래스. 뺀 클래스와 이유도 결정 0201에 있다.
+- 대상([결정 0453](decisions/0453-pit-targets-r11.md)): R1~R11을 판정하거나 규칙의 오류 코드를 내는 27개 클래스. 처음(#69)은 R1~R6의 15개 클래스였고([결정 0201](decisions/0201-pit-target-classes.md)),
+  규칙이 늘 때마다 0236(R7)·0274(R8)·0374(R9)·0413(R10)·0453(R11)으로 더했다. 뺀 클래스와 이유도 그 결정들에 있다.
 - 실행 시점([결정 0202](decisions/0202-pit-when-to-run.md)): 로컬 수동 명령과 수동 실행 워크플로. 전체 검증·quick·PR CI에는 없다.
   측정 대상 클래스를 바꾸는 PR은 돌려서 결과를 PR 본문에 적는다.
 - 점수 기준([결정 0203](decisions/0203-pit-threshold.md)): 93% 미만이면 실패(`mutationThreshold`). PIT는 점수를 정수로 반올림해 비교한다.

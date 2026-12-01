@@ -240,5 +240,10 @@
 | [0511](0511-readme-screenshots-131.md) | README 스크린샷(개정): 데스크톱 4장(작품 화면·좌석 선택·예매 상세·선물 창)과 휴대폰 2장(작품 화면·예매 상세), 임시 DB와 빈 포트의 앱에서 Playwright로(0173·0175 대체) | 에이전트 결정 |
 | [0512](0512-readme-content-131.md) | README 구성(개정): 소개 → 스크린샷 → 주요 기능 → 바로 써 보기(혼자서 확인해 보기) → 로컬 실행 → 검증 → 개발 과정, 사례는 R5 멱등 키·좌석 알림 압축·bash 3.2(0174 대체) | 에이전트 결정 |
 | [0520](0520-wait-for-seat-events-close-in-tests.md) | 좌석 알림 연결이 닫혔는지 보는 테스트는 바뀐 화면을 기다린 뒤에도 닫힐 때까지 waitFor로 기다린다(act 밖에서 바뀐 화면은 DOM을 그린 다음 작업에서 effect 정리로 닫음, 결제 화면은 제목을 기다림). 간헐 실패는 같은 테스트 300번 반복과 4 CPU 리눅스 컨테이너 전체 실행 반복으로 재현 | 에이전트 결정 |
+| [0530](0530-history-status-in-last-pr-adopted.md) | 진행 기록 목차의 상태는 Issue의 마지막 PR에서 '완료'로 쓴다. 병합 뒤에도 일이 남는 Issue만 '진행 중'. 정리 Issue로 몰아서 고치지 않는다 | 채택 |
+| [0531](0531-mutation-workflow-timeout-adopted.md) | 뮤테이션 워크플로 시간 제한: PIT 단계 25분 → 40분, 잡 30분 → 45분. PIT 설정은 그대로 | 채택 |
+| [0532](0532-production-site-check-adopted.md) | 배포 사이트 확인: 시연 계정 demo1·demo2로 흐름을 끝까지 해 보고 만든 예매는 취소, 회원가입은 중복 안내만, 부하 없음. 로그인은 사람이 한다 | 채택 |
+| [0533](0533-frontend-test-rules-and-claude-md-adopted.md) | frontend/CLAUDE.md '테스트 작성'에 두 규칙(그려진 화면을 기다림, 정리 결과는 그 상태까지 기다림), 루트 CLAUDE.md는 줄이지 않고 머리 주석만 고침 | 채택 |
+| [0534](0534-pre-submission-check-impl.md) | 제출 전 점검의 세부: 진행 기록 '결과'에 병합 커밋과 main CD 결과를 한 줄로, 첫 배포 기록은 deploy.md '배포 기록'에 배포 잡 기록으로, 닉네임 예시 '바다', 확인 순서 | 에이전트 결정 |
 | [0540](0540-auth-non-string-input-adopted.md) | 회원가입·로그인 요청의 항목이 JSON 문자열이 아니면(숫자, 불리언, 배열, 객체) 400 INVALID_INPUT. 문자열로 바꿔 받지 않는다(이미 있는 값을 숫자로 보내도 409가 아니라 400) | 채택 |
 | [0541](0541-strict-strings-on-all-request-bodies.md) | 요청 본문의 모든 문자열 항목에 StrictStringDeserializer를 항목마다 붙이고(전역 설정은 바꾸지 않음), 빠진 항목은 RequestBodyStringFieldsTest가 찾는다(0412 대체) | 에이전트 결정 |

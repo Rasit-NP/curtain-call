@@ -1,6 +1,6 @@
 # #60 README: 배포 주소, 시연 계정, 실행 방법, 스크린샷
 
-- 기간: 2026-11-28 ~ (2026-11-28 프론트엔드 UI 개선 뒤로 보류, 2026-11-29 다시 시작)
+- 기간: 2026-11-28 ~ 2026-11-29 (2026-11-28 프론트엔드 UI 개선 뒤로 보류, 2026-11-29 다시 시작)
 - Issue: [#60](https://github.com/Rasit-NP/curtain-call/issues/60), PR: [#94](https://github.com/Rasit-NP/curtain-call/pull/94)
 - 관련 결정: [0170](../decisions/0170-readme-korean-only.md)·[0171](../decisions/0171-readme-after-ui-improvement.md)(1차, 사람),
   [0172](../decisions/0172-readme-scope-run-first.md)·[0173](../decisions/0173-readme-screenshots.md)(2차, 사람),
@@ -130,3 +130,10 @@ Issue의 '아직 정하지 않은 정책'을 README 본문을 쓰기 전에 물�
   처음에는 버튼에 남은 초점 표시로 보고 찍기 전에 초점을 지웠지만, 새로 찍은 파일이 바이트까지 같아 원인이 아니었다.
   스타일을 읽어 보니 좌석 버튼에 배경색 전환(transition)이 있어, 누른 직후에 찍으면 색이 바뀌는 도중이었다. Playwright의 `animations: 'disabled'`로 전환을 끝낸 상태로 찍자 두 좌석의 색이 같아졌다.
   앱의 결함이 아니라 찍는 시점의 문제라 코드는 고치지 않았고 `docs/agent-log.md`에도 적지 않았다.
+
+## 결과
+
+사람이 PR [#94](https://github.com/Rasit-NP/curtain-call/pull/94)를 PR CI `verify`가 통과한 뒤 2026-11-29 07:40(한국 시간)에 main에 병합했다(병합 커밋 `c915c62`). main CD([실행 46197819279](https://github.com/Rasit-NP/curtain-call/actions/runs/46197819279))의 `verify`가 통과하고 `deploy`가 배포했다(바뀐 이미지가 없어 다시 띄운 컨테이너는 없음).
+병합한 내용: docs: README — 배포 주소·시연 계정, 로컬 실행, 검증 명령, 화면 스크린샷.
+
+이 절은 처음에 없었다. 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.

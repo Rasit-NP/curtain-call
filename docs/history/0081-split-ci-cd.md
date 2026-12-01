@@ -1,6 +1,6 @@
 # #81 CI와 CD 분리: PR 검증(ci.yml)과 main 배포(cd.yml)를 다른 워크플로로
 
-- 기간: 2026-11-29 ~
+- 기간: 2026-11-29
 - Issue: [#81](https://github.com/Rasit-NP/curtain-call/issues/81), PR: [#82](https://github.com/Rasit-NP/curtain-call/pull/82)
 - 관련 결정: [0260](../decisions/0260-split-ci-cd-adopted.md)(사람), [0261](../decisions/0261-deploy-job-in-cd.md)·[0262](../decisions/0262-ci-cd-verify-job-sync.md)(에이전트).
   [0261](../decisions/0261-deploy-job-in-cd.md)이 [0244](../decisions/0244-deploy-pipeline-impl.md)를 대체한다. 기존 [0190](../decisions/0190-ci-scope-docs-only.md), [0191](../decisions/0191-ci-workflow-security.md), [0193](../decisions/0193-ci-workflow-impl.md)을 따른다
@@ -68,3 +68,10 @@
 
 - 병합 뒤 main push에서 CD의 `verify` → `deploy`가 성공하는지 확인해 이 기록에 적는다.
 - main 저장소 규칙에 필수 상태 검사(`verify`)를 걸지는 사람이 정한다(지금은 걸려 있지 않음).
+
+## 결과
+
+사람이 PR [#82](https://github.com/Rasit-NP/curtain-call/pull/82)를 PR CI `verify`가 통과한 뒤 2026-11-29 03:47(한국 시간)에 main에 병합했다(병합 커밋 `e47150f`). 새로 만든 CD의 첫 main 실행([실행 46177724097](https://github.com/Rasit-NP/curtain-call/actions/runs/46177724097))에서 `verify` → `deploy`가 성공했다(바뀐 이미지가 없어 다시 띄운 컨테이너는 없음).
+병합한 내용: chore: CI와 CD 분리 — PR 검증(ci.yml)과 main의 전체 검증·배포(cd.yml)를 다른 워크플로로.
+
+이 절은 처음에 없었다. 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.

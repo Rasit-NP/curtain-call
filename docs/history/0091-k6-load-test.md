@@ -1,6 +1,6 @@
 # #91 k6 부하 테스트: PR마다 동시성 정확성 검사(R1·R5), 수동 전체 측정과 보고서
 
-- 기간: 2026-11-29 ~
+- 기간: 2026-11-29
 - Issue: [#91](https://github.com/Rasit-NP/curtain-call/issues/91), PR: [#95](https://github.com/Rasit-NP/curtain-call/pull/95)
 - 관련 결정: [0310](../decisions/0310-k6-runner.md)~[0313](../decisions/0313-load-full-scenario.md)(에이전트). 기존 [0001](../decisions/0001-verify-single-entry.md), [0161](../decisions/0161-e2e-environment.md)·[0162](../decisions/0162-e2e-setup-impl.md),
   [0190](../decisions/0190-ci-scope-docs-only.md)~[0193](../decisions/0193-ci-workflow-impl.md), [0202](../decisions/0202-pit-when-to-run.md), [0262](../decisions/0262-ci-cd-verify-job-sync.md)을 따른다
@@ -59,3 +59,10 @@
     부하 검사 단계(`load-docker`·`load-check`)는 15.6초였다. 이전 PR의 잡은 3분 27초~3분 38초였고, 나머지 차이는 먼저 병합된 #92의 E2E 시나리오다.
 13. 리뷰는 `/code-review medium`으로 했다. 병합을 막는 지적은 없었고 nit 2개가 나왔다: churn 단계 태그가 단계 경계를 걸친 반복에서 앞 단계로 기록되는 것(경계마다 몇 건),
     임시 트리거를 되돌린 커밋 메시지가 git 기본 형식인 것(#69와 같음, 병합 때 스쿼시됨). 고치지 않고 남겼다.
+
+## 결과
+
+사람이 PR [#95](https://github.com/Rasit-NP/curtain-call/pull/95)를 PR CI `verify`가 통과한 뒤 2026-11-29 13:20(한국 시간)에 main에 병합했다(병합 커밋 `1bd292d`). main CD([실행 46224387012](https://github.com/Rasit-NP/curtain-call/actions/runs/46224387012))의 `verify`가 통과하고 `deploy`가 배포했다(바뀐 이미지가 없어 다시 띄운 컨테이너는 없음).
+병합한 내용: test: k6 부하 테스트 — PR마다 동시성 정확성 검사(R1·R5·R8), 수동 전체 측정(Load)과 보고서.
+
+이 절은 처음에 없었다. 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.

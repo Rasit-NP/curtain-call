@@ -1,6 +1,6 @@
 # #67 CI(GitHub Actions): PR과 main push마다 verify.sh 전체 실행, 캐시, 이전 실행 취소
 
-- 기간: 2026-11-28 ~
+- 기간: 2026-11-28
 - Issue: [#67](https://github.com/Rasit-NP/curtain-call/issues/67), PR: [#68](https://github.com/Rasit-NP/curtain-call/pull/68)
 - 관련 결정: [0190](../decisions/0190-ci-scope-docs-only.md), [0191](../decisions/0191-ci-workflow-security.md), [0192](../decisions/0192-ci-in-workflow.md)(사람),
   [0193](../decisions/0193-ci-workflow-impl.md)(에이전트, 0162의 'CI는 범위 밖' 대체). 기존 [0001](../decisions/0001-verify-single-entry.md), [0002](../decisions/0002-stop-hook-quick.md),
@@ -115,6 +115,7 @@ Issue의 '아직 정하지 않은 정책' 1~3번을 구현 전에 한 번에 물
 - 실행 시간: 캐시 없는 첫 실행(비공개, 2코어) 잡 4분 1초, 캐시가 맞은 실패 확인 실행(공개, 백엔드·프론트엔드 실패로 E2E 건너뜀) 잡 1분 55초. 모든 단계를 끝까지 돈 캐시 적중 실행(공개, E2E 하나만 실패시킨 실행) 잡 2분 34초. 러너 크기가 달라(2코어→4코어) 캐시 효과만 따로 떼어 말할 수는 없지만, 백엔드 단위 단계(의존성 내려받기 포함)는 61초→19~25초, E2E 의존성은 9초→1초였다.
 - Linux 러너에서만 드러난 결함 1개(로그의 색 코드)를 재현 테스트부터 써서 고쳤다. 시간대·로캘 차이로 깨지는 테스트는 없었다.
 - 남은 일(사람): main 브랜치 보호(필수 검사 `verify`), 허용할 액션 좁히기·SHA 고정 강제, 외부 기여자 포크 PR 승인 설정. 병합 뒤 main push 실행 결과는 메인 세션이 확인한다.
+- 사람이 PR [#68](https://github.com/Rasit-NP/curtain-call/pull/68)을 PR CI `verify`가 통과한 뒤 2026-11-28 06:14(한국 시간)에 main에 병합했다(병합 커밋 `1f549d4`). main push의 CI([실행 46069009289](https://github.com/Rasit-NP/curtain-call/actions/runs/46069009289))가 통과했다. 이 줄은 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.
 
 ## 배운 점
 

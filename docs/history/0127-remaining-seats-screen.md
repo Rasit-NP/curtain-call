@@ -1,7 +1,7 @@
 # #127 작품 화면의 남은 좌석 수(프론트엔드): 시간 버튼의 '76/100석'·'매진', E2E 갱신
 
-- 기간: 2026-12-01 ~
-- Issue: [#127](https://github.com/Rasit-NP/curtain-call/issues/127), PR: (이 PR)
+- 기간: 2026-12-01
+- Issue: [#127](https://github.com/Rasit-NP/curtain-call/issues/127), PR: [#129](https://github.com/Rasit-NP/curtain-call/pull/129)
 - 관련 결정: 새 [0490](../decisions/0490-remaining-seats-adopted.md)(사람이 정한 정책, 채택), [0491](../decisions/0491-remaining-seats-screen.md)(모양·접근성·구현·E2E, 에이전트 결정),
   [0492](../decisions/0492-remaining-seats-bold-number.md)(사람이 고른 글자 모양, 채택, 0491의 '모양' 대체).
   기존 [0343](../decisions/0343-works-flow-cgv-adopted.md)(남은 좌석 수를 로드맵 선택 항목으로 미룸), [0344](../decisions/0344-works-page-layout.md)(시간 버튼과 이름), [0345](../decisions/0345-works-page-impl.md)·[0350](../decisions/0350-work-switcher-adopted.md)을 따른다
@@ -51,3 +51,10 @@
 - 에이전트가 정한 것(결정 0491): 좌석 수의 자리(시간 바로 아래, 장소·가격 위), 매진의 모양(같은 자리의 강조색 글자, 버튼은 흐리게 하지 않음),
   접근성 이름(보이는 '76/100석' 뒤에 '(남은 좌석 76석, 전체 100석)' 풀이), 테스트 데이터의 값, E2E 방법(시나리오 8에 다른 사용자의 2석 선점 뒤 새로 고침).
   - 이름에 보이는 글자를 그대로 둔 것은 음성 입력 사용자가 보이는 글자로 부를 수 있게 하려는 것이고, 풀이를 더한 것은 '76 슬래시 100'만으로는 어느 쪽이 남은 좌석인지 분명하지 않아서다(Issue 완료 조건).
+
+## 결과
+
+사람이 PR [#129](https://github.com/Rasit-NP/curtain-call/pull/129)를 PR CI `verify`가 통과한 뒤 2026-12-01 15:30(한국 시간)에 main에 병합했다(병합 커밋 `0cde540`). main CD([실행 46590940229](https://github.com/Rasit-NP/curtain-call/actions/runs/46590940229))의 `verify`가 통과하고 `deploy`가 배포했다(백엔드·웹 이미지를 새로 올림).
+병합한 내용: feat: 작품 화면의 남은 좌석 수(프론트엔드) — 시간 버튼의 '76/100석'·'매진', E2E 갱신.
+
+이 절은 처음에 없었다. 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.

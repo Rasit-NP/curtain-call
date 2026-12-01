@@ -1,6 +1,6 @@
 # #92 E2E 회원가입 시나리오: 화면으로 가입해 예매까지, 아이디·닉네임 중복(R8)
 
-- 기간: 2026-11-29 ~
+- 기간: 2026-11-29
 - Issue: [#92](https://github.com/Rasit-NP/curtain-call/issues/92), PR: [#93](https://github.com/Rasit-NP/curtain-call/pull/93)
 - 관련 결정: 기존 [0161](../decisions/0161-e2e-environment.md)·[0162](../decisions/0162-e2e-setup-impl.md)·[0163](../decisions/0163-e2e-test-writing.md)(E2E 환경과 작성 규칙),
   [0270](../decisions/0270-signup-nickname-poster-adopted.md)·[0290](../decisions/0290-signup-screen-adopted.md)~[0292](../decisions/0292-signup-screen-impl.md)(회원가입 API·화면)을 따른다
@@ -71,6 +71,7 @@ A와 D, B와 J, G와 H는 서로 다른 테스트에 걸려 한 번에 돌렸다
 
 - `./scripts/verify.sh` 전체가 로컬에서 통과했다(E2E 12개: 기존 8개 + 새 4개). 제품 코드는 바꾸지 않았고 결함은 찾지 못했다.
 - 병합돼도 배포된 사이트의 화면은 바뀌지 않는다(E2E 테스트와 문서만 더한다).
+- 사람이 PR [#93](https://github.com/Rasit-NP/curtain-call/pull/93)을 PR CI `verify`가 통과한 뒤 2026-11-29 07:31(한국 시간)에 main에 병합했다(병합 커밋 `9f68eb6`). main CD([실행 46197104616](https://github.com/Rasit-NP/curtain-call/actions/runs/46197104616))의 `verify`가 통과하고 `deploy`가 배포했다(바뀐 이미지가 없어 다시 띄운 컨테이너는 없음). 이 줄은 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.
 
 ## 배운 점
 

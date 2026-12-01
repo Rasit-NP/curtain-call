@@ -1,6 +1,6 @@
 # #59 E2E 첫 설정(R1·R2·R6): Playwright 골격, e2e 프로필 데이터 초기화 API, 시나리오 1~4
 
-- 기간: 2026-11-28 ~
+- 기간: 2026-11-28
 - Issue: [#59](https://github.com/Rasit-NP/curtain-call/issues/59), PR: [#63](https://github.com/Rasit-NP/curtain-call/pull/63)
 - 관련 결정: [0160](../decisions/0160-e2e-reset-impl.md), [0161](../decisions/0161-e2e-environment.md), [0162](../decisions/0162-e2e-setup-impl.md),
   [0163](../decisions/0163-e2e-test-writing.md). 기존 [0011](../decisions/0011-dev-db-credentials.md), [0013](../decisions/0013-flyway-out-of-order-local.md),
@@ -105,7 +105,8 @@ PR [#63](https://github.com/Rasit-NP/curtain-call/pull/63)을 `/code-review medi
 
 `./scripts/verify.sh` 전체 통과(하네스 19개, 백엔드 단위 153개·통합 307개, 프론트엔드 220개, E2E 4개). E2E는 실행마다 전용 백엔드(e2e 프로필, 임시 DB)·프론트엔드를
 빈 포트에 띄워 시나리오 1~4를 돌리고, 사람의 개발 서버와 개발 DB는 건드리지 않는다. R1·R2·R6 시나리오는 구현을 되돌리면 실패하고, 원래 코드로 3회 연속 통과했다.
-병합은 사람이 한다.
+
+사람이 PR [#63](https://github.com/Rasit-NP/curtain-call/pull/63)을 2026-11-28 03:08(한국 시간)에 main에 병합했다(병합 커밋 `fcb751f`). 그때는 main push에서 도는 CI가 없었다(CI는 #67에서 생김). 이 문단은 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.
 
 ## 배운 점
 

@@ -119,6 +119,10 @@
 - 좌석 알림은 흉내 EventSource(`src/test/eventSource.ts`, `setup.ts`가 전역으로 둔다)로 본다. 연결은 저절로 열리지 않고 테스트가 `open()`·`emit()`·`fail()`로 서버 쪽 일을 일으킨다.
   테스트가 끝날 때 닫히지 않은 연결이 있으면 실패한다. 시간 경계(끊김 안내 5초, 다시 연결 간격)는 `vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })`와
   `act(() => vi.advanceTimersByTimeAsync(ms))`로 보고, 그동안은 user-event 대신 `fireEvent`를 쓴다(React Testing Library의 `setTimeout(0)` 대기가 멈춘다, 결정 0461).
+- 화면을 옮긴 뒤에는 라우터 위치(`router.state.location`)만 기다리지 말고, 옮겨 간 화면의 요소(제목·안내 문구)가 그려질 때까지 `findBy…`로 기다린 뒤 확인하거나 조작한다.
+  React Router는 화면 이동을 transition으로 그려, 위치가 바뀐 뒤에도 잠시 이전 화면이 DOM에 남는다. 위치는 화면을 기다린 뒤에 확인한다(결정 0065).
+- 화면이 사라질 때의 정리(좌석 알림 연결 닫기 등)의 결과는 바뀐 화면을 기다린 뒤에도 `await waitFor(() => …)`로 그 상태가 될 때까지 기다린다.
+  `act` 밖(MSW 응답, `navigate`)에서 바뀐 화면은 DOM이 바뀐 다음 작업에서 effect를 정리해, 화면이 그려진 순간에는 연결이 아직 열려 있을 수 있다(결정 0520).
 - 화면마다 정상 흐름, 입력 검증(예: 5번째 좌석 선택 막기), 오류 코드별 안내 문구, 로딩 상태를 검증한다.
 - 테스트 이름은 관련 규칙이 있으면 규칙 번호로 시작한다. 예: `R2: 5번째 좌석은 선택할 수 없다`
 - 커버리지에서 `src/test/`, `src/main.tsx`, 타입 정의 파일(`*.d.ts`)은 뺀다.
