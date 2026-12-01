@@ -1,6 +1,6 @@
 # 0174. README 내용 구성: 바로 써 보기 → 로컬 실행 → 검증. 준비물은 JDK 17 이상(앱은 Java 21 툴체인), Node.js 24.16.0, Docker로 적는다
 
-- 상태: 에이전트 결정
+- 상태: 대체됨(→0512)
 - 날짜: 2026-11-29
 - 결정한 사람: 에이전트(Issue #60 '에이전트가 정하는 것': 문단 구성과 문장, 명령 예시, 사전 준비 도구와 버전 표기)
 - 관련: Issue [#60](https://github.com/Rasit-NP/curtain-call/issues/60), 결정 [0017](0017-java21-toolchain.md), [0022](0022-nvmrc-exact.md), [0036](0036-seed-accounts.md),

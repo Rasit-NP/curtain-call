@@ -1,6 +1,6 @@
 # 0175. README 따라 하기와 스크린샷: 임시 compose 프로젝트의 DB와 빈 포트의 bootRun·개발 서버, Playwright로 1280×800(2배율)을 전환 효과 없이 찍는다
 
-- 상태: 에이전트 결정
+- 상태: 대체됨(→0511)
 - 날짜: 2026-11-29
 - 결정한 사람: 에이전트(Issue #60 '에이전트가 정하는 것': 스크린샷을 찍는 방법(빈 포트와 임시 DB))
 - 관련: Issue [#60](https://github.com/Rasit-NP/curtain-call/issues/60), 결정 [0161](0161-e2e-environment.md), [0162](0162-e2e-setup-impl.md), [0173](0173-readme-screenshots.md)
