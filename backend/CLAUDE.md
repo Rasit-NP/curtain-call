@@ -60,7 +60,8 @@
   - 예외: 요청이 앱에 닿기 전에 Tomcat이 거부한 오류는 공통 처리기를 부를 수 없어 `ProblemDetailErrorReportValve`가 공통 처리기와 같은 필드로 쓴다(결정 0037). 공통 처리기 밖에서 오류 본문을 만드는 곳은 이 밸브 하나뿐이고, 더 만들지 않는다.
 - 처리하지 못한 예외는 `500 INTERNAL_ERROR`로 응답하고, 스택 트레이스를 응답 본문에 넣지 않는다.
 - 요청 본문의 문자열 항목에 숫자·불리언이 오면 Jackson이 `"123"`·`"true"`로 바꿔 받는다(`allow-coercion-of-scalars: false`는 반대 방향만 막는다).
-  명세가 '문자열이 아니면 400'인 항목에는 `common.api.StrictStringDeserializer`를 붙인다(지금은 예매 선물의 `recipientNickname`, 결정 0412).
+  요청 본문의 모든 문자열 항목에 `common.api.StrictStringDeserializer`를 붙여 '문자열이 아니면 400 INVALID_INPUT'으로 둔다(로그인·회원가입·예매 선물, 결정 0412·0540).
+  새 요청 DTO에 문자열 항목을 더할 때 붙이지 않으면 `RequestBodyStringFieldsTest`가 실패한다.
 
 ## 프로필
 

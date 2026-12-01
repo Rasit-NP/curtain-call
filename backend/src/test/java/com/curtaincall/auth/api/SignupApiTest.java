@@ -13,7 +13,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.text.Normalizer;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -158,6 +160,41 @@ class SignupApiTest extends IntegrationTest {
         assertThat(userCount()).isZero();
     }
 
+    // 숫자·불리언은 Jackson이 "true"·"12345678"처럼 문자열로 바꿔 받으면 규칙을 통과하는 값을 골랐다(결정 0540). 아이디는 영문 소문자로 시작해야 해서
+    // 바꿔 받은 숫자가 규칙에서 걸리지만, 규칙보다 먼저 본문을 읽을 때 거절하는지 함께 본다.
+    @ParameterizedTest(name = "{0}: {1}")
+    @CsvSource(delimiter = '|', value = {
+            "username|true",
+            "username|12345678",
+            "username|[\"alice\"]",
+            "username|{\"value\":\"alice\"}",
+            "password|12345678",
+            "password|true",
+            "password|[\"password1\"]",
+            "password|{\"value\":\"password1\"}",
+            "nickname|1234",
+            "nickname|true",
+            "nickname|[\"관객\"]",
+            "nickname|{\"value\":\"관객\"}",
+    })
+    @DisplayName("항목이 JSON 문자열이 아니면(숫자, 불리언, 배열, 객체) 문자열로 바꿔 받지 않고 400 INVALID_INPUT이며 계정이 생기지 않는다")
+    void nonStringValuesAreRejected(String field, String json) throws Exception {
+        expectProblem(mockMvc.perform(signupWithBody(bodyWith(field, json))), 400, "INVALID_INPUT");
+
+        assertThat(userCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("R8: 이미 있는 아이디·닉네임과 같은 값을 문자열이 아닌 JSON 값(true, 1234)으로 보내면 409가 아니라 400 INVALID_INPUT이다")
+    void nonStringTakenValuesAreInvalidInputNotConflict() throws Exception {
+        mockMvc.perform(signup("true", PASSWORD, "1234")).andExpect(status().isCreated());
+
+        expectProblem(mockMvc.perform(signupWithBody(bodyWith("username", "true"))), 400, "INVALID_INPUT");
+        expectProblem(mockMvc.perform(signupWithBody(bodyWith("nickname", "1234"))), 400, "INVALID_INPUT");
+
+        assertThat(userCount()).isOne();
+    }
+
     @Test
     @DisplayName("R8: 아이디와 닉네임이 모두 다르면 이미 있는 계정과 상관없이 가입된다")
     void differentUsernameAndNicknameSucceed() throws Exception {
@@ -235,6 +272,18 @@ class SignupApiTest extends IntegrationTest {
 
         expectProblem(mockMvc.perform(signup("alice123", "alice123", "관객")), 400, "INVALID_INPUT");
         expectProblem(mockMvc.perform(signup("alice123", "short", "관객")), 400, "INVALID_INPUT");
+    }
+
+    /** 규칙에 맞는 가입 본문(alice, password1, 관객)에서 항목 하나만 JSON 값 그대로 바꾼다. */
+    private static String bodyWith(String field, String json) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put("username", "\"alice\"");
+        fields.put("password", "\"" + PASSWORD + "\"");
+        fields.put("nickname", "\"관객\"");
+        fields.put(field, json);
+        return fields.entrySet().stream()
+                .map(entry -> "\"" + entry.getKey() + "\":" + entry.getValue())
+                .collect(Collectors.joining(",", "{", "}"));
     }
 
     private int userCount() {
