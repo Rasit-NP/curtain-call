@@ -1,6 +1,6 @@
 # 0141. Idempotency-Key는 ASCII 출력 문자(0x21~0x7E) 1~100자이고 헤더는 하나여야 한다. 그 밖은 400 INVALID_INPUT
 
-- 상태: 채택
+- 상태: 대체됨(→0570)
 - 날짜: 2026-11-28
 - 결정한 사람: 사람(2026-11-28, Issue #55 세션. 에이전트가 낸 선택지 중 추천인 'ASCII 출력 문자만'과 '헤더가 두 번 이상이면 400'을 골랐다)
 - 관련: Issue [#55](https://github.com/Rasit-NP/curtain-call/issues/55), 결정 [0006](0006-idempotency-record.md), [0072](0072-json-numbers-strict.md), [0090](0090-path-id-ascii-decimal.md), spec 6.7, 6.7.1

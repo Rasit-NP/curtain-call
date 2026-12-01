@@ -98,7 +98,7 @@
 | [0133](0133-frontend-error-fallback-v2.md) | 프론트(개정): code가 없는 오류 응답은 INTERNAL_ERROR, 단 code가 없는 502·503·504는 응답 없음(NO_RESPONSE) | 에이전트 결정 |
 | [0134](0134-frontend-payment-impl.md) | 프론트: 결제 화면은 라우터 이동을 useBlocker로, 로그아웃을 확인 장치로 막고 해제 판단을 한 함수에 모은다. '뒤로 가기'는 좌석 선택 화면이 남긴 기록 표시로 되돌릴지 정한다 | 에이전트 결정 |
 | [0140](0140-reservation-payment-schema.md) | 예매·결제 테이블: reservations와 reservation_seats, payments. 한 선점에 예매 하나, 한 좌석에 예매 하나, 승인된 결제에만 예매가 있다는 DB 제약. 예매 시각은 판정 시각 | 에이전트 결정 |
-| [0141](0141-idempotency-key-format.md) | Idempotency-Key는 ASCII 출력 문자(0x21~0x7E) 1~100자이고 헤더는 하나여야 한다. 그 밖은 400 INVALID_INPUT | 채택 |
+| [0141](0141-idempotency-key-format.md) | Idempotency-Key는 ASCII 출력 문자(0x21~0x7E) 1~100자이고 헤더는 하나여야 한다. 그 밖은 400 INVALID_INPUT |대체됨(→0570) |
 | [0142](0142-payment-impl.md) | 결제 구현: 잠금 뒤 판정하고 결과를 값으로 돌려 커밋한다(402도 결제 FAILED가 남는다). 선점은 판정 시각으로 PAID, 모의 결제는 한 구현에 테스트 조작을 둔다 | 에이전트 결정 |
 | [0143](0143-payment-concurrency-test-latch.md) | 결제 동시성 테스트: 모의 결제를 멈추고, 나중 요청이 DB 행 잠금을 기다리는 것을 pg_stat_activity로 확인한 뒤 푼다 | 에이전트 결정 |
 | [0150](0150-idempotency-record-schema.md) | 멱등 기록 테이블: (사용자, 키) 유니크, 선점은 외래 키 없이, 응답은 상태 코드와 본문(201은 응답 본문 JSON 그대로, 오류는 code·detail) | 에이전트 결정 |
@@ -261,3 +261,7 @@
 | [0563](0563-staging-deploy-impl.md) | 스테이징 배포 구성: CD에 운영과 단계가 같은 deploy-staging 잡, 배포 스크립트는 DEPLOY_TARGET으로 대상을 받아 도메인·서버 종류·화면 종류를 확인 | 에이전트 결정 |
 | [0564](0564-staging-web-server-impl.md) | 스테이징 표시와 검색 노출 막기는 서버에서 정한다: 웹 이미지 하나에 서버 종류 CURTAINCALL_ENVIRONMENT, index.html의 meta는 Caddy templates로, 검색은 X-Robots-Tag 헤더로 | 에이전트 결정 |
 | [0565](0565-load-target-choice.md) | 부하 측정 대상 고르기: LOAD_TARGET은 local(기본)과 staging 둘, 주소는 실행기에 하나만 적고, 스테이징 측정은 측정마다 다른 아이디와 측정 밖 판매를 기록만 | 에이전트 결정 |
+| [0570](0570-toss-payment-adopted.md) | 토스 결제(테스트 모드): 카드(간편결제 포함)만, 스테이징·운영은 토스 테스트 모드·개발과 자동 검증은 가짜 토스와 가짜 결제창, 결제 준비 → 결제창 → 돌아와서 승인, 주문 번호가 멱등 키, 새 오류 코드 502 PAYMENT_GATEWAY_ERROR(0141 대체) | 채택 |
+| [0571](0571-toss-integration-details.md) | 토스 연동 세부: 결제창 SDK v2(카드 통합결제창, 비회원), 서버가 만드는 UUID 주문 번호, 승인·취소·조회 API, 토스 멱등 키는 주문·결제에서 만든 값, 시간 제한과 다시 시도, 테스트 키만 받기 | 에이전트 결정 |
+| [0572](0572-toss-confirm-flow-and-records.md) | 토스 결제의 서버 처리: 결제(주문) 행에 주문 번호·결제 키·저장한 응답, 상태 READY → SUCCEEDED·FAILED·CLOSED → REFUNDED, 잠금 안에서 토스 호출, 결과를 모르는 주문은 선점 만료 뒤 조회해 정리, 예전 결제는 토스 없이 환불 | 에이전트 결정 |
+| [0573](0573-fake-toss.md) | 가짜 토스: 백엔드의 토스 승인·취소·조회 흉내(모의 결제·모의 환불의 테스트 조작을 옮김, 결과 모름 더하기), 화면의 가짜 결제창(앱 안의 창, 토스와 같은 주소로 돌아옴), 어떤 결제 키든 승인 | 에이전트 결정 |
