@@ -1,7 +1,7 @@
 # #136 제출 전 점검: 배포 사이트 기능 확인, 진행 기록 최신화, 낡은 문서 바로잡기, 첫 배포 기록, 프론트엔드 테스트 규칙
 
 - 기간: 2026-12-01
-- Issue: [#136](https://github.com/Rasit-NP/curtain-call/issues/136), PR: (만든 뒤 적는다)
+- Issue: [#136](https://github.com/Rasit-NP/curtain-call/issues/136), PR: [#139](https://github.com/Rasit-NP/curtain-call/pull/139)
 - 관련 결정: 사람이 정한 [0530](../decisions/0530-history-status-in-last-pr-adopted.md)(진행 기록 상태 규칙), [0531](../decisions/0531-mutation-workflow-timeout-adopted.md)(뮤테이션 시간 제한),
   [0532](../decisions/0532-production-site-check-adopted.md)(배포 사이트 확인), [0533](../decisions/0533-frontend-test-rules-and-claude-md-adopted.md)(프론트엔드 테스트 규칙, 루트 CLAUDE.md),
   에이전트 결정 [0534](../decisions/0534-pre-submission-check-impl.md)(세부). 기존 [0065](../decisions/0065-frontend-load-hook-and-screen-tests.md), [0241](../decisions/0241-deploy-downtime-allowed.md),
