@@ -1,7 +1,7 @@
 # #137 회원가입·로그인 요청의 문자열 항목 검사: 숫자·불리언을 문자열로 바꿔 받지 않기
 
 - 기간: 2026-12-01
-- Issue: [#137](https://github.com/Rasit-NP/curtain-call/issues/137), PR: (작성 중)
+- Issue: [#137](https://github.com/Rasit-NP/curtain-call/issues/137), PR: [#138](https://github.com/Rasit-NP/curtain-call/pull/138)
 - 관련 결정: 새 [0540](../decisions/0540-auth-non-string-input-adopted.md)(채택), [0541](../decisions/0541-strict-strings-on-all-request-bodies.md)(에이전트 결정, [0412](../decisions/0412-strict-string-body-field.md) 대체).
   기존 [0072](../decisions/0072-json-numbers-strict.md)(숫자 항목은 JSON 숫자만)
 
