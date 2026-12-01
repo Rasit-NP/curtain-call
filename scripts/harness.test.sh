@@ -770,7 +770,7 @@ test_shell_files_lists_tracked_and_new_scripts() {
 
 # ---------- CI·CD 워크플로 ----------
 
-# CI(ci.yml)는 PR 검증, CD(cd.yml)는 main push의 전체 검증과 배포다(Issue #81, 결정 0260).
+# CI(ci.yml)는 PR 검증, CD(cd.yml)는 main push의 전체 검증과 배포, develop push의 검증이다(Issue #81·#141, 결정 0260·0553).
 CI_WORKFLOW="$REPO/.github/workflows/ci.yml"
 CD_WORKFLOW="$REPO/.github/workflows/cd.yml"
 
@@ -852,20 +852,21 @@ test_ci_runs_on_pull_request_only() {
   [ "$jobs" = "verify " ] || fail "ci.yml의 잡이 verify 하나가 아님: '$jobs'"
 }
 
-test_cd_runs_on_main_push_only() {
+test_cd_runs_on_main_and_develop_push() {
   local triggers push jobs
   [ -f "$CD_WORKFLOW" ] || fail ".github/workflows/cd.yml이 없음" || return 1
   grep -qE '^name:[[:space:]]*CD[[:space:]]*$' "$CD_WORKFLOW" || fail "cd.yml의 워크플로 이름이 CD가 아님" || return 1
-  # main push에서만 돈다. PR(같은 저장소의 브랜치 PR 포함)과 다른 브랜치 push에서는 돌지 않는다(결정 0260).
+  # main·develop push에서만 돈다. PR(같은 저장소의 브랜치 PR 포함)과 다른 브랜치 push에서는 돌지 않는다(결정 0260, 0553).
   triggers="$(top_keys "$CD_WORKFLOW" on | tr '\n' ' ')"
   [ "$triggers" = "push " ] || fail "cd.yml의 트리거가 push 하나가 아님: '$triggers'" || return 1
-  # 브랜치는 main 하나이고 경로로 거르지 않는다: main의 모든 커밋을 전체 검증하고 배포한다(결정 0190의 'main push는 늘 전체', 0240).
+  # 브랜치는 main과 develop 둘이고 경로로 거르지 않는다: 두 브랜치의 모든 커밋에서 검증이 돈다.
+  # main은 늘 전체 검증 뒤 배포(결정 0190, 0240), develop은 배포 없이 검증만(결정 0553). 범위는 '검증 범위' 단계가 정한다.
   push="$(yaml_block "$CD_WORKFLOW" 2 push | grep -vE '^[[:space:]]*(#|$)' | sed 's/[[:space:]]#.*//' | tr -d ' \t\n')"
   case "$push" in
-    'push:branches:[main]' | 'push:branches:-main') ;;
-    *) fail "cd.yml의 push 트리거가 main 브랜치 하나(필터 없음)가 아님: '$push'"; return 1 ;;
+    'push:branches:[main,develop]' | 'push:branches:[develop,main]' | 'push:branches:-main-develop' | 'push:branches:-develop-main') ;;
+    *) fail "cd.yml의 push 트리거가 main·develop 두 브랜치(필터 없음)가 아님: '$push'"; return 1 ;;
   esac
-  # 잡은 전체 검증(verify)과 배포(deploy) 둘이다. 배포가 verify를 기다리는지는 배포 잡 테스트가 본다.
+  # 잡은 전체 검증(verify)과 배포(deploy) 둘이다. 배포가 verify를 기다리고 main에서만 도는지는 배포 잡 테스트가 본다.
   jobs="$(top_keys "$CD_WORKFLOW" jobs | LC_ALL=C sort | tr '\n' ' ')"
   [ "$jobs" = "deploy verify " ] || fail "cd.yml의 잡이 verify와 deploy가 아님: '$jobs'"
 }
@@ -891,30 +892,42 @@ test_ci_cd_verify_jobs_identical() {
   done
 }
 
-# expect_event_scope <저장소> <워크플로> <이벤트> <기대 범위>: 워크플로 verify 잡의 '검증 범위' 단계를 그 이벤트로 저장소에서 돌려,
-# 단계 출력(GITHUB_OUTPUT)의 mode가 기대 범위인지 확인한다.
+# expect_event_scope <저장소> <워크플로> <이벤트> <기대 범위> [<ref> [<before>]]: 워크플로 verify 잡의 '검증 범위' 단계를
+# 그 이벤트(push면 브랜치 ref와 push 전 커밋 before도)로 저장소에서 돌려, 단계 출력(GITHUB_OUTPUT)의 mode가 기대 범위인지 확인한다.
+# 단계에 주는 값은 GitHub의 github.event_name, github.ref, github.event.before를 흉내 낸다. PR에는 before가 없다.
 expect_event_scope() {
-  local script mode name="${2#"$REPO"/}"
+  local script mode name="${2#"$REPO"/}" desc="$3${5:+ $5}"
   [ -f "$2" ] || fail "${name}이 없음" || return 1
   script="$(step_script "$2" verify '검증 범위')"
   [ -n "$script" ] || fail "${name}: verify 잡에 '검증 범위' 단계의 run 블록이 없음" || return 1
   : > "$1.output"
-  (cd "$1" && EVENT_NAME="$3" GITHUB_OUTPUT="$1.output" bash -eo pipefail -c "$script") >/dev/null 2>&1 ||
-    fail "${name}: '검증 범위' 단계가 실패함" || return 1
+  (cd "$1" && EVENT_NAME="$3" REF="${5:-}" BEFORE="${6:-}" GITHUB_OUTPUT="$1.output" bash -eo pipefail -c "$script") >/dev/null 2>&1 ||
+    fail "${name}: ${desc} 이벤트에서 '검증 범위' 단계가 실패함" || return 1
   mode="$(sed -n 's/^mode=//p' "$1.output")"
-  [ "$mode" = "$4" ] || fail "${name}: ${3} 이벤트의 검증 범위가 '${4}'가 아니라 '${mode}'"
+  [ "$mode" = "$4" ] || fail "${name}: ${desc} 이벤트의 검증 범위가 '${4}'가 아니라 '${mode}'"
 }
 
 test_verify_scope_by_event() {
-  local dir
+  local dir base
   dir="$(new_scope_repo scope-event)" || return 1
   mkdir -p "$dir/scripts" && cp "$REPO/scripts/ci-scope.sh" "$dir/scripts/" && scope_commit "$dir" scripts >/dev/null 2>&1 || return 1
+  base="$(git -C "$dir" rev-parse HEAD)"
   echo b > "$dir/docs/b.md"
   scope_commit "$dir" docs >/dev/null 2>&1 || return 1
   # 같은 커밋(문서만 바뀜)에서 '검증 범위' 단계를 각 워크플로의 이벤트로 돌린다.
-  # PR(CI)은 ci-scope.sh로 정해 하네스만, push(CD)는 바뀐 파일과 관계없이 전체다(결정 0190).
+  # PR(CI)과 develop push(CD)는 ci-scope.sh로 정해 하네스만, main push(CD)는 바뀐 파일과 관계없이 전체다(결정 0190, 0553).
   expect_event_scope "$dir" "$CI_WORKFLOW" pull_request harness || return 1
-  expect_event_scope "$dir" "$CD_WORKFLOW" push all
+  expect_event_scope "$dir" "$CD_WORKFLOW" push all refs/heads/main "$base" || return 1
+  expect_event_scope "$dir" "$CD_WORKFLOW" push harness refs/heads/develop "$base" || return 1
+  # develop push는 push 전 커밋(before)부터 비교한다. 한 번에 올린 커밋 중 마지막 커밋만 문서여도 앞 커밋이 코드를 바꿨으면 전체다.
+  echo A2 > "$dir/backend/A.java"
+  scope_commit "$dir" code >/dev/null 2>&1 || return 1
+  echo c > "$dir/docs/c.md"
+  scope_commit "$dir" docs-after-code >/dev/null 2>&1 || return 1
+  expect_event_scope "$dir" "$CD_WORKFLOW" push all refs/heads/develop "$base" || return 1
+  # push 전 커밋을 알 수 없으면(브랜치를 새로 만든 push는 0이 40개) 범위를 줄일 근거가 없어 전체다.
+  expect_event_scope "$dir" "$CD_WORKFLOW" push all refs/heads/develop 0000000000000000000000000000000000000000 || return 1
+  expect_event_scope "$dir" "$CD_WORKFLOW" push all refs/heads/develop ''
 }
 
 test_ci_workflows_pin_official_actions() {
@@ -1115,9 +1128,10 @@ EOF
   printf '%s\n' "$block" | grep -qE '^    needs:[[:space:]]*(verify|\[[[:space:]]*verify[[:space:]]*\])[[:space:]]*$' ||
     fail "deploy 잡에 needs: verify가 없음" || return 1
   # main push에서만 돈다. PR(같은 저장소의 브랜치 PR 포함)에서는 돌지 않는다.
-  cond="$(printf '%s\n' "$block" | grep -E '^    if:')"
-  assert_contains "$cond" "github.event_name == 'push'" || return 1
-  assert_contains "$cond" "github.ref == 'refs/heads/main'" || return 1
+  # CD는 develop push에서도 돌지만(결정 0553) 운영 배포는 main push에서만 한다. 조건에 다른 브랜치를 더하지 못하게 조건 전체를 본다.
+  cond="$(printf '%s\n' "$block" | grep -E '^    if:' | sed 's/[[:space:]]#.*//; s/[[:space:]]*$//')"
+  [ "$cond" = "    if: github.event_name == 'push' && github.ref == 'refs/heads/main'" ] ||
+    fail "deploy 잡의 조건이 main push 하나가 아님: '$cond'" || return 1
   # 비밀값은 main에서만 쓸 수 있는 production 환경에 둔다(결정 0243).
   printf '%s\n' "$block" | grep -qE '^    environment:[[:space:]]*production[[:space:]]*$|^      name:[[:space:]]*production[[:space:]]*$' ||
     fail "deploy 잡이 production 환경을 쓰지 않음" || return 1
@@ -1509,9 +1523,9 @@ run_test "셸 스크립트: 한글 등 ASCII 밖 문자 바로 앞의 변수는 
 run_test "셸 스크립트: 변수 검사는 '\$이름' 바로 뒤의 ASCII 밖 문자를 잡고, \${...}·위치 매개변수·주석 줄은 잡지 않는다" test_shell_vars_check_detects_bare_vars
 run_test "셸 스크립트: 검사할 목록에 추적 중인 *.sh와 아직 git에 더하지 않은 새 *.sh가 있고, 무시 목록·지운 파일은 없다" test_shell_files_lists_tracked_and_new_scripts
 run_test "CI 워크플로(ci.yml): PR에서만(브랜치·경로 필터 없이) 돌고, 잡은 verify 하나다(배포 잡 없음)" test_ci_runs_on_pull_request_only
-run_test "CD 워크플로(cd.yml): main push에서만(경로 필터 없이) 돌고, 잡은 verify와 deploy다" test_cd_runs_on_main_push_only
+run_test "CD 워크플로(cd.yml): main·develop push에서만(경로 필터 없이) 돌고, 잡은 verify와 deploy다" test_cd_runs_on_main_and_develop_push
 run_test "CI·CD 워크플로: 두 verify 잡은 주석까지 같고, 두 파일 모두 셸을 bash(pipefail)로 둔다" test_ci_cd_verify_jobs_identical
-run_test "CI·CD 워크플로: 검증 범위는 PR(CI)이면 ci-scope.sh로 정하고, push(CD)면 바뀐 파일과 관계없이 전체다" test_verify_scope_by_event
+run_test "CI·CD 워크플로: 검증 범위는 PR(CI)과 develop push(CD, push 전 커밋부터)면 ci-scope.sh로 정하고, main push(CD)면 바뀐 파일과 관계없이 전체다" test_verify_scope_by_event
 run_test "CI·CD 워크플로: ./scripts/verify.sh를 부르고 검증 명령(k6·부하 실행기 포함)을 직접 늘어놓지 않는다" test_ci_workflow_calls_verify_only
 run_test "모든 워크플로: GitHub 공식 actions/*만 커밋 SHA와 버전 주석으로 고정해 쓴다" test_ci_workflows_pin_official_actions
 run_test "모든 워크플로: 토큰은 contents: read만, 위험한 트리거(pull_request_target·workflow_run) 없음, checkout은 토큰을 남기지 않는다" test_ci_workflows_least_privilege
@@ -1521,7 +1535,7 @@ run_test "부하 워크플로(load.yml): 수동 실행만 받고 ./scripts/verif
 run_test "CI·CD 워크플로: verify 잡의 실패 산출물에 부하 검사 결과(load/results/)가 있다" test_ci_failure_artifacts_include_load_results
 run_test "CI 범위: PR이 바꾼 파일이 모두 docs/ 아래면 하네스만 실행한다" test_ci_scope_docs_only_runs_harness
 run_test "CI 범위: docs/ 밖 파일(load/, 루트 CLAUDE.md, docs/로 옮긴 코드 포함)이 바뀌었거나 알 수 없으면 전체를 실행한다" test_ci_scope_runs_all_otherwise
-run_test "배포 잡: CD에서 verify가 통과한 main push에서만, production 환경으로 한 번에 하나씩 ./deploy/deploy.sh를 부른다(다른 워크플로는 부르지 않는다)" test_deploy_job_runs_after_verify_on_main_only
+run_test "배포 잡: CD에서 verify가 통과한 main push에서만(develop push에서는 배포하지 않음), production 환경으로 한 번에 하나씩 ./deploy/deploy.sh를 부른다(다른 워크플로는 부르지 않는다)" test_deploy_job_runs_after_verify_on_main_only
 run_test "배포 잡: 비밀값은 CD 워크플로의 deploy 잡에서만 쓴다(검증 잡과 다른 워크플로는 쓰지 않는다)" test_secrets_only_in_deploy_job
 run_test "운영 Compose: 백엔드는 DB 상태 확인(pg_isready)을 기다리고, 모두 재시작 정책이 있으며, 바깥에는 웹(80·443)만 연다" test_prod_compose_waits_for_db_and_opens_only_web
 run_test "배포 스크립트: 첫 배포는 두 이미지를 만들어(백엔드는 확인 뒤) 서버로 보내고, compose를 올리고 기록한 뒤 공개 주소로 화면과 API를 확인한다" test_deploy_first_release

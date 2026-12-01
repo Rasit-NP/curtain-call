@@ -1,3 +1,6 @@
+<!-- 대상 브랜치: Issue PR은 develop으로 보낸다(gh pr create --base develop). 급한 수정만 main으로 보내고 DB 마이그레이션을 넣지 않는다.
+     develop → main 릴리스 PR과 급한 수정 뒤 main을 develop에 합치는 PR은 사람이 만든다(루트 CLAUDE.md '릴리스와 급한 수정') -->
+
 ## 관련 Issue
 
 Closes #
