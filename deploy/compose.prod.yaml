@@ -55,6 +55,10 @@ services:
       DB_USERNAME: curtaincall
       DB_PASSWORD: ${DB_PASSWORD:?서버의 .env에 DB_PASSWORD가 없다(docs/deploy.md)}
       JWT_SECRET: ${JWT_SECRET:?서버의 .env에 JWT_SECRET이 없다(docs/deploy.md)}
+      # 토스페이먼츠 테스트 키(Issue #147, 결정 0571 7번). 사람이 서버 .env에 넣고, 백엔드에만 넘긴다(DB·웹은 받지 않는다).
+      # 화면용 키(TOSS_CLIENT_KEY)는 백엔드가 결제 준비 응답으로 화면에 준다. 백엔드는 test_ck_·test_sk_ 키가 아니면 시작하지 않는다.
+      TOSS_CLIENT_KEY: ${TOSS_CLIENT_KEY:?서버의 .env에 TOSS_CLIENT_KEY가 없다(docs/deploy.md '토스페이먼츠 테스트 키')}
+      TOSS_SECRET_KEY: ${TOSS_SECRET_KEY:?서버의 .env에 TOSS_SECRET_KEY가 없다(docs/deploy.md '토스페이먼츠 테스트 키')}
     logging: *logging
 
   web:
