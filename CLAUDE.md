@@ -2,7 +2,7 @@
 
 # 커튼콜 (curtain-call)
 
-소극장 공연 좌석 예매 서비스다. 공모전 "AI 에이전트 활용 자유 주제 웹 서비스 개발" 제출용이며,
+공연 좌석 예매 서비스다. 공모전 "AI 에이전트 활용 자유 주제 웹 서비스 개발" 제출용이며,
 에이전트가 테스트 결과를 보고 스스로 분석·수정·재검증하는 개발 과정도 평가 대상이다.
 
 ## 구성
@@ -14,7 +14,7 @@
 - `compose.yaml`: 로컬 개발용 PostgreSQL 17(`db` 서비스, 프로젝트 이름 `curtain-call`). 루트에서 `docker compose up -d db`로 띄운다.
   E2E와 부하 테스트는 이 DB를 쓰지 않고 실행마다 임시 DB를 띄운다(결정 0161, 0310). 통합 테스트, E2E, 부하 테스트에는 Docker가 필요하다.
 - `backend/`, `frontend/`, `e2e/`, `load/`에서 작업하기 전에는 그 폴더의 `CLAUDE.md`를 먼저 읽는다. 새 파일만 만드는 작업도 마찬가지다.
-- `scripts/verify.sh`: 모든 검증의 단일 진입점. CI(`.github/workflows/ci.yml`, PR)와 CD(`.github/workflows/cd.yml`, main push)도 이것을 부른다. 아래 '명령'의 'CI·CD' 참고
+- `scripts/verify.sh`: 모든 검증의 단일 진입점. CI(`.github/workflows/ci.yml`, PR)와 CD(`.github/workflows/cd.yml`, main·develop push)도 이것을 부른다. 아래 '명령'의 'CI·CD' 참고
 - `deploy/`: 배포(Lightsail VM 한 대, Docker Compose). 운영 Compose(`compose.prod.yaml`), 배포 스크립트(`deploy.sh`는 Actions 러너, `server-deploy.sh`는 서버), 서버 준비 스크립트(`setup-server.sh`).
   사람이 할 일(서버, DNS, GitHub 비밀값)과 운영·되돌리기 절차는 `docs/deploy.md`. 아래 '명령'의 '배포' 참고
 - `.claude/settings.json`, `.claude/hooks/stop-verify.sh`: 작업을 끝낼 때 `verify.sh quick`을 실행하는 Stop 훅
@@ -127,17 +127,18 @@
 
 GitHub Actions(ubuntu-24.04)의 워크플로 둘이 `verify.sh`를 실행한다(결정 0260).
 
-- CI(`.github/workflows/ci.yml`, 이름 `CI`): PR(열기·새 커밋)마다 잡 `verify`가 돈다. PR의 checks에는 이것만 보이고, 검사 이름은 `verify`다.
+- CI(`.github/workflows/ci.yml`, 이름 `CI`): PR(열기·새 커밋)마다 대상 브랜치(develop, main)와 관계없이 잡 `verify`가 돈다. PR의 checks에는 이것만 보이고, 검사 이름은 `verify`다.
   바꾼 파일이 모두 `docs/` 아래면 하네스만 실행한다(결정 0190). 같은 PR에 새 커밋을 올리면 이전 실행은 취소된다.
 - CD(`.github/workflows/cd.yml`, 이름 `CD`): main push마다 잡 `verify`가 전체를 실행하고, 통과하면 잡 `deploy`가 배포한다(아래 '배포').
+  develop push마다 같은 잡 `verify`가 돌고 배포는 하지 않는다(`deploy`는 건너뜀). push 전 커밋부터 바뀐 파일이 모두 `docs/` 아래면 PR처럼 하네스만 실행한다(결정 0553).
 - 두 워크플로의 `verify` 잡은 주석까지 똑같이 둔다. 한쪽을 고치면 다른 쪽도 똑같이 고친다(하네스가 비교한다, 결정 0262).
 - 워크플로에는 도구 설치와 캐시만 두고, 검증 명령은 `verify.sh`에만 둔다. 액션은 GitHub 공식 `actions/*`를 커밋 SHA로 고정해 쓰고, `workflow_run`은 쓰지 않는다(결정 0191·0193, 하네스가 검사).
-- 결과는 PR이면 `gh pr checks <PR 번호>`, main이면 `gh run list --workflow CD --branch main`으로 본다. 실패하면 실행 화면의 요약(Job Summary)에 검증 요약과 실패 상세가 있고, 터미널에서는 `gh run view <실행 id> --log-failed`로 본다.
+- 결과는 PR이면 `gh pr checks <PR 번호>`, develop이면 `gh run list --workflow CD --branch develop`, main이면 `gh run list --workflow CD --branch main`으로 본다. 실패하면 실행 화면의 요약(Job Summary)에 검증 요약과 실패 상세가 있고, 터미널에서는 `gh run view <실행 id> --log-failed`로 본다.
   로그와 리포트(`.verify-logs/`, 테스트 리포트, Playwright 리포트·트레이스, `backend.log`)는 산출물로 7일 남는다: `gh run download <실행 id> -D <폴더>`
 
 ### 배포
 
-- CD의 잡 `deploy`가 main push에서 같은 워크플로의 `verify`가 통과한 커밋만 `deploy/deploy.sh`로 배포 서버에 올리고, 공개 주소의 화면과 API를 확인한다(결정 0240·0261). PR에서는 돌지 않는다.
+- CD의 잡 `deploy`가 main push에서 같은 워크플로의 `verify`가 통과한 커밋만 `deploy/deploy.sh`로 배포 서버에 올리고, 공개 주소의 화면과 API를 확인한다(결정 0240·0261). PR과 develop push에서는 돌지 않는다.
   서버에서 상태 확인이 실패하면 직전 배포로 되돌리고 잡이 실패한다. 배포 중 잠깐 끊기는 것은 허용한다(결정 0241).
 - 배포 명령은 `deploy/`에만 둔다. 비밀값은 main에서만 쓸 수 있는 GitHub `production` 환경에 두고 CD의 `deploy` 잡만 쓴다(결정 0243, 하네스가 검사). 이미지는 보관소 없이 SSH로 보낸다(결정 0242).
 - 결과는 그 main 커밋의 CD 실행에서 `deploy` 잡 요약(배포 요약)과 `gh run view <실행 id> --log-failed`의 `[deploy]`·`[server]` 줄로 본다. 실패 원인별 확인할 곳과 되돌리는 법은 `docs/deploy.md` '운영'.
@@ -147,17 +148,29 @@ GitHub Actions(ubuntu-24.04)의 워크플로 둘이 `verify.sh`를 실행한다(
 
 1. 모든 작업은 GitHub Issue에서 시작한다. Issue에 관련 규칙 번호와 완료 조건이 없으면 작업 전에 사람에게 확인한다.
    Issue를 만들 때는 이미 정한 정책과 아직 정하지 않은 정책을 나눠 적는다. 아직 정하지 않은 정책은 구현 전에 아래 '정책 결정'대로 묻는다.
-2. 브랜치는 `<type>/<이슈번호>-<짧은-설명>`으로 만든다. type은 `feat`, `fix`, `test`, `refactor`, `docs`, `chore`.
+2. 브랜치는 develop에서 갈라 `<type>/<이슈번호>-<짧은-설명>`으로 만든다. type은 `feat`, `fix`, `test`, `refactor`, `docs`, `chore`.
+   급한 수정만 main에서 가른다(아래 '릴리스와 급한 수정').
 3. 완료 조건마다 실패하는 테스트를 먼저 쓰고, 실패하는 것을 확인한 뒤 구현한다.
 4. 작업 중에는 `verify.sh quick`, PR 전에는 `verify.sh` 전체를 통과시킨다. PR을 만든 뒤에는 CI 결과를 확인하고, 실패하면 '실패 처리'대로 고쳐 다시 통과시킨다.
 5. 커밋은 작은 단위로 하고, 메시지는 `<type>: <요약> (#이슈번호)` 형식으로 쓴다.
-6. PR은 `.github/pull_request_template.md`를 채워 `gh pr create`로 만들고, 본문에 `Closes #이슈번호`를 넣는다.
+6. PR은 develop으로 보낸다. `.github/pull_request_template.md`를 채워 `gh pr create --base develop`으로 만들고, 본문에 `Closes #이슈번호`를 넣는다.
 7. PR을 리뷰할 때는 아래 '리뷰' 절대로 강도를 정한다.
-8. PR 병합은 사람이 한다. main에 직접 커밋하거나 푸시하지 않는다.
+8. PR 병합은 사람이 한다. main과 develop에 직접 커밋하거나 푸시하지 않는다.
 
 - GitHub 작업(Issue, PR, 코멘트, 라벨)은 `gh` CLI로 한다.
 - Issue, PR, 커밋 메시지는 한국어로 쓴다.
 - 새 라이브러리를 추가하면 PR 본문에 이유를 적는다.
+
+### 릴리스와 급한 수정
+
+로드맵 2까지의 결과는 main에 있다. 로드맵 3부터는 develop에서 작업하고, 운영 배포는 main에서만 한다(결정 0552).
+
+- 큰 기능은 하나씩 진행한다. 두 기능이 develop에 함께 있으면 먼저 끝난 기능을 릴리스할 때 덜 끝난 기능도 운영에 나간다.
+- 릴리스: 큰 기능 하나가 develop에서 끝나면 develop → main 릴리스 PR을 병합 커밋으로 병합한다(main은 병합 커밋만 받는다). 병합되면 CD가 전체 검증 뒤 운영에 배포한다.
+- 급한 수정: main에서 브랜치를 갈라 main으로 PR을 보내고, 병합·배포된 뒤 main을 develop에 합친다. 급한 수정에는 DB 마이그레이션을 넣지 않는다. DB 변경이 필요하면 develop을 거쳐 릴리스한다.
+- 릴리스 PR과 급한 수정 뒤 main을 develop에 합치는 PR은 사람이 직접 만들고 병합한다. 에이전트는 이 두 PR을 만들지 않는다.
+- 릴리스 전에 운영 서버 스냅샷은 찍지 않는다.
+- develop과 main 모두 `verify`를 통과해야 병합할 수 있다.
 
 ### 지시 범위
 
@@ -187,13 +200,14 @@ GitHub Actions(ubuntu-24.04)의 워크플로 둘이 `verify.sh`를 실행한다(
 
 ### Issue 등록 범위
 
-- Issue를 만들어 달라는 요청에는 로드맵([#64](https://github.com/Rasit-NP/curtain-call/issues/64))에서 지금 진행할 단계의 Issue만 만든다.
+- Issue를 만들어 달라는 요청에는 로드맵([#140](https://github.com/Rasit-NP/curtain-call/issues/140))에서 지금 진행할 단계의 Issue만 만든다.
 - 그보다 많이 만들어야 할 것 같으면 만들 목록을 먼저 보여 주고 묻는다.
 - Issue는 본문 초안을 사람에게 보여 승인을 받은 뒤 등록한다. 한 번 받은 승인은 그때 보여 준 Issue에만 적용한다.
 
 ### Issue별 세션
 
 - Issue 작업은 Issue마다 별도 세션에서, 그 세션의 git 워크트리로 한다. 워크트리의 브랜치 이름도 위 2번을 따른다.
+  작업 전에 브랜치가 `origin/develop`(급한 수정은 `origin/main`)의 최신 커밋에서 시작했는지 확인한다.
 - 메인 체크아웃(원래 저장소 폴더)의 파일은 고치지 않는다. `Edit`·`Write`·`NotebookEdit`는 훅(`.claude/hooks/guard-main-checkout.sh`)이 막는다.
   훅이 막지 못하는 Bash로도 고치지 않는다.
 - 메인 세션은 Issue 등록, 세션 시작, 결과(PR, 검증 요약) 확인을 맡는다.
@@ -236,7 +250,7 @@ GitHub Actions(ubuntu-24.04)의 워크플로 둘이 `verify.sh`를 실행한다(
    결정이 바뀌면 원래 파일은 고치지 않고 새 파일을 만든 뒤 원래 파일의 상태를 `대체됨(→번호)`으로 바꾼다.
 4. 두 폴더의 `README.md` 목차를 함께 고친다. 목차와 파일이 어긋나면 `verify.sh harness`가 실패한다.
 5. 결함을 고친 사례는 지금처럼 `docs/agent-log.md`에 한 줄로도 남긴다.
-6. 진행 기록 목차의 상태는 Issue의 마지막 PR에서 자기 줄을 '완료'로 쓴다. 목차 줄은 PR이 병합돼야 main에 들어가므로 병합되면 맞는 값이 된다.
+6. 진행 기록 목차의 상태는 Issue의 마지막 PR에서 자기 줄을 '완료'로 쓴다. 목차 줄은 PR이 병합돼야 develop(급한 수정은 main)에 들어가므로 병합되면 맞는 값이 된다.
    PR이 여러 개라 병합 뒤에도 일이 남는 Issue만 '진행 중'으로 둔다. '결과'에도 '병합은 사람이 한다'·'(이 PR)'처럼 병합 전에만 맞는 문장을 쓰지 않는다.
    나중에 정리 Issue로 몰아서 고치지 않는다(#39·#46·#61 방식은 #136에서 그만뒀다).
 
@@ -245,8 +259,9 @@ GitHub Actions(ubuntu-24.04)의 워크플로 둘이 `verify.sh`를 실행한다(
 - 테스트를 통과시키려고 테스트를 지우거나 비활성화(`@Disabled`, `.skip`, `.only` 포함)하거나 기대값을 바꾸지 않는다.
 - 실제 비밀번호, API 키, 토큰, 개인정보를 코드, 커밋, 로그, PR에 남기지 않는다. 배포용 비밀값은 환경변수로만 받고 `.env.example`에 이름만 적는다.
   예외: 시연·E2E용 테스트 계정과 개발 전용 JWT 서명 키는 저장소에 둔다(README에 테스트 계정을 안내해야 하기 때문).
-- main에 병합된 DB 마이그레이션 파일을 고치지 않는다. 변경은 새 마이그레이션으로 한다.
-- 범위 밖 기능을 만들지 않는다: 대기열, Redis, Kafka, 실제 PG 연동, 공연 등록, 관리자 화면. 근거는 `docs/spec.md` 8장에 있다.
+- develop에 병합된 DB 마이그레이션 파일을 고치지 않는다. 변경은 새 마이그레이션으로 한다. 급한 수정(main으로 가는 PR)에는 마이그레이션을 넣지 않는다.
+- 범위 밖 기능을 만들지 않는다: Kafka, 실제 돈이 오가는 결제, 공연 등록, 관리자 화면(직원용 입장 처리 화면만 예외). 근거는 `docs/spec.md` 8장에 있다.
+- Redis는 대기열 저장소로만 쓴다. 다른 곳에 쓰려면 구현 전에 사람에게 묻는다.
 
 ## 리뷰
 
@@ -282,7 +297,7 @@ GitHub Actions(ubuntu-24.04)의 워크플로 둘이 `verify.sh`를 실행한다(
 - 같은 실패를 3번 고쳐도 해결되지 않는다.
 - 요구사항이나 규칙이 모호하거나 서로 충돌한다.
 - 테스트를 지우거나 비활성화하거나 기대값을 바꿔야만 통과할 것 같다.
-- main에 병합된 마이그레이션을 바꿔야 한다.
+- develop에 병합된 마이그레이션을 바꿔야 한다.
 - 인증·보안, CI·배포 설정을 바꿔야 한다.
   단, 로드맵에 있는 Issue는 그 Issue가 범위로 다루는 인증·보안, CI·배포 설정을 그 Issue 범위 안에서 고친다. 정책은 '정책 결정'대로 구현 전에 묻는다.
 - 비밀값이나 외부 계정이 필요하다.

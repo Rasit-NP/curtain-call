@@ -247,3 +247,11 @@
 | [0534](0534-pre-submission-check-impl.md) | 제출 전 점검의 세부: 진행 기록 '결과'에 병합 커밋과 main CD 결과를 한 줄로, 첫 배포 기록은 deploy.md '배포 기록'에 배포 잡 기록으로, 닉네임 예시 '바다', 확인 순서 | 에이전트 결정 |
 | [0540](0540-auth-non-string-input-adopted.md) | 회원가입·로그인 요청의 항목이 JSON 문자열이 아니면(숫자, 불리언, 배열, 객체) 400 INVALID_INPUT. 문자열로 바꿔 받지 않는다(이미 있는 값을 숫자로 보내도 409가 아니라 400) | 채택 |
 | [0541](0541-strict-strings-on-all-request-bodies.md) | 요청 본문의 모든 문자열 항목에 StrictStringDeserializer를 항목마다 붙이고(전역 설정은 바꾸지 않음), 빠진 항목은 RequestBodyStringFieldsTest가 찾는다(0412 대체) | 에이전트 결정 |
+| [0550](0550-roadmap3-scope-change.md) | 로드맵 3(#140)의 범위 변경: 대기열·토스 결제(테스트 모드)·좌석 골라 선물하기·입장 QR 코드와 직원용 입장 처리를 만든다. 실제 돈이 오가는 결제, 관리자 화면(직원 입장 화면 제외), 부분 취소는 계속 만들지 않는다 | 채택 |
+| [0551](0551-queue-store-redis.md) | 대기열 저장소는 Redis이고, Redis는 대기열 저장소로만 쓴다 | 채택 |
+| [0552](0552-branch-strategy-develop.md) | 브랜치 전략: 로드맵 3부터 develop에서 작업하고 큰 기능마다 main으로 릴리스한다. 릴리스 PR과 main을 develop에 합치는 PR은 사람이 만들고, 릴리스 전 스냅샷은 찍지 않는다 | 채택 |
+| [0553](0553-develop-push-verify.md) | develop push 검증: CD 워크플로가 develop push에서도 같은 verify 잡을 돌리고 배포는 건너뛴다. 문서만 바뀐 push는 push 전 커밋부터 비교해 하네스만 | 에이전트 결정 |
+| [0554](0554-staging-server.md) | 스테이징 서버: staging.curtain-call.cloud, 운영과 같은 크기, 누구나 접속하되 테스트 서버 안내와 검색 노출 막기, develop 검증 뒤 배포(1단계에서 구현) | 채택 |
+| [0555](0555-toss-test-mode-scope.md) | 토스페이먼츠 테스트 모드 결제 도입(범위): 실제 돈은 나가지 않고, 자동 검증은 가짜 토스, 실제 토스 테스트 모드는 스테이징·운영 서버에서만 | 채택 |
+| [0556](0556-service-description-wording.md) | 프로젝트 소개 문구에서 '소극장'을 뺀다: "공연 좌석 예매 서비스" | 채택 |
+| [0557](0557-roadmap3-transition-docs.md) | 로드맵 3 전환 문서의 세부: 결정을 주제마다 나누고, 일부만 바뀐 이전 결정은 상태를 두고 가리킨다. 릴리스·급한 수정은 루트 CLAUDE.md의 새 소절, PR 템플릿에 대상 브랜치 안내 | 에이전트 결정 |
