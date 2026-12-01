@@ -3,7 +3,8 @@
 #
 # 사용법: bash scripts/ci-scope.sh <기준 커밋> <대상 커밋>
 #   CI 워크플로(.github/workflows/ci.yml) verify 잡의 '검증 범위' 단계가 PR의 병합 커밋(HEAD)과 그 첫 부모(PR의 대상 브랜치, HEAD^1)로 부른다.
-#   CD 워크플로(cd.yml)의 같은 단계는 main push라 이 스크립트를 부르지 않고 늘 전체를 실행한다.
+#   CD 워크플로(cd.yml)의 같은 단계는 develop push면 push 전 커밋(github.event.before)과 HEAD로 부르고(결정 0553),
+#   main push면 이 스크립트를 부르지 않고 늘 전체를 실행한다.
 #
 # - 출력(stdout)은 verify.sh 모드 이름 하나다. 판단 근거(바뀐 파일)는 stderr로 CI 로그에 남긴다.
 # - 범위를 줄일 근거가 없으면 전체다: 바뀐 파일을 알 수 없거나(없는 커밋 등) 바뀐 파일이 없을 때.
