@@ -11,4 +11,6 @@ RUN npm run build
 
 FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 COPY Caddyfile /etc/caddy/Caddyfile
+# 서버 종류(Issue #143). 스테이징 서버는 운영 Compose가 서버 .env의 값(staging)으로 바꾼다. 확인: scripts/check-image.sh
+ENV CURTAINCALL_ENVIRONMENT=production
 COPY --from=build /app/dist /srv

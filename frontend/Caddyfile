@@ -3,6 +3,9 @@
 # - CURTAINCALL_SITE_ADDRESS: 사이트 주소. 도메인(예: curtaincall.example.com)을 주면 Caddy가 HTTPS 인증서를 자동으로 받고 갱신하며
 #   HTTP 요청은 HTTPS로 보낸다(포트 80·443, 인증서는 /data에 남는다). 없으면 :80(HTTP만)이고 로컬 확인용이다.
 # - CURTAINCALL_API_UPSTREAM: /api를 넘길 백엔드 주소(호스트:포트). 없으면 backend:8080(Compose 서비스 이름).
+# - CURTAINCALL_ENVIRONMENT: 서버 종류(Issue #143). production(이미지 기본값) 또는 staging. 운영과 스테이징은 같은 이미지를 쓰고 이 값만 다르다.
+#   index.html의 <meta name="curtaincall-environment">에 이 값을 채우고(화면이 staging이면 스테이징 안내를 띄운다),
+#   staging이면 모든 응답에 검색 엔진이 수집하지 않게 하는 헤더를 붙인다.
 # 확인: frontend/scripts/check-image.sh
 
 {$CURTAINCALL_SITE_ADDRESS::80} {
@@ -33,6 +36,12 @@
 		defer
 	}
 
+	# 스테이징 서버(Issue #143)는 검색 엔진에 나오지 않게 모든 응답(화면, 산출물, 포스터, API, 오류)에 X-Robots-Tag를 붙인다.
+	# robots.txt로 수집을 막지는 않는다. 막으면 검색 엔진이 이 헤더를 읽지 못해, 다른 곳에 걸린 링크로 주소만 검색에 남을 수 있다.
+	# 값은 설정을 읽을 때 정해진다(컨테이너 환경변수). 운영(production)에서는 이 조건이 늘 거짓이라 헤더가 없다.
+	@staging expression `"{$CURTAINCALL_ENVIRONMENT:production}" == "staging"`
+	header @staging X-Robots-Tag "noindex, nofollow"
+
 	# API는 경로를 바꾸지 않고 백엔드로 넘긴다. /api 밖의 경로(/actuator 등)는 넘기지 않는다.
 	handle /api/* {
 		reverse_proxy {$CURTAINCALL_API_UPSTREAM:backend:8080}
@@ -55,10 +64,15 @@
 
 	# 화면 경로(/performances/7 등)는 파일이 없으므로 index.html을 준다. 새로 고침해도 화면이 뜬다.
 	# index.html은 배포마다 바뀌므로 매번 서버에 확인하게 한다.
+	# index.html의 서버 종류 자리({{env `CURTAINCALL_ENVIRONMENT`}})는 templates가 채운다(Issue #143). HTML 응답만 처리하고,
+	# 이 사이트의 HTML은 빌드한 index.html 하나다(사용자 입력이 들어가지 않는다).
 	handle {
 		root * /srv
 		try_files {path} /index.html
 		header Cache-Control "no-cache"
+		templates {
+			mime text/html
+		}
 		file_server
 	}
 }
