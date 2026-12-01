@@ -25,6 +25,8 @@ import { server, settleRequests } from '../../test/server';
 
 // 좌석 선택 화면의 실시간 반영(R11, spec 7.2 '실시간 반영', 결정 0440·0442).
 // 좌석 알림(6.16)은 흉내 EventSource(src/test/eventSource.ts)로 서버 쪽 일을 일으킨다. 연결은 테스트가 열기 전에는 열리지 않는다.
+// 응답이나 화면 이동으로 화면이 바뀌어 연결을 닫는지 볼 때는, 바뀐 화면을 기다린 뒤에도 닫힐 때까지 waitFor로 기다린다(#132, 결정 0520).
+// 연결은 effect 정리에서 닫는데, act 밖에서 바뀐 화면은 React가 DOM을 그린 다음 작업에서 effect 정리를 실행한다.
 
 const SEAT_EVENTS_URL = '/api/performances/7/seat-events';
 const DISCONNECTED = '실시간 좌석 반영이 끊겼습니다. 다시 연결하는 중입니다.';
@@ -134,8 +136,10 @@ describe('좌석 선택 화면: 좌석 알림 연결(R11)', () => {
 
     await user.click(submitButton());
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/holds/31'));
-    expect(source.closed).toBe(true);
+    // 라우터 위치는 결제 화면을 그리기 전에 바뀐다(결정 0065). 결제 화면이 그려진 뒤에도 연결은 effect 정리에서 따로 닫힌다.
+    await screen.findByRole('heading', { level: 1, name: '결제' });
+    expect(router.state.location.pathname).toBe('/holds/31');
+    await waitFor(() => expect(source.closed).toBe(true));
     expect(openEventSources()).toHaveLength(0);
   });
 
@@ -157,7 +161,7 @@ describe('좌석 선택 화면: 좌석 알림 연결(R11)', () => {
     renderApp(SEAT_PAGE_PATH);
 
     expect(await page().findByRole('alert')).toHaveTextContent('요청한 정보를 찾을 수 없습니다.');
-    expect(openEventSources()).toHaveLength(0);
+    await waitFor(() => expect(openEventSources()).toHaveLength(0));
   });
 
   it('R7: 화면을 열 때 공연 상세가 409 PERFORMANCE_STARTED면 좌석 알림에 연결하지 않는다(이미 열었으면 닫는다)', async () => {
@@ -167,7 +171,7 @@ describe('좌석 선택 화면: 좌석 알림 연결(R11)', () => {
     renderApp(SEAT_PAGE_PATH);
 
     expect(await page().findByRole('alert')).toHaveTextContent(STARTED);
-    expect(openEventSources()).toHaveLength(0);
+    await waitFor(() => expect(openEventSources()).toHaveLength(0));
   });
 
   it('좌석이 하나도 없는 공연은 알릴 좌석이 없어 연결을 닫는다', async () => {
@@ -177,7 +181,7 @@ describe('좌석 선택 화면: 좌석 알림 연결(R11)', () => {
     renderApp(SEAT_PAGE_PATH);
 
     await waitFor(() => expect(page().getByRole('status')).toHaveTextContent('좌석 정보가 없습니다.'));
-    expect(openEventSources()).toHaveLength(0);
+    await waitFor(() => expect(openEventSources()).toHaveLength(0));
   });
 
   it('화면을 열 때 공연 상세가 그 밖의 오류면 지금처럼 문구만 보여 주고, 연결을 닫아 좌석을 다시 불러오지 않는다', async () => {
@@ -187,7 +191,7 @@ describe('좌석 선택 화면: 좌석 알림 연결(R11)', () => {
     renderApp(SEAT_PAGE_PATH);
 
     expect(await page().findByRole('alert')).toHaveTextContent(INTERNAL_ERROR);
-    expect(openEventSources()).toHaveLength(0);
+    await waitFor(() => expect(openEventSources()).toHaveLength(0));
     expect(calls.count).toBe(1);
     expect(page().queryByRole('group', { name: '좌석' })).not.toBeInTheDocument();
   });
@@ -724,7 +728,7 @@ describe('좌석 선택 화면: 공연 시작(R7, started)', () => {
     await user.click(submitButton());
 
     expect(await page().findByRole('alert')).toHaveTextContent(STARTED);
-    expect(source.closed).toBe(true);
+    await waitFor(() => expect(source.closed).toBe(true));
     useFakeTimers();
     await advance(60_000);
     expect(eventSources()).toHaveLength(1);
@@ -740,7 +744,7 @@ describe('좌석 선택 화면: 공연 시작(R7, started)', () => {
     await user.click(submitButton());
 
     await waitFor(() => expect(alertLines()).toEqual([SEAT_ALREADY_HELD, STARTED]));
-    expect(source.closed).toBe(true);
+    await waitFor(() => expect(source.closed).toBe(true));
   });
 
   it('R7: 끊긴 동안 공연이 시작해 다시 연결이 거절되면 끊김 안내가 남고 다시 연결을 계속하며, 이유를 알려고 공연 상세를 불러오지 않는다(#118 세션에서 사람이 정함)', async () => {
