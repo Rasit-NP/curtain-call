@@ -2,16 +2,19 @@
 # 배포 서버 준비(Issue #74, 결정 0243·0244). 새 Lightsail Ubuntu 24.04 VM에서 사람이 sudo로 한 번 실행한다. 다시 실행해도 된다.
 # 절차 전체는 docs/deploy.md에 있다.
 #
-# 사용법: sudo bash setup-server.sh <도메인> '<배포 공개 키 한 줄>'
+# 사용법: sudo bash setup-server.sh <도메인> '<배포 공개 키 한 줄>' [production|staging]
 #   예:   sudo bash setup-server.sh curtaincall.example.com 'ssh-ed25519 AAAA... curtain-call-deploy'
+#         sudo bash setup-server.sh staging.curtaincall.example.com 'ssh-ed25519 AAAA... curtain-call-staging-deploy' staging
+#   세 번째 값은 서버 종류다(없으면 production). staging이면 화면에 테스트 서버 안내를 띄우고 검색 엔진이 수집하지 않게 한다(Issue #143).
 #
 # 하는 일:
 #   1. 스왑 2GB(2GB 메모리에 JVM·PostgreSQL·Caddy가 함께 돈다. 이미지를 받는 동안 메모리가 모자라 멈추지 않게)
 #   2. Docker와 Compose 설치(Ubuntu 저장소의 docker.io, docker-compose-v2. 보안 갱신은 자동 업데이트가 받는다)
 #   3. 배포 사용자 deploy: docker 그룹(= 사실상 관리자 권한), 비밀번호 로그인 없음, authorized_keys에는 이 배포 키 하나만
 #      'restrict'(포트·에이전트 포워딩, 터미널 할당 금지)를 붙여 둔다. 다시 실행하면 키를 이 키로 바꾼다.
-#   4. 배포 폴더 /opt/curtain-call(deploy 소유)와 .env: 도메인, 이 서버에서 무작위로 만든 DB 비밀번호와 JWT 서명 키.
-#      .env가 이미 있으면 비밀값은 그대로 두고(바꾸면 기존 DB에 접속하지 못한다) 도메인만 바꾼다. 값은 화면에 출력하지 않는다.
+#   4. 배포 폴더 /opt/curtain-call(deploy 소유)와 .env: 도메인, 서버 종류, 이 서버에서 무작위로 만든 DB 비밀번호와 JWT 서명 키.
+#      .env가 이미 있으면 비밀값은 그대로 두고(바꾸면 기존 DB에 접속하지 못한다) 도메인과 서버 종류만 바꾼다. 값은 화면에 출력하지 않는다.
+#      그래서 스테이징 서버에서 실행하면 비밀값은 저절로 운영과 다르다.
 #   5. SSH 비밀번호 로그인과 root 로그인을 끈다(키 로그인만).
 #   6. 서버 호스트 키 지문을 출력한다. GitHub Secret DEPLOY_SSH_KNOWN_HOSTS를 만들 때 대조한다.
 #
@@ -31,10 +34,15 @@ die() {
 
 domain="${1:-}"
 pubkey="${2:-}"
+environment="${3:-production}"
 if [ -z "$domain" ] || [ -z "$pubkey" ]; then
-  echo "사용법: sudo bash $0 <도메인> '<배포 공개 키 한 줄>'" >&2
+  echo "사용법: sudo bash $0 <도메인> '<배포 공개 키 한 줄>' [production|staging]" >&2
   exit 2
 fi
+case "$environment" in
+  production | staging) ;;
+  *) die "서버 종류는 production 또는 staging이다. 받은 값: $environment" ;;
+esac
 case "$domain" in
   *[!a-z0-9.-]* | .* | *. | "") die "도메인은 소문자·숫자·점·하이픈만 쓴다(https:// 없이). 받은 값: $domain" ;;
 esac
@@ -99,13 +107,22 @@ log "배포 키를 등록했다: $home/.ssh/authorized_keys (restrict)"
 # 4. 배포 폴더와 .env
 install -d -m 750 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$DEPLOY_DIR"
 env_file="$DEPLOY_DIR/.env"
+# set_env_value <키> <값>: 이미 있는 .env의 한 값을 바꾸거나 더한다(비밀값 줄은 건드리지 않는다).
+set_env_value() {
+  if grep -qx "$1=$2" "$env_file"; then
+    return 1
+  fi
+  sed -i "s/^$1=.*/$1=$2/" "$env_file"
+  grep -q "^$1=" "$env_file" || echo "$1=$2" >> "$env_file"
+}
 if [ -f "$env_file" ]; then
-  if grep -qx "CURTAINCALL_DOMAIN=$domain" "$env_file"; then
-    log "${env_file}가 이미 있다. 그대로 둔다."
+  changed=0
+  set_env_value CURTAINCALL_DOMAIN "$domain" && changed=1 && log "${env_file}의 도메인을 ${domain}로 바꿨다."
+  set_env_value CURTAINCALL_ENVIRONMENT "$environment" && changed=1 && log "${env_file}의 서버 종류를 ${environment}로 바꿨다."
+  if [ "$changed" = 1 ]; then
+    log "비밀값은 그대로 둔다. 다음 배포부터 바뀐 값을 쓴다."
   else
-    sed -i "s/^CURTAINCALL_DOMAIN=.*/CURTAINCALL_DOMAIN=$domain/" "$env_file"
-    grep -q '^CURTAINCALL_DOMAIN=' "$env_file" || echo "CURTAINCALL_DOMAIN=$domain" >> "$env_file"
-    log "${env_file}의 도메인을 ${domain}로 바꿨다. 비밀값은 그대로 둔다. 다음 배포부터 새 도메인을 쓴다."
+    log "${env_file}가 이미 있다. 그대로 둔다."
   fi
 else
   log "${env_file}를 만든다(DB 비밀번호와 JWT 서명 키는 이 서버에서 무작위로 만들고 출력하지 않는다)."
@@ -115,6 +132,7 @@ else
       echo "# 운영 Compose가 읽는 값(이름은 저장소의 .env.example). deploy/setup-server.sh가 만들었다."
       echo "# DB_PASSWORD를 바꾸면 이미 만든 DB에 접속하지 못한다(DB 볼륨은 처음 비밀번호를 기억한다)."
       echo "CURTAINCALL_DOMAIN=$domain"
+      echo "CURTAINCALL_ENVIRONMENT=$environment"
       echo "DB_PASSWORD=$(openssl rand -hex 24)"
       echo "JWT_SECRET=$(openssl rand -hex 32)"
     } > "$env_file"
@@ -136,7 +154,7 @@ if [ "$has_systemd" = 1 ]; then
 fi
 
 # 6. 결과
-log "완료."
+log "완료(서버 종류: ${environment})."
 log "Docker: $(docker --version 2>/dev/null || echo '설치됨(데몬 확인 필요)'), $(docker compose version 2>/dev/null || echo 'compose 확인 필요')"
 log "배포 폴더: $DEPLOY_DIR ($(stat -c '%U %a' "$DEPLOY_DIR")), .env: $(stat -c '%U %a' "$env_file"), 들어 있는 이름: $(sed -n 's/=.*//p' "$env_file" | grep -v '^#' | tr '\n' ' ')"
 log "서버 호스트 키 지문(GitHub Secret DEPLOY_SSH_KNOWN_HOSTS를 만들 때 ssh-keyscan 결과와 대조한다):"

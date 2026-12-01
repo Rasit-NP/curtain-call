@@ -13,6 +13,12 @@
 //    사용자마다 공연 하나에 4석을 넘지 않는지(R2) 본다.
 //
 // 가상 사용자마다 계정을 따로 만든다(setup). 계정 하나로 부하를 걸면 사용자 행 잠금에서 요청이 줄을 선다(Issue #91 '이미 정한 정책').
+// 아이디와 닉네임에는 측정마다 다른 표지(시작 시각, 초 단위 36진수 6자)를 붙인다. 데이터가 남는 스테이징에서 다시 측정해도 겹치지 않는다(Issue #143).
+//
+// 대상(TARGET, 실행기가 넘긴다): local은 이 체크아웃의 백엔드와 임시 DB, staging은 스테이징 서버다(Issue #143, 결정 0565).
+// 스테이징에는 측정 밖의 데이터(시연하며 판 좌석, 앞선 측정이 판 좌석)가 있다. 그래서 staging이면 setup에서 이미 팔린 좌석을 적어 두고,
+// 끝난 뒤 확인에서 그 좌석은 빼며, 측정 중에 다른 사람이 판 좌석(이 측정의 예매에 없는 새 SOLD)은 정합성 위반이 아니라 기록으로만 센다.
+// 측정 장면은 local과 같다(매진, 결제 포함). 남은 가상 사용자와 매진된 공연은 지우지 않는다(결정 0561, 초기화는 docs/deploy.md).
 
 import { check, sleep } from 'k6';
 import exec from 'k6/execution';
@@ -42,6 +48,10 @@ const rushAttempts = new Trend('rush_attempts');
 const rushBookedAt = new Trend('rush_booked_at', true);
 const leftoverHolds = new Counter('leftover_held_seats');
 const auditedSeats = new Counter('audited_sold_seats');
+const soldBefore = new Counter('sold_before_run'); // 스테이징: 측정 전부터 팔린 좌석(확인에서 뺀다)
+const soldByOthers = new Counter('sold_by_others'); // 스테이징: 측정 중 이 측정 밖에서 팔린 좌석(기록만)
+
+const SHARED = __ENV.TARGET === 'staging';
 
 // 지연 시간을 요약(handleSummary)에 남기려고 부분 지표를 만든다. 임계값이 아니라 기록용이다(늘 참인 조건).
 // 측정 구간(phase:measure, rush·churn)만 모은다. 데우기와 setup·teardown은 넣지 않는다. 가입은 setup에서만 하므로 따로 모은다.
@@ -122,19 +132,46 @@ function between(min, max) {
   return min + Math.random() * (max - min);
 }
 
+/** 공연마다 좌석 상태를 읽어 좌석 id → 상태로 돌려준다. 읽지 못한 공연이 있으면 failed가 참이다. */
+function seatStatuses(performances) {
+  const statusBySeat = {};
+  let failed = false;
+  performances.forEach((id) => {
+    // 확인용 요청은 이름을 따로 붙여 측정한 엔드포인트의 지연 시간에 섞지 않는다.
+    const detail = send('GET', `/api/performances/${id}`, 'audit');
+    if (detail.status !== 200) {
+      failed = true;
+      return;
+    }
+    body(detail).seats.forEach((s) => {
+      statusBySeat[s.id] = s.status;
+    });
+  });
+  return { statusBySeat, failed };
+}
+
 export function setup() {
+  // 측정마다 다른 표지: 아이디 'f' + 표지 6자 + 순번 3자리(4~20자 규칙), 닉네임 '부하' + 표지 6자 + 순번 36진수 2자(2~10자 규칙).
+  const tag = Math.floor(Date.now() / 1000).toString(36).slice(-6);
   const pad = (n) => String(n).padStart(3, '0');
   const tokens = signUpAll(
-    Array.from({ length: ACCOUNTS }, (_, i) => ({ username: `fu${pad(i)}`, nickname: `부하관객${pad(i)}` })), 20);
+    Array.from({ length: ACCOUNTS }, (_, i) => ({ username: `f${tag}${pad(i)}`, nickname: `부하${tag}${i.toString(36).padStart(2, '0')}` })), 20);
   const performances = listPerformances().map((p) => p.id);
   if (performances.length <= HOT_PERFORMANCES) {
     throw new Error(`공연이 ${HOT_PERFORMANCES + 1}개 이상 있어야 한다: ${performances.length}개`);
+  }
+  let soldAtStart = [];
+  if (SHARED) {
+    const before = seatStatuses(performances);
+    if (before.failed) throw new Error('측정 전 좌석 상태를 읽지 못했다');
+    soldAtStart = Object.keys(before.statusBySeat).filter((id) => before.statusBySeat[id] === 'SOLD');
   }
   return {
     tokens,
     performances,
     hot: performances.slice(0, HOT_PERFORMANCES),
     others: performances.slice(HOT_PERFORMANCES),
+    soldAtStart,
   };
 }
 
@@ -214,19 +251,13 @@ export function churn(data) {
   expect(release(token, holdId), 'DELETE /api/holds/{id}', ['204']);
 }
 
-/** 끝난 뒤 정합성: 중복 판매, SOLD 좌석과 예매 좌석의 일치, 사용자별 4석 한도(R2). */
+/** 끝난 뒤 정합성: 중복 판매, SOLD 좌석과 예매 좌석의 일치, 사용자별 4석 한도(R2). 스테이징이면 측정 밖의 판매는 빼거나 기록만 한다. */
 export function teardown(data) {
-  const statusBySeat = {};
-  data.performances.forEach((id) => {
-    // 끝난 뒤 확인하는 요청은 이름을 따로 붙여 측정한 엔드포인트의 지연 시간에 섞지 않는다.
-    const detail = send('GET', `/api/performances/${id}`, 'audit');
-    if (detail.status !== 200) {
-      integrityViolations.add(1, { kind: 'audit_read_failed' });
-      return;
-    }
-    body(detail).seats.forEach((s) => {
-      statusBySeat[s.id] = s.status;
-    });
+  const { statusBySeat, failed } = seatStatuses(data.performances);
+  if (failed) integrityViolations.add(1, { kind: 'audit_read_failed' });
+  const soldAtStart = {};
+  data.soldAtStart.forEach((id) => {
+    soldAtStart[id] = true;
   });
 
   const reservedBy = {}; // 좌석 id → 예매 수
@@ -260,8 +291,16 @@ export function teardown(data) {
   });
   Object.keys(statusBySeat).forEach((seatId) => {
     if (statusBySeat[seatId] === 'SOLD') {
-      auditedSeats.add(1);
-      if (!reservedBy[seatId]) integrityViolations.add(1, { kind: 'sold_without_reservation' });
+      if (soldAtStart[seatId]) {
+        soldBefore.add(1);
+      } else if (reservedBy[seatId]) {
+        auditedSeats.add(1);
+      } else if (SHARED) {
+        soldByOthers.add(1);
+      } else {
+        auditedSeats.add(1);
+        integrityViolations.add(1, { kind: 'sold_without_reservation' });
+      }
     }
     if (statusBySeat[seatId] === 'HELD') leftoverHolds.add(1);
   });
@@ -300,6 +339,9 @@ function report(data) {
   lines.push('# k6 전체 측정 결과');
   lines.push('');
   lines.push(`- 판정(정합성): ${passed ? '통과' : '실패'}`);
+  lines.push(SHARED
+    ? `- 대상: 스테이징(${__ENV.BASE_URL}). 네트워크 지연이 지연 시간에 더해지고, 측정 밖의 데이터가 있다`
+    : '- 대상: 임시 환경(이 체크아웃의 백엔드와 임시 DB)');
   lines.push(`- 환경: ${__ENV.RUN_ENV || '-'}`);
   lines.push(`- k6: ${__ENV.K6_LABEL || '-'}`);
   lines.push(`- 시작: ${__ENV.RUN_STARTED || '-'}, 길이: ${(data.state.testRunDurationMs / 1000).toFixed(1)}초`);
@@ -314,6 +356,10 @@ function report(data) {
   lines.push(`| 끝난 뒤 불일치(중복 판매, SOLD·예매 불일치, 4석 초과) | ${count(data, 'integrity_violations')} | 0 |`);
   lines.push(`| 같은 키 재결제의 응답 불일치(R5) | ${count(data, 'r5_retry_mismatches')} | 0 |`);
   lines.push(`| 확인한 SOLD 좌석 | ${count(data, 'audited_sold_seats')} | - |`);
+  if (SHARED) {
+    lines.push(`| 측정 전부터 SOLD였던 좌석(확인에서 뺌) | ${count(data, 'sold_before_run')} | 기록만 |`);
+    lines.push(`| 측정 중 이 측정 밖에서 SOLD가 된 좌석 | ${count(data, 'sold_by_others')} | 기록만 |`);
+  }
   lines.push(`| 끝난 뒤 HELD로 남은 좌석 | ${count(data, 'leftover_held_seats')} | 기록만 |`);
   lines.push('');
   lines.push('## rush(매진 경쟁)');

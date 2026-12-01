@@ -1,0 +1,21 @@
+/* 스테이징 안내 배너: 시연 안내(어두운 띠) 위의 주황 띠. 글자 크기와 여백은 시연 안내와 같고, 휴대폰 폭에서는 두 줄이 될 수 있다. */
+.banner {
+  background: var(--color-staging);
+  color: var(--color-on-staging);
+}
+
+.text {
+  max-width: var(--layout-max-width);
+  margin: 0 auto;
+  padding: var(--space-2) var(--layout-gutter);
+  font-size: var(--font-size-200);
+  line-height: var(--line-height-tight);
+  text-align: center;
+}
+
+.link {
+  color: var(--color-on-staging);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: underline;
+  white-space: nowrap;
+}

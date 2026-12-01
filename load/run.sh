@@ -6,14 +6,19 @@
 #   full   전체 측정(수동, 5분 남짓). 결과는 load/results/full-report.md, full-summary.json
 #
 # - 백엔드는 E2E와 같은 방법으로 띄운다(결정 0161·0162): ./gradlew bootE2eRun(e2e 프로필, 실행마다 새 PostgreSQL 컨테이너)을
-#   127.0.0.1의 빈 포트에 연다. 사람이 띄운 8080 백엔드와 개발 DB(5432)는 쓰지도 끄지도 않는다. 배포 서버에는 부하를 걸지 않는다.
+#   127.0.0.1의 빈 포트에 연다. 사람이 띄운 8080 백엔드와 개발 DB(5432)는 쓰지도 끄지도 않는다. 운영 서버에는 부하를 걸지 않는다.
 # - k6는 고정한 판을 GitHub 릴리스에서 받아 SHA-256을 확인한 뒤 캐시에 둔다(아래 K6_VERSION). 다른 k6를 쓰려면 K6=<경로>를 준다.
 # - 백엔드 로그(Gradle 출력 포함)는 load/results/<check|full>-backend.log에 남는다. 끝나면(실패·중단 포함) 백엔드를 내린다.
 # - k6의 종료 코드를 그대로 돌려준다(임계값 실패는 99). 백엔드가 뜨지 않거나 k6를 준비하지 못하면 1이다.
 # - macOS 기본 bash(3.2)에서도 돌아가도록 쓴다.
 #
 # 환경변수(모두 선택): K6(쓸 k6 경로), K6_CACHE_DIR(k6 캐시 폴더), LOAD_BACKEND_PORT(백엔드 포트, 없으면 빈 포트를 고름),
-#   LOAD_BACKEND_TIMEOUT(백엔드 준비를 기다리는 초, 기본 180)
+#   LOAD_BACKEND_TIMEOUT(백엔드 준비를 기다리는 초, 기본 180),
+#   LOAD_TARGET(측정 대상): local(기본, 위처럼 이 체크아웃의 백엔드와 임시 DB) 또는 staging(full만. 스테이징 서버, Issue #143)
+#
+# 스테이징 대상: 백엔드를 띄우지 않고 STAGING_URL로 full.js를 돌린다. 주소는 여기 적은 스테이징 하나뿐이고 직접 받지 않는다.
+# 운영 서버(curtain-call.cloud)에는 부하를 걸지 않는다(결정 0554). 스테이징에는 다른 사람의 데이터가 있어 full.js는 TARGET=staging이면
+# 끝난 뒤 확인을 이 측정이 만든 예매로 좁힌다. 측정이 남긴 가상 사용자와 매진된 공연은 지우지 않는다(결정 0561, 초기화는 docs/deploy.md).
 
 set -u -o pipefail
 
@@ -21,6 +26,8 @@ LOAD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$LOAD_DIR/.." && pwd)"
 RESULTS="$LOAD_DIR/results"
 MODE="${1:-}"
+TARGET="${LOAD_TARGET:-local}"
+STAGING_URL="https://staging.curtain-call.cloud"
 
 # k6 판과 플랫폼별 릴리스 파일의 SHA-256(https://github.com/grafana/k6/releases 의 k6-<판>-checksums.txt). 판을 올릴 때 함께 바꾼다.
 K6_VERSION="v2.4.0"
@@ -30,6 +37,15 @@ case "$MODE" in
   full) SCRIPT="full.js" ;;
   *)
     echo "사용법: $0 check|full" >&2
+    exit 2
+    ;;
+esac
+
+# 대상은 둘뿐이다. 운영 주소나 직접 적은 주소는 받지 않는다. PR마다 도는 정확성 검사(check)는 늘 임시 환경이다.
+case "$MODE-$TARGET" in
+  check-local | full-local | full-staging) ;;
+  *)
+    echo "[load] LOAD_TARGET은 local(기본) 또는 staging(full만)이다. 받은 값: ${TARGET}(모드 ${MODE}). 운영에는 부하를 걸지 않는다." >&2
     exit 2
     ;;
 esac
@@ -184,23 +200,32 @@ rm -f "$RESULTS/$MODE"-*
 
 ensure_k6 || exit 1
 
-PORT="${LOAD_BACKEND_PORT:-}"
-if [ -z "$PORT" ]; then
-  PORT="$(pick_port)" || { log "빈 포트를 찾지 못했다"; exit 1; }
+if [ "$TARGET" = staging ]; then
+  BASE_URL="$STAGING_URL"
+  log "대상: 스테이징(${BASE_URL}). 백엔드를 띄우지 않는다."
+  if ! curl -fsS -o /dev/null --max-time 15 "$BASE_URL/api/performances"; then
+    log "스테이징이 응답하지 않는다: $BASE_URL/api/performances (docs/deploy.md '스테이징 서버')"
+    exit 1
+  fi
+else
+  PORT="${LOAD_BACKEND_PORT:-}"
+  if [ -z "$PORT" ]; then
+    PORT="$(pick_port)" || { log "빈 포트를 찾지 못했다"; exit 1; }
+  fi
+  BASE_URL="http://127.0.0.1:$PORT"
+
+  trap stop_backend EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+
+  log "백엔드를 띄운다: ${BASE_URL}(e2e 프로필, 임시 DB). 로그: ${BACKEND_LOG#"$ROOT"/}"
+  (cd "$ROOT/backend" && exec ./gradlew --console=plain bootE2eRun \
+    --args="--server.address=127.0.0.1 --server.port=$PORT") >"$BACKEND_LOG" 2>&1 &
+  BACKEND_PID=$!
+
+  wait_healthy || exit 1
+  log "백엔드 준비됨. k6 run ${SCRIPT}"
 fi
-BASE_URL="http://127.0.0.1:$PORT"
-
-trap stop_backend EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-
-log "백엔드를 띄운다: ${BASE_URL}(e2e 프로필, 임시 DB). 로그: ${BACKEND_LOG#"$ROOT"/}"
-(cd "$ROOT/backend" && exec ./gradlew --console=plain bootE2eRun \
-  --args="--server.address=127.0.0.1 --server.port=$PORT") >"$BACKEND_LOG" 2>&1 &
-BACKEND_PID=$!
-
-wait_healthy || exit 1
-log "백엔드 준비됨. k6 run ${SCRIPT}"
 
 # 결과 보고서에 적을 실행 환경. 측정한 기계와 k6 판이 다르면 지연 시간을 그대로 비교하지 않는다.
 RUN_ENV="$(uname -sm), CPU $(getconf _NPROCESSORS_ONLN 2>/dev/null || echo '?')개"
@@ -210,7 +235,7 @@ K6_LABEL="$("$K6_BIN" version 2>/dev/null | head -n 1)"
 # --quiet: 진행 막대를 로그에 남기지 않는다(끝의 요약은 남는다). --no-usage-report: k6가 Grafana로 보내는 익명 사용 통계를 끈다.
 "$K6_BIN" run --quiet --no-usage-report \
   -e BASE_URL="$BASE_URL" -e RESULTS_DIR="$RESULTS" \
-  -e RUN_ENV="$RUN_ENV" -e K6_LABEL="$K6_LABEL" -e RUN_STARTED="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  -e TARGET="$TARGET" -e RUN_ENV="$RUN_ENV" -e K6_LABEL="$K6_LABEL" -e RUN_STARTED="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   "$LOAD_DIR/$SCRIPT"
 code=$?
 log "k6 종료 코드: $code"

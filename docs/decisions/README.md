@@ -255,3 +255,9 @@
 | [0555](0555-toss-test-mode-scope.md) | 토스페이먼츠 테스트 모드 결제 도입(범위): 실제 돈은 나가지 않고, 자동 검증은 가짜 토스, 실제 토스 테스트 모드는 스테이징·운영 서버에서만 | 채택 |
 | [0556](0556-service-description-wording.md) | 프로젝트 소개 문구에서 '소극장'을 뺀다: "공연 좌석 예매 서비스" | 채택 |
 | [0557](0557-roadmap3-transition-docs.md) | 로드맵 3 전환 문서의 세부: 결정을 주제마다 나누고, 일부만 바뀐 이전 결정은 상태를 두고 가리킨다. 릴리스·급한 수정은 루트 CLAUDE.md의 새 소절, PR 템플릿에 대상 브랜치 안내 | 에이전트 결정 |
+| [0560](0560-staging-banner-adopted.md) | 스테이징 안내: 시연 안내는 그대로 두고, 스테이징에서만 그 위에 주황 띠 '개발 중인 테스트 서버입니다. 데이터가 초기화될 수 있습니다.'와 운영 사이트 링크 | 채택 |
+| [0561](0561-staging-load-data-adopted.md) | 스테이징 부하 측정이 남기는 데이터: 그대로 두고, 필요하면 사람이 배포 문서의 초기화 절차로 지운다 | 채택 |
+| [0562](0562-staging-deploy-key-adopted.md) | 배포용 SSH 키는 서버마다 따로: 스테이징 서버에는 스테이징 전용 배포 키를 새로 만든다 | 채택 |
+| [0563](0563-staging-deploy-impl.md) | 스테이징 배포 구성: CD에 운영과 단계가 같은 deploy-staging 잡, 배포 스크립트는 DEPLOY_TARGET으로 대상을 받아 도메인·서버 종류·화면 종류를 확인 | 에이전트 결정 |
+| [0564](0564-staging-web-server-impl.md) | 스테이징 표시와 검색 노출 막기는 서버에서 정한다: 웹 이미지 하나에 서버 종류 CURTAINCALL_ENVIRONMENT, index.html의 meta는 Caddy templates로, 검색은 X-Robots-Tag 헤더로 | 에이전트 결정 |
+| [0565](0565-load-target-choice.md) | 부하 측정 대상 고르기: LOAD_TARGET은 local(기본)과 staging 둘, 주소는 실행기에 하나만 적고, 스테이징 측정은 측정마다 다른 아이디와 측정 밖 판매를 기록만 | 에이전트 결정 |

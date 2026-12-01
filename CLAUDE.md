@@ -15,7 +15,7 @@
   E2E와 부하 테스트는 이 DB를 쓰지 않고 실행마다 임시 DB를 띄운다(결정 0161, 0310). 통합 테스트, E2E, 부하 테스트에는 Docker가 필요하다.
 - `backend/`, `frontend/`, `e2e/`, `load/`에서 작업하기 전에는 그 폴더의 `CLAUDE.md`를 먼저 읽는다. 새 파일만 만드는 작업도 마찬가지다.
 - `scripts/verify.sh`: 모든 검증의 단일 진입점. CI(`.github/workflows/ci.yml`, PR)와 CD(`.github/workflows/cd.yml`, main·develop push)도 이것을 부른다. 아래 '명령'의 'CI·CD' 참고
-- `deploy/`: 배포(Lightsail VM 한 대, Docker Compose). 운영 Compose(`compose.prod.yaml`), 배포 스크립트(`deploy.sh`는 Actions 러너, `server-deploy.sh`는 서버), 서버 준비 스크립트(`setup-server.sh`).
+- `deploy/`: 배포(Lightsail VM, Docker Compose. 운영 서버와 스테이징 서버 한 대씩). 운영 Compose(`compose.prod.yaml`, 두 서버가 함께 씀), 배포 스크립트(`deploy.sh`는 Actions 러너, `server-deploy.sh`는 서버), 서버 준비 스크립트(`setup-server.sh`).
   사람이 할 일(서버, DNS, GitHub 비밀값)과 운영·되돌리기 절차는 `docs/deploy.md`. 아래 '명령'의 '배포' 참고
 - `.claude/settings.json`, `.claude/hooks/stop-verify.sh`: 작업을 끝낼 때 `verify.sh quick`을 실행하는 Stop 훅
 - `.claude/settings.json`, `.claude/hooks/guard-main-checkout.sh`: `Edit`·`Write`·`NotebookEdit`로 메인 체크아웃의 파일을 고치려 하면 막는 PreToolUse 훅.
@@ -119,6 +119,7 @@
   전체 검증·quick·PR CI에는 없다(결정 0202). CI에서는 수동 실행 워크플로 `Mutation`(`gh workflow run mutation.yml --ref <브랜치>`)
 - `./scripts/verify.sh load-full`: k6 전체 측정(약 3분 30초, Docker 필요). 정합성(5xx, 정해지지 않은 응답, 중복 판매)이 깨지면 실패하고 지연 시간은 기록만 한다.
   결과는 `load/results/full-report.md`. 전체 검증·quick·PR CI에는 없다(결정 0312). CI에서는 수동 실행 워크플로 `Load`(`gh workflow run load.yml --ref <브랜치>`)
+  대상은 기본이 임시 환경이고, `LOAD_TARGET=staging`(워크플로는 `-f target=staging`)이면 스테이징 서버에 건다(Docker 불필요). 운영 서버에는 부하를 걸지 않는다(결정 0565)
 - 아직 만들지 않은 영역은 SKIP한다. 표식 파일(`backend/gradlew`, `frontend/package.json`, `e2e/package.json`, `load/run.sh`)이 생기면 그 영역이 검증에 들어간다.
 - 테스트 하나만 빠르게 돌리는 명령은 각 폴더의 `CLAUDE.md`에 있다.
 - 실패하면 출력 끝의 실패 요약과 실패 상세(첫 오류로 보이는 줄, 로그 끝부분)를 먼저 읽고, 요약에 적힌 리포트 경로에서 상세 내용을 확인한다.
@@ -129,20 +130,24 @@ GitHub Actions(ubuntu-24.04)의 워크플로 둘이 `verify.sh`를 실행한다(
 
 - CI(`.github/workflows/ci.yml`, 이름 `CI`): PR(열기·새 커밋)마다 대상 브랜치(develop, main)와 관계없이 잡 `verify`가 돈다. PR의 checks에는 이것만 보이고, 검사 이름은 `verify`다.
   바꾼 파일이 모두 `docs/` 아래면 하네스만 실행한다(결정 0190). 같은 PR에 새 커밋을 올리면 이전 실행은 취소된다.
-- CD(`.github/workflows/cd.yml`, 이름 `CD`): main push마다 잡 `verify`가 전체를 실행하고, 통과하면 잡 `deploy`가 배포한다(아래 '배포').
-  develop push마다 같은 잡 `verify`가 돌고 배포는 하지 않는다(`deploy`는 건너뜀). push 전 커밋부터 바뀐 파일이 모두 `docs/` 아래면 PR처럼 하네스만 실행한다(결정 0553).
+- CD(`.github/workflows/cd.yml`, 이름 `CD`): main push마다 잡 `verify`가 전체를 실행하고, 통과하면 잡 `deploy`가 운영 서버에 배포한다(아래 '배포').
+  develop push마다 같은 잡 `verify`가 돌고, 통과하면 잡 `deploy-staging`이 스테이징 서버에 배포한다(운영 `deploy`는 건너뜀). push 전 커밋부터 바뀐 파일이 모두 `docs/` 아래면 PR처럼 하네스만 실행한다(결정 0553).
 - 두 워크플로의 `verify` 잡은 주석까지 똑같이 둔다. 한쪽을 고치면 다른 쪽도 똑같이 고친다(하네스가 비교한다, 결정 0262).
 - 워크플로에는 도구 설치와 캐시만 두고, 검증 명령은 `verify.sh`에만 둔다. 액션은 GitHub 공식 `actions/*`를 커밋 SHA로 고정해 쓰고, `workflow_run`은 쓰지 않는다(결정 0191·0193, 하네스가 검사).
-- 결과는 PR이면 `gh pr checks <PR 번호>`, develop이면 `gh run list --workflow CD --branch develop`, main이면 `gh run list --workflow CD --branch main`으로 본다. 실패하면 실행 화면의 요약(Job Summary)에 검증 요약과 실패 상세가 있고, 터미널에서는 `gh run view <실행 id> --log-failed`로 본다.
+- 결과는 PR이면 `gh pr checks <PR 번호>`, develop이면 `gh run list --workflow CD --branch develop`(검증과 스테이징 배포), main이면 `gh run list --workflow CD --branch main`으로 본다. 실패하면 실행 화면의 요약(Job Summary)에 검증 요약과 실패 상세가 있고, 터미널에서는 `gh run view <실행 id> --log-failed`로 본다.
   로그와 리포트(`.verify-logs/`, 테스트 리포트, Playwright 리포트·트레이스, `backend.log`)는 산출물로 7일 남는다: `gh run download <실행 id> -D <폴더>`
 
 ### 배포
 
-- CD의 잡 `deploy`가 main push에서 같은 워크플로의 `verify`가 통과한 커밋만 `deploy/deploy.sh`로 배포 서버에 올리고, 공개 주소의 화면과 API를 확인한다(결정 0240·0261). PR과 develop push에서는 돌지 않는다.
+- CD의 잡 `deploy`가 main push에서 같은 워크플로의 `verify`가 통과한 커밋만 `deploy/deploy.sh`로 운영 서버(`curtain-call.cloud`)에 올리고, 공개 주소의 화면과 API를 확인한다(결정 0240·0261). PR과 develop push에서는 돌지 않는다.
   서버에서 상태 확인이 실패하면 직전 배포로 되돌리고 잡이 실패한다. 배포 중 잠깐 끊기는 것은 허용한다(결정 0241).
-- 배포 명령은 `deploy/`에만 둔다. 비밀값은 main에서만 쓸 수 있는 GitHub `production` 환경에 두고 CD의 `deploy` 잡만 쓴다(결정 0243, 하네스가 검사). 이미지는 보관소 없이 SSH로 보낸다(결정 0242).
-- 결과는 그 main 커밋의 CD 실행에서 `deploy` 잡 요약(배포 요약)과 `gh run view <실행 id> --log-failed`의 `[deploy]`·`[server]` 줄로 본다. 실패 원인별 확인할 곳과 되돌리는 법은 `docs/deploy.md` '운영'.
-- `deploy/`나 배포 잡을 고치면 `./scripts/verify.sh harness`를 먼저 돌린다(가짜 docker·ssh·curl로 배포 스크립트를 시험한다). 실제 서버에는 main 병합으로만 배포한다.
+- 스테이징: CD의 잡 `deploy-staging`이 develop push에서 `verify`가 통과한 커밋을 같은 방법으로 스테이징 서버(`staging.curtain-call.cloud`)에 올린다(결정 0554·0563). main push에서는 돌지 않는다.
+  두 배포 잡은 대상(`DEPLOY_TARGET`) 한 줄 말고 단계가 같고 같은 이미지를 쓴다. 스테이징은 화면 맨 위에 테스트 서버 안내를 띄우고 검색 엔진에 나오지 않게 한다(서버 .env의 서버 종류, 결정 0564).
+  스테이징 배포가 실패하면 develop 검증 실패처럼 다루고, 고칠 때까지 릴리스하지 않는다.
+- 배포 명령은 `deploy/`에만 둔다. 비밀값은 운영은 main에서만 쓸 수 있는 GitHub `production` 환경, 스테이징은 develop에서만 쓸 수 있는 `staging` 환경에 같은 이름으로 두고, CD의 두 배포 잡만 쓴다(결정 0243·0563, 하네스가 검사).
+  배포 키는 서버마다 따로다(결정 0562). 이미지는 보관소 없이 SSH로 보낸다(결정 0242).
+- 결과는 그 커밋의 CD 실행에서 `deploy`·`deploy-staging` 잡 요약(배포 요약, 첫 줄에 대상)과 `gh run view <실행 id> --log-failed`의 `[deploy]`·`[server]` 줄로 본다. 실패 원인별 확인할 곳과 되돌리는 법은 `docs/deploy.md` '운영'·'스테이징 서버'.
+- `deploy/`나 배포 잡을 고치면 `./scripts/verify.sh harness`를 먼저 돌린다(가짜 docker·ssh·curl로 배포 스크립트를 시험한다). 실제 서버에는 main 병합(운영)과 develop 병합(스테이징)으로만 배포한다.
 
 ## 작업 흐름
 
@@ -167,6 +172,7 @@ GitHub Actions(ubuntu-24.04)의 워크플로 둘이 `verify.sh`를 실행한다(
 
 - 큰 기능은 하나씩 진행한다. 두 기능이 develop에 함께 있으면 먼저 끝난 기능을 릴리스할 때 덜 끝난 기능도 운영에 나간다.
 - 릴리스: 큰 기능 하나가 develop에서 끝나면 develop → main 릴리스 PR을 병합 커밋으로 병합한다(main은 병합 커밋만 받는다). 병합되면 CD가 전체 검증 뒤 운영에 배포한다.
+- 릴리스 전에 develop의 마지막 스테이징 배포(CD의 `deploy-staging`)가 성공했는지 확인한다(`gh run list --workflow CD --branch develop --limit 1`). 실패했으면 고칠 때까지 릴리스하지 않는다.
 - 급한 수정: main에서 브랜치를 갈라 main으로 PR을 보내고, 병합·배포된 뒤 main을 develop에 합친다. 급한 수정에는 DB 마이그레이션을 넣지 않는다. DB 변경이 필요하면 develop을 거쳐 릴리스한다.
 - 릴리스 PR과 급한 수정 뒤 main을 develop에 합치는 PR은 사람이 직접 만들고 병합한다. 에이전트는 이 두 PR을 만들지 않는다.
 - 릴리스 전에 운영 서버 스냅샷은 찍지 않는다.
