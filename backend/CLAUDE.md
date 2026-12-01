@@ -12,9 +12,9 @@
 
 - 단위 테스트: `./gradlew test` (`@Tag("integration")` 테스트 제외)
 - 통합 테스트: `./gradlew integrationTest` (`@Tag("integration")` 테스트만)
-- 클래스 하나: `./gradlew test --tests '*HoldServiceTest'` / 메서드 하나: `--tests '*HoldServiceTest.methodName'`
+- 클래스 하나: `./gradlew test --tests '*HoldLimitTest'` / 메서드 하나: `--tests '*HoldLimitTest.methodName'`
 - 빌드와 커버리지: `./gradlew assemble jacocoTestReport`
-- 뮤테이션 테스트: `./gradlew pitest`(보통은 루트에서 `./scripts/verify.sh mutation`). 규칙 코드 27개 클래스(R11의 `SeatEventHub`는 안쪽 클래스 포함, 결정 0453)에 단위·통합 테스트를 모두 돌린다. Docker가 필요하고 몇 분 걸린다.
+- 뮤테이션 테스트: `./gradlew pitest`(보통은 루트에서 `./scripts/verify.sh mutation`). 규칙 코드 27개 클래스(R11의 `SeatEventHub`는 안쪽 클래스 포함, 결정 0453)에 단위·통합 테스트를 모두 돌린다. Docker가 필요하고 이 Mac에서 15분 남짓 걸린다(7단계 재측정).
 - 로컬 실행: 루트에서 `docker compose up -d db` 후 `./gradlew bootRun`
 - E2E용 실행: `./gradlew bootE2eRun --args='--server.address=127.0.0.1 --server.port=<포트>'`(e2e 프로필, 실행마다 새 PostgreSQL 컨테이너).
   보통은 E2E(`e2e/playwright.config.ts`)가 띄운다.

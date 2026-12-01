@@ -8,7 +8,7 @@
 #   frontend  프론트엔드 타입 검사, 린트, 테스트(커버리지), 빌드
 #   e2e       Playwright E2E 테스트(이 체크아웃의 백엔드·프론트엔드·임시 DB를 빈 포트에 띄운다. 개발 DB는 쓰지 않는다)
 #   load      k6 동시성 정확성 검사(R1·R5·R8·R9·R10, 1분 안쪽). 이 체크아웃의 백엔드·임시 DB를 빈 포트에 띄운다(load/run.sh check, 결정 0311)
-#   mutation  백엔드 규칙 코드의 뮤테이션 테스트(PIT, 3분 남짓). 점수가 기준값보다 낮으면 실패한다. all·quick에는 넣지 않는다(결정 0202)
+#   mutation  백엔드 규칙 코드의 뮤테이션 테스트(PIT, 이 Mac 15분 남짓·CI 20분 남짓). 점수가 기준값보다 낮으면 실패한다. all·quick에는 넣지 않는다(결정 0202)
 #   load-full k6 전체 측정(수동, 5분 남짓). 정합성이 깨지면 실패하고 지연 시간은 기록만 한다. all·quick에는 넣지 않는다(결정 0312)
 #   all       harness → backend → frontend → e2e → load (기본값, PR 전에 반드시 통과)
 #
@@ -16,7 +16,7 @@
 # - 실패하면 마지막에 실패한 단계마다 첫 오류로 보이는 줄(줄 번호 포함), 로그 끝부분, 리포트 경로를 출력한다.
 #   로그 끝만 보면 원인이 잘리는 도구가 있기 때문이다(예: npm ci는 원인을 맨 앞에 쓰고 도움말을 길게 붙인다).
 # - 아직 만들지 않은 영역은 SKIP으로 표시하고 실패로 보지 않는다. 영역을 만들었는지는 폴더가 아니라
-#   표식 파일(backend/gradlew, frontend/package.json, e2e/package.json)로 판단한다.
+#   표식 파일(backend/gradlew, frontend/package.json, e2e/package.json, load/run.sh)로 판단한다.
 #   영역 폴더에는 코드보다 CLAUDE.md가 먼저 생기기 때문이다.
 # - macOS 기본 bash(3.2)에서도 돌아가도록 연관 배열 등은 쓰지 않는다.
 
