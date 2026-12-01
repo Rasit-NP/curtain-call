@@ -8,7 +8,7 @@ import tools.jackson.databind.ValueDeserializer;
 
 /**
  * 요청 본문의 문자열 항목에 JSON 문자열만 받는다(spec 6.1·6.11·6.15의 '문자열이 아님'은 400 INVALID_INPUT). 항목에 {@code @JsonDeserialize(using = ...)}로 붙인다.
- * 요청 본문의 모든 문자열 항목에 붙인다(로그인·회원가입·예매 선물, 결정 0540). {@code RequestBodyStringFieldsTest}가 빠진 항목을 찾는다.
+ * 요청 본문의 모든 문자열 항목에 붙인다(로그인·회원가입·예매 선물, 결정 0540·0541). {@code RequestBodyStringFieldsTest}가 빠진 항목을 찾는다.
  *
  * <p>Jackson은 스칼라 바꿔 받기를 꺼도({@code allow-coercion-of-scalars: false}, 결정 0072) 숫자·불리언을 문자열 항목에 넣으면 {@code "123"}·{@code "true"}로
  * 바꿔 받는다(그 설정은 문자열을 숫자·불리언으로 바꾸는 쪽만 막는다). 그러면 예매 선물의 받는 사람 닉네임에 온 {@code 123}이 닉네임 규칙(영문·숫자 2~10자)을 통과해

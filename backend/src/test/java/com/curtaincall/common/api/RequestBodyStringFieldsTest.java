@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.annotation.JsonDeserialize;
 
 /**
- * 요청 본문(@RequestBody)의 문자열 항목은 모두 {@link StrictStringDeserializer}로 읽는다(결정 0540). Jackson은 문자열 항목에 온 숫자·불리언을
+ * 요청 본문(@RequestBody)의 문자열 항목은 모두 {@link StrictStringDeserializer}로 읽는다(결정 0541). Jackson은 문자열 항목에 온 숫자·불리언을
  * {@code "123"}·{@code "true"}로 바꿔 받으므로, 붙이지 않은 항목이 생기면 명세의 '문자열이 아니면 400'을 어긴다(#112의 선물, #137의 회원가입·로그인).
  * 새 요청 DTO에 문자열 항목을 더하고 붙이지 않으면 이 테스트가 실패한다.
  */

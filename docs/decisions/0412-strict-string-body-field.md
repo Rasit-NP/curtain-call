@@ -1,6 +1,6 @@
 # 0412. 요청 본문의 문자열 항목은 JSON 문자열만 받는다(StrictStringDeserializer): 예매 선물의 recipientNickname에 적용, 회원가입·로그인은 바꾸지 않음
 
-- 상태: 에이전트 결정
+- 상태: 대체됨(→0541)
 - 날짜: 2026-11-30
 - 결정한 사람: 에이전트(내부 구현. 명세 6.15가 이미 '문자열이 아니면 400 INVALID_INPUT'으로 정했고, 그것을 지키는 방법을 정했다)
 - 관련: Issue [#112](https://github.com/Rasit-NP/curtain-call/issues/112), 결정 [0072](0072-json-numbers-strict.md), spec 3.1, 6.11, 6.15
