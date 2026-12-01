@@ -42,4 +42,5 @@
 - 코드: `SeatRepository`(세는 쿼리), `SeatGroupCount`, `UpcomingWork.UpcomingPerformance`, `PerformanceQueryService.findUpcomingWorks`, `WorkPerformanceResponse`.
 - 테스트: `WorkRemainingSeatsApiTest`(새), `WorkApiTest`의 모양 테스트(항목 6개).
 - 되돌림 확인: 판정을 '저장 상태가 AVAILABLE인 좌석만'으로 바꾸자(만료된 선점의 좌석도 뺌) R3 테스트 4개가 실패했다. 판정 시각을 1초 앞으로 당기자 같은 4개가 실패했다. 원래대로 돌린 뒤 통과했다.
-- 뮤테이션: PR 본문과 [`docs/history/0126-remaining-seats-api.md`](../history/0126-remaining-seats-api.md)에 적는다.
+- 뮤테이션(2026-12-01, 로컬 `verify.sh mutation`): 465개 중 448개를 감지해 96.3%(기준 93% 통과). 대상은 그대로 27개이고, `PerformanceQueryService`의 변이 16개(새로 5개)가 모두 죽었다.
+  남은 17개(살아남음 13, 덮이지 않음 4)는 #120 측정과 같은 클래스·분류다. 새로 남은 변이는 없다.
