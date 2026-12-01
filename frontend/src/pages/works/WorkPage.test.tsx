@@ -13,6 +13,7 @@ import { server } from '../../test/server';
 /**
  * 회차가 다섯인 작품. 한국 시간으로 11. 30.(월) 19:30, 12. 1.(화) 14:00·19:30, 12. 3.(목) 00:30·19:30이다.
  * 12. 3.의 두 회차는 UTC로는 12월 2일과 3일이라, UTC가 아니라 한국 날짜로 하루로 묶는지 본다. 모든 회차가 대학로 커튼홀·30,000원이다.
+ * 남은 좌석은 회차마다 다르다(#127): 76/100석, 매진(0/100석), 100/100석, 3/64석, 76/100석.
  */
 const HAMLET: WorkSummary = aWork({
   id: 1,
@@ -20,9 +21,9 @@ const HAMLET: WorkSummary = aWork({
   posterUrl: '/posters/small-room-hamlet.svg',
   performances: [
     aWorkPerformance({ id: 10, startsAt: '2026-11-30T10:30:00Z' }),
-    aWorkPerformance({ id: 11, startsAt: '2026-12-01T05:00:00Z' }),
-    aWorkPerformance({ id: 12, startsAt: '2026-12-01T10:30:00Z' }),
-    aWorkPerformance({ id: 13, startsAt: '2026-12-02T15:30:00Z' }),
+    aWorkPerformance({ id: 11, startsAt: '2026-12-01T05:00:00Z', remainingSeats: 0, totalSeats: 100 }),
+    aWorkPerformance({ id: 12, startsAt: '2026-12-01T10:30:00Z', remainingSeats: 100, totalSeats: 100 }),
+    aWorkPerformance({ id: 13, startsAt: '2026-12-02T15:30:00Z', remainingSeats: 3, totalSeats: 64 }),
     aWorkPerformance({ id: 14, startsAt: '2026-12-03T10:30:00Z' }),
   ],
 });
@@ -180,7 +181,7 @@ describe('작품 화면(회차 선택)', () => {
     const dates = await findDateButtons();
 
     expect(screenRegion().getByRole('heading', { name: '11. 30.(월)' })).toBeInTheDocument();
-    expect(timeLinks().map((link) => [link.textContent, link.getAttribute('href')])).toEqual([['19:30', '/performances/10']]);
+    expect(timeLinks().map((link) => [link.textContent, link.getAttribute('href')])).toEqual([['19:3076/100석', '/performances/10']]);
 
     await user.click(dates[1]);
 
@@ -188,27 +189,27 @@ describe('작품 화면(회차 선택)', () => {
     expect(screenRegion().getByRole('heading', { name: '12. 1.(화)' })).toBeInTheDocument();
     expect(screenRegion().queryByRole('heading', { name: '11. 30.(월)' })).not.toBeInTheDocument();
     expect(timeLinks().map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['14:00', '/performances/11'],
-      ['19:30', '/performances/12'],
+      ['14:00매진', '/performances/11'],
+      ['19:30100/100석', '/performances/12'],
     ]);
 
     await user.click(dates[2]);
 
     expect(screenRegion().getByRole('heading', { name: '12. 3.(목)' })).toBeInTheDocument();
     expect(timeLinks().map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['00:30', '/performances/13'],
-      ['19:30', '/performances/14'],
+      ['00:303/64석', '/performances/13'],
+      ['19:3076/100석', '/performances/14'],
     ]);
   });
 
-  it('시간 버튼의 이름은 날짜와 시간이라, 화면 읽기 프로그램이 어느 날의 회차인지 알 수 있다', async () => {
+  it('시간 버튼의 이름은 날짜와 시간(과 남은 좌석 수)이라, 화면 읽기 프로그램이 어느 날의 회차인지 알 수 있다', async () => {
     server.use(worksHandler([HAMLET]));
     const { user } = renderApp('/works/1');
     const dates = await findDateButtons();
 
-    expect(screen.getByRole('link', { name: '11. 30.(월) 19:30' })).toHaveAttribute('href', '/performances/10');
+    expect(screen.getByRole('link', { name: '11. 30.(월) 19:30 76/100석(남은 좌석 76석, 전체 100석)' })).toHaveAttribute('href', '/performances/10');
     await user.click(dates[1]);
-    expect(screen.getByRole('link', { name: '12. 1.(화) 14:00' })).toHaveAttribute('href', '/performances/11');
+    expect(screen.getByRole('link', { name: '12. 1.(화) 14:00 매진' })).toHaveAttribute('href', '/performances/11');
   });
 
   it.each([
@@ -222,7 +223,7 @@ describe('작품 화면(회차 선택)', () => {
           title: '한여름 밤의 꿈',
           performances: [
             aWorkPerformance({ id: 30, startsAt: '2026-12-01T06:00:00Z', venue: '대학로 커튼홀', price: 30000 }),
-            aWorkPerformance({ id: 31, startsAt: '2026-12-01T10:30:00Z', ...second }),
+            aWorkPerformance({ id: 31, startsAt: '2026-12-01T10:30:00Z', remainingSeats: 0, totalSeats: 64, ...second }),
           ],
         }),
       ]),
@@ -232,10 +233,11 @@ describe('작품 화면(회차 선택)', () => {
 
     await findDateButtons();
     const [first, next] = timeLinks();
-    expect(first).toHaveTextContent(/^15:00대학로 커튼홀30,000원$/);
-    expect(next).toHaveTextContent(new RegExp(`^19:30${secondVenue}${secondPrice}$`));
-    expect(first).toHaveAccessibleName('12. 1.(화) 15:00 대학로 커튼홀 30,000원');
-    expect(next).toHaveAccessibleName(`12. 1.(화) 19:30 ${secondVenue} ${secondPrice}`);
+    // 남은 좌석 수(#127)는 시간 바로 아래, 장소·가격은 그 아래다.
+    expect(first).toHaveTextContent(/^15:0076\/100석대학로 커튼홀30,000원$/);
+    expect(next).toHaveTextContent(new RegExp(`^19:30매진${secondVenue}${secondPrice}$`));
+    expect(first).toHaveAccessibleName('12. 1.(화) 15:00 76/100석(남은 좌석 76석, 전체 100석) 대학로 커튼홀 30,000원');
+    expect(next).toHaveAccessibleName(`12. 1.(화) 19:30 매진 ${secondVenue} ${secondPrice}`);
     // 장소·가격은 시간 버튼 안에만 있다.
     for (const text of screenRegion().getAllByText(/커튼홀|소극장|원$/)) {
       expect(first.contains(text) || next.contains(text)).toBe(true);
@@ -372,6 +374,112 @@ describe('작품 화면(회차 선택)', () => {
   });
 });
 
+describe('작품 화면: 시간 버튼의 남은 좌석 수(#127)', () => {
+  beforeEach(() => {
+    // 한국 시간 2026. 11. 29.(일) 12:00. HAMLET의 회차는 모두 다음 날부터다.
+    setNow('2026-11-29T03:00:00Z');
+  });
+
+  it('시간 버튼마다 받은 값 그대로 "남은 좌석/전체 좌석석"을 시간 아래에 쓰고, 남은 좌석이 0이면 "0/100석" 대신 "매진"을 쓴다', async () => {
+    server.use(worksHandler([HAMLET]));
+    const { user } = renderApp('/works/1');
+    const dates = await findDateButtons();
+
+    expect(timeLinks().map((link) => link.textContent)).toEqual(['19:3076/100석']);
+
+    await user.click(dates[1]);
+    expect(timeLinks().map((link) => link.textContent)).toEqual(['14:00매진', '19:30100/100석']);
+    expect(screenRegion().queryByText(/0\/100석/)).toHaveTextContent('100/100석');
+
+    await user.click(dates[2]);
+    // 전체 좌석은 회차(공연장)마다 받은 값이다.
+    expect(timeLinks().map((link) => link.textContent)).toEqual(['00:303/64석', '19:3076/100석']);
+  });
+
+  it('접근성 이름에 남은 좌석과 전체 좌석을 구별해 넣고(보이는 글자 포함), 매진이면 "매진"을 넣는다', async () => {
+    server.use(worksHandler([HAMLET]));
+    const { user } = renderApp('/works/1');
+    const dates = await findDateButtons();
+
+    expect(timeLinks()[0]).toHaveAccessibleName('11. 30.(월) 19:30 76/100석(남은 좌석 76석, 전체 100석)');
+    await user.click(dates[1]);
+    expect(timeLinks().map((link) => link.getAttribute('aria-label'))).toEqual([
+      '12. 1.(화) 14:00 매진',
+      '12. 1.(화) 19:30 100/100석(남은 좌석 100석, 전체 100석)',
+    ]);
+  });
+
+  it('"매진" 시간 버튼도 누를 수 있고, 누르면 그 회차의 좌석 선택 화면으로 간다', async () => {
+    saveAccessToken('token-1');
+    server.use(worksHandler([HAMLET]), performanceDetailHandler(aPerformanceDetail({ id: 11, title: '작은 방의 햄릿' })));
+    const { router, user } = renderApp('/works/1');
+    await user.click((await findDateButtons())[1]);
+    const soldOut = screen.getByRole('link', { name: '12. 1.(화) 14:00 매진' });
+    expect(soldOut).toHaveAttribute('href', '/performances/11');
+    expect(soldOut).not.toHaveAttribute('aria-disabled');
+
+    await user.click(soldOut);
+
+    expect(await screen.findByRole('heading', { level: 1, name: '좌석 선택' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/performances/11');
+  });
+
+  it('R6: 로그인하지 않고 "매진" 시간 버튼을 누르면 로그인 화면을 거쳐 그 회차의 좌석 선택 화면으로 간다', async () => {
+    server.use(
+      worksHandler([HAMLET]),
+      performanceDetailHandler(aPerformanceDetail({ id: 11, title: '작은 방의 햄릿' })),
+      http.post('/api/auth/login', () => HttpResponse.json({ accessToken: 'token-1', expiresIn: 3600, nickname: '관객' })),
+    );
+    const { router, user } = renderApp('/works/1');
+    await user.click((await findDateButtons())[1]);
+
+    await user.click(screen.getByRole('link', { name: '12. 1.(화) 14:00 매진' }));
+
+    expect(router.state.location.pathname).toBe('/login');
+    await user.type(screen.getByLabelText('아이디'), 'user1');
+    await user.type(screen.getByLabelText('비밀번호'), 'password1');
+    await user.click(screen.getByRole('button', { name: '로그인' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: '좌석 선택' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/performances/11');
+  });
+
+  it('숫자는 작품 화면을 열 때 불러온 값이라 날짜·작품을 바꿔도 다시 불러오지 않고, 좌석 선택 화면에서 뒤로 돌아오면 다시 불러온 값을 보여 준다', async () => {
+    saveAccessToken('token-1');
+    // 처음에는 76/100석, 다음 요청부터는 다른 사용자가 2석을 잡아 74/100석이다.
+    let requests = 0;
+    server.use(
+      http.get(WORKS_PATH, () => {
+        requests += 1;
+        const remainingSeats = requests === 1 ? 76 : 74;
+        return HttpResponse.json([
+          { ...HAMLET, performances: HAMLET.performances.map((performance) => ({ ...performance, remainingSeats })) },
+          SEAGULL,
+        ]);
+      }),
+      performanceDetailHandler(aPerformanceDetail({ id: 10, title: '작은 방의 햄릿' })),
+    );
+    const { router, user } = renderApp('/works/1');
+    const dates = await findDateButtons();
+    expect(timeLinks()[0]).toHaveTextContent('19:3076/100석');
+
+    await user.click(dates[1]);
+    await user.click(dates[0]);
+    await user.click(within(workStrip()).getByRole('link', { name: '다락방의 갈매기' }));
+    await user.click(within(workStrip()).getByRole('link', { name: '작은 방의 햄릿' }));
+    await user.click((await findDateButtons())[0]);
+    expect(timeLinks()[0]).toHaveTextContent('19:3076/100석');
+    expect(requests).toBe(1);
+
+    await user.click(timeLinks()[0]);
+    expect(await screen.findByRole('heading', { level: 1, name: '좌석 선택' })).toBeInTheDocument();
+    await act(() => router.navigate(-1));
+
+    await waitFor(() => expect(timeLinks()[0]).toHaveTextContent('19:3074/100석'));
+    expect(requests).toBe(2);
+  });
+});
+
 /**
  * 포스터 줄이 넘치는 것처럼 요소의 크기를 흉내 낸다. jsdom은 배치를 계산하지 않아 모든 요소의 내용 폭·보이는 폭이 0이다.
  * 모든 요소에 같은 값을 주지만 넘침을 읽는 것은 포스터 줄뿐이다. restoreMocks(vite.config.ts)가 테스트마다 되돌린다.
@@ -426,7 +534,7 @@ describe('작품 화면: 위쪽 포스터 줄에서 다른 작품 고르기(#100
     // 가장 이른 날(11. 30.)이 아니라 고른 날짜(12. 3.)가 그대로 골라져 있다.
     expect(pressedDate()).toHaveAccessibleName('12. 3.(목)');
     expect(screenRegion().getByRole('heading', { level: 3, name: '12. 3.(목)' })).toBeInTheDocument();
-    expect(timeLinks().map((link) => [link.textContent, link.getAttribute('href')])).toEqual([['15:00', '/performances/21']]);
+    expect(timeLinks().map((link) => [link.textContent, link.getAttribute('href')])).toEqual([['15:0076/100석', '/performances/21']]);
     expect(currentWorkLink()).toHaveAccessibleName('다락방의 갈매기');
   });
 
@@ -458,8 +566,8 @@ describe('작품 화면: 위쪽 포스터 줄에서 다른 작품 고르기(#100
     await findDateButtons();
     expect(pressedDate()).toHaveAccessibleName('12. 3.(목)');
     expect(timeLinks().map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['00:30', '/performances/13'],
-      ['19:30', '/performances/14'],
+      ['00:303/64석', '/performances/13'],
+      ['19:3076/100석', '/performances/14'],
     ]);
   });
 

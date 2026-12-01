@@ -134,17 +134,22 @@ function WorkSessions({ works, work, dateKey, onSelectDate }: WorkSessionsProps)
 }
 
 /**
- * 시간 버튼(좌석 선택 화면 링크). 글자는 '19:30'이고, 장소·가격이 회차마다 다른 작품이면 그 회차의 장소·가격을 함께 쓴다.
- * 접근성 이름은 날짜와 보이는 글자다(예: '11. 30.(월) 19:30'). 링크만 모아 듣는 화면 읽기 프로그램 사용자도 어느 날의 회차인지 안다(결정 0344).
+ * 시간 버튼(좌석 선택 화면 링크). 글자는 '19:30'과 그 아래 남은 좌석 수('76/100석', 0석이면 '매진')이고,
+ * 장소·가격이 회차마다 다른 작품이면 그 아래에 그 회차의 장소·가격을 함께 쓴다.
+ * 남은 좌석 수는 작품 화면을 열 때 받은 값 그대로다(기기 시계로 다시 세지 않고 실시간으로 바뀌지 않는다, spec 7.11). '매진'이어도 누를 수 있다.
+ * 접근성 이름은 날짜와 보이는 글자다(예: '11. 30.(월) 19:30 76/100석(남은 좌석 76석, 전체 100석)'). 링크만 모아 듣는 화면 읽기 프로그램 사용자도
+ * 어느 날의 회차인지, 두 숫자 중 어느 것이 남은 좌석인지 안다(결정 0344·0490).
  */
 function TimeLink({ performance, showVenueAndPrice }: { performance: WorkPerformance; showVenueAndPrice: boolean }) {
   const time = formatTime(performance.startsAt);
   const price = formatPrice(performance.price);
-  const label = [formatShortDate(performance.startsAt), time, ...(showVenueAndPrice ? [performance.venue, price] : [])];
+  const seats = seatCount(performance);
+  const label = [formatShortDate(performance.startsAt), time, seats.label, ...(showVenueAndPrice ? [performance.venue, price] : [])];
 
   return (
     <Link className={styles.time} to={performancePath(performance.id)} aria-label={label.join(' ')}>
       <span className={styles.timeText}>{time}</span>
+      <span className={seats.soldOut ? styles.timeSoldOut : styles.timeSeats}>{seats.text}</span>
       {showVenueAndPrice && (
         <>
           <span className={styles.timeDetail}>{performance.venue}</span>
@@ -153,6 +158,13 @@ function TimeLink({ performance, showVenueAndPrice }: { performance: WorkPerform
       )}
     </Link>
   );
+}
+
+/** 시간 버튼의 남은 좌석 수: 보이는 글자('76/100석' 또는 '매진')와 접근성 이름에 넣을 글자 */
+function seatCount({ remainingSeats, totalSeats }: WorkPerformance): { text: string; label: string; soldOut: boolean } {
+  if (remainingSeats === 0) return { text: '매진', label: '매진', soldOut: true };
+  const text = `${remainingSeats}/${totalSeats}석`;
+  return { text, label: `${text}(남은 좌석 ${remainingSeats}석, 전체 ${totalSeats}석)`, soldOut: false };
 }
 
 /** 회차를 한국 날짜로 묶는다. 날짜와 날짜 안의 회차는 받은 순서(시작 시각순) 그대로다. */

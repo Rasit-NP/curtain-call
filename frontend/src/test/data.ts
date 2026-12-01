@@ -28,9 +28,9 @@ export function aPerformance(overrides: Partial<PerformanceSummary> = {}): Perfo
   };
 }
 
-/** 작품의 회차(spec 5 WorkPerformance) */
+/** 작품의 회차(spec 5 WorkPerformance). 남은 좌석은 기본 76/100석이다. */
 export function aWorkPerformance(overrides: Partial<WorkPerformance> = {}): WorkPerformance {
-  return { id: 1, startsAt: '2026-11-30T10:30:00Z', venue: '대학로 커튼홀', price: 30000, ...overrides };
+  return { id: 1, startsAt: '2026-11-30T10:30:00Z', venue: '대학로 커튼홀', price: 30000, remainingSeats: 76, totalSeats: 100, ...overrides };
 }
 
 /** 작품(spec 5 WorkSummary). 회차를 주지 않으면 기본 회차 하나다. */
