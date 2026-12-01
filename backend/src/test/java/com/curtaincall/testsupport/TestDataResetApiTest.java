@@ -56,7 +56,7 @@ class TestDataResetApiTest extends IntegrationTest {
 
     /** 선점·결제가 남기는 테이블. 초기화 전에 데이터가 있는지 확인해, '비어 있다'는 확인이 헛돌지 않게 한다. */
     private static final List<String> ACTIVITY_TABLES =
-            List.of("holds", "hold_seats", "reservations", "reservation_seats", "payments", "idempotency_records");
+            List.of("holds", "hold_seats", "reservations", "reservation_seats", "payments");
 
     private static final int MIN_PERFORMANCES = 2;
     private static final int MIN_AVAILABLE_SEATS = 5;
@@ -124,7 +124,7 @@ class TestDataResetApiTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("초기화는 선점·예매·결제·멱등 기록을 비우고, 좌석 상태와 계정·공연 시드(바꾼 값, 더한 행 포함)를 처음 상태로 되돌린다")
+    @DisplayName("초기화는 선점·예매·결제(주문)를 비우고, 좌석 상태와 계정·공연 시드(바꾼 값, 더한 행 포함)를 처음 상태로 되돌린다")
     void resetClearsActivityAndRestoresSeed() throws Exception {
         assertThat(tablesWithRows()).as("시드가 넣는 테이블").containsExactlyInAnyOrderElementsOf(SEED_TABLES);
         makeActivityAndChangeSeed();
@@ -214,8 +214,8 @@ class TestDataResetApiTest extends IntegrationTest {
     /**
      * 초기화가 지워야 할 데이터와 되돌려야 할 시드 변경을 만든다.
      * <ul>
-     *   <li>결제 승인: 선점 PAID, 좌석 SOLD, 예매·결제(SUCCEEDED)·멱등 기록(201)</li>
-     *   <li>결제 거절: 선점 ACTIVE와 좌석 HELD 그대로, 결제(FAILED)·멱등 기록(402)</li>
+     *   <li>결제 준비 → 승인: 선점 PAID, 좌석 SOLD, 예매·결제(SUCCEEDED, 저장한 201)</li>
+     *   <li>결제 준비 → 토스 거절: 선점 ACTIVE와 좌석 HELD 그대로, 결제(FAILED, 저장한 402). 토스로 바꾸기 전의 멱등 기록 표는 더 쓰지 않는다</li>
      *   <li>시드 변경: 시드에 없는 계정·공연장·공연·좌석을 더하고, 모든 계정의 비밀번호와 공연 제목을 바꾸고, 남은 빈 좌석을 모두 SOLD로</li>
      * </ul>
      */
@@ -227,12 +227,12 @@ class TestDataResetApiTest extends IntegrationTest {
 
         long paid = HoldRequests.holdId(mockMvc.perform(HoldRequests.hold(user, performanceId, seats.get(0), seats.get(1)))
                 .andExpect(status().isCreated()).andReturn());
-        mockMvc.perform(PaymentRequests.pay(user, paid)).andExpect(status().isCreated());
+        prepareAndConfirm(user, paid).andExpect(status().isCreated());
 
         long held = HoldRequests.holdId(mockMvc.perform(HoldRequests.hold(user, performanceId, seats.get(2)))
                 .andExpect(status().isCreated()).andReturn());
-        paymentGateway.declineNext();
-        mockMvc.perform(PaymentRequests.pay(user, held)).andExpect(status().isPaymentRequired());
+        toss.confirms().declineNext();
+        prepareAndConfirm(user, held).andExpect(status().isPaymentRequired());
 
         long venueId = testPerformances.createVenue("초기화 확인용 공연장");
         long extra = testPerformances.createPerformance("초기화 확인용 공연", venueId, Instant.parse("2027-02-01T10:00:00Z"), 10000);

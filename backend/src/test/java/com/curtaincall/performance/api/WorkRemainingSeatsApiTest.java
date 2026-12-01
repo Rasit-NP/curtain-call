@@ -230,7 +230,7 @@ class WorkRemainingSeatsApiTest extends IntegrationTest {
     }
 
     private long pay(long user, long holdId) throws Exception {
-        MvcResult result = mockMvc.perform(PaymentRequests.pay(user, holdId)).andExpect(status().isCreated()).andReturn();
+        MvcResult result = prepareAndConfirm(user, holdId).andExpect(status().isCreated()).andReturn();
         return PaymentRequests.reservationId(result);
     }
 

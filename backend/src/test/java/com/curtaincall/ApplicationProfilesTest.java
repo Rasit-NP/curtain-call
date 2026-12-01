@@ -25,6 +25,8 @@ class ApplicationProfilesTest {
 
     private static final String COMPOSE_DB_URL = "jdbc:postgresql://localhost:5432/curtaincall";
     private static final String JWT_SECRET = "curtaincall.jwt.secret";
+    private static final String TOSS_CLIENT_KEY = "curtaincall.toss.client-key";
+    private static final String TOSS_SECRET_KEY = "curtaincall.toss.secret-key";
     private static final List<String> MIGRATION_ONLY = List.of("classpath:db/migration");
     private static final List<String> MIGRATION_AND_SEED = List.of("classpath:db/migration", "classpath:db/seed");
     private static final List<String> MIGRATION_AND_DEMO = List.of("classpath:db/migration", "classpath:db/demo");
@@ -154,6 +156,28 @@ class ApplicationProfilesTest {
         StandardEnvironment env = load(Map.of("DB_URL", "u", "DB_USERNAME", "n", "DB_PASSWORD", "p"), "prod");
 
         assertThatThrownBy(() -> env.getProperty(JWT_SECRET)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("prod는 토스 테스트 키를 환경변수 TOSS_CLIENT_KEY·TOSS_SECRET_KEY로만 받고 기본값이 없다(없으면 값을 정할 수 없어 뜨지 않는다, spec 6.7.5)")
+    void prodReadsTossKeysOnlyFromEnvironment() {
+        StandardEnvironment env = load(Map.of("TOSS_CLIENT_KEY", "test_ck_from_env", "TOSS_SECRET_KEY", "test_sk_from_env"), "prod");
+        StandardEnvironment missing = load(Map.of("DB_URL", "u", "DB_USERNAME", "n", "DB_PASSWORD", "p", "JWT_SECRET", "s"), "prod");
+
+        assertThat(env.getProperty(TOSS_CLIENT_KEY)).isEqualTo("test_ck_from_env");
+        assertThat(env.getProperty(TOSS_SECRET_KEY)).isEqualTo("test_sk_from_env");
+        assertThatThrownBy(() -> missing.getProperty(TOSS_CLIENT_KEY)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> missing.getProperty(TOSS_SECRET_KEY)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("prod가 아닌 프로필(local, e2e, test)에는 토스 키 설정이 없다(늘 가짜 토스, 실제 토스 키를 쓰는 길이 없다)")
+    void nonProdProfilesHaveNoTossKeys() {
+        for (String profile : new String[] {"local", "e2e", "test"}) {
+            StandardEnvironment env = load(Map.of("TOSS_CLIENT_KEY", "test_ck_x", "TOSS_SECRET_KEY", "test_sk_x"), profile);
+            assertThat(env.getProperty(TOSS_CLIENT_KEY)).as(profile).isNull();
+            assertThat(env.getProperty(TOSS_SECRET_KEY)).as(profile).isNull();
+        }
     }
 
     private static StandardEnvironment load(Map<String, Object> envVars, String... profiles) {

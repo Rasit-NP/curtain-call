@@ -2,7 +2,6 @@ package com.curtaincall.reservation.api;
 
 import static com.curtaincall.support.HoldRequests.hold;
 import static com.curtaincall.support.HoldRequests.holdId;
-import static com.curtaincall.support.PaymentRequests.pay;
 import static com.curtaincall.support.PaymentRequests.reservationId;
 import static com.curtaincall.support.PaymentRequests.reservations;
 import static com.curtaincall.support.ReservationRequests.gift;
@@ -73,8 +72,8 @@ class ReservationApiTest extends IntegrationTest {
         clock.setInstant(Instant.parse("2026-12-01T10:05:00Z"));
         reserve(bob, seagull, s2);
         long declined = createHold(alice, hamlet, h4);
-        paymentGateway.declineNext();
-        mockMvc.perform(pay(alice, declined)).andExpect(status().isPaymentRequired());
+        toss.confirms().declineNext();
+        prepareAndConfirm(alice, declined).andExpect(status().isPaymentRequired());
         mockMvc.perform(HoldRequests.release(alice, declined)).andExpect(status().isNoContent());
 
         mockMvc.perform(reservations(alice))
@@ -101,7 +100,7 @@ class ReservationApiTest extends IntegrationTest {
         long a2 = performances.addSeat(hamlet, "A", 2, 1, 2);
         clock.setInstant(Instant.parse("2026-12-01T10:03:00Z"));
         long holdId = createHold(alice, hamlet, b1, a10, a2);
-        long reservation = reservationId(mockMvc.perform(pay(alice, holdId))
+        long reservation = reservationId(prepareAndConfirm(alice, holdId)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.reservation.*", hasSize(5)))
                 .andExpect(jsonPath("$.reservation", not(hasKey("giftedBy"))))
@@ -202,7 +201,7 @@ class ReservationApiTest extends IntegrationTest {
     /** 선점하고 결제해 예매를 만들고 예매 id를 돌려준다. */
     private long reserve(long userId, long performanceId, long... seatIds) throws Exception {
         long holdId = createHold(userId, performanceId, seatIds);
-        return reservationId(mockMvc.perform(pay(userId, holdId)).andExpect(status().isCreated()).andReturn());
+        return reservationId(prepareAndConfirm(userId, holdId).andExpect(status().isCreated()).andReturn());
     }
 
     private long createHold(long userId, long performanceId, long... seatIds) throws Exception {

@@ -2,7 +2,6 @@ package com.curtaincall.reservation.api;
 
 import static com.curtaincall.support.HoldRequests.hold;
 import static com.curtaincall.support.HoldRequests.holdId;
-import static com.curtaincall.support.PaymentRequests.pay;
 import static com.curtaincall.support.PaymentRequests.reservationId;
 import static com.curtaincall.support.PaymentRequests.reservations;
 import static com.curtaincall.support.ReservationRequests.cancel;
@@ -122,7 +121,7 @@ class ReservationGiftApiTest extends IntegrationTest {
         assertThat(holds.userIdOf(hold)).isEqualTo(alice);
         assertThat(payments.paymentStatusOfReservation(reservation)).isEqualTo("SUCCEEDED");
         assertThat(payments.paymentUserOfReservation(reservation)).isEqualTo(alice);
-        assertThat(refundGateway.callCount()).isZero();
+        assertThat(toss.cancels().callCount()).isZero();
 
         mockMvc.perform(reservations(bob))
                 .andExpect(status().isOk())
@@ -345,7 +344,7 @@ class ReservationGiftApiTest extends IntegrationTest {
         assertThat(payments.reservationGiftedBy(reservation)).isEqualTo(alice);
         assertThat(payments.reservationGiftedAt(reservation).toInstant()).isEqualTo(giftedAt);
         assertThat(payments.reservationStatus(reservation)).isEqualTo("CANCELED");
-        assertThat(refundGateway.callCount()).as("받는 사람의 취소 한 번").isEqualTo(1);
+        assertThat(toss.cancels().callCount()).as("받는 사람의 취소 한 번").isEqualTo(1);
     }
 
     @Test
@@ -390,7 +389,7 @@ class ReservationGiftApiTest extends IntegrationTest {
         assertNotGifted(bobs, bob);
         assertThat(payments.reservationOwner(receivedByAlice)).isEqualTo(alice);
         assertThat(payments.reservationGiftedBy(receivedByAlice)).isEqualTo(carol);
-        assertThat(refundGateway.callCount()).as("준비 단계의 취소 두 번").isEqualTo(2);
+        assertThat(toss.cancels().callCount()).as("준비 단계의 취소 두 번").isEqualTo(2);
     }
 
     @Test
@@ -446,7 +445,7 @@ class ReservationGiftApiTest extends IntegrationTest {
     /** 선점하고 결제해 예매를 만들고 예매 id를 돌려준다. */
     private long reserve(long userId, long performanceId, long... seatIds) throws Exception {
         long holdId = createHold(userId, performanceId, seatIds);
-        return reservationId(mockMvc.perform(pay(userId, holdId)).andExpect(status().isCreated()).andReturn());
+        return reservationId(prepareAndConfirm(userId, holdId).andExpect(status().isCreated()).andReturn());
     }
 
     private long createHold(long userId, long performanceId, long... seatIds) throws Exception {

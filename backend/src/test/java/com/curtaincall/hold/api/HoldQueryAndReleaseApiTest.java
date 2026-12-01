@@ -243,7 +243,7 @@ class HoldQueryAndReleaseApiTest extends IntegrationTest {
     @DisplayName("결제된 선점의 조회는 404 NOT_FOUND다(만료 시각 전에도)")
     void queryOfPaidHoldIsNotFound() throws Exception {
         long hold = createHold(alice, performance, a1, a2);
-        mockMvc.perform(PaymentRequests.pay(alice, hold)).andExpect(status().isCreated());
+        prepareAndConfirm(alice, hold).andExpect(status().isCreated());
 
         expectProblem(mockMvc.perform(getHold(alice, hold)), 404, "NOT_FOUND");
 
@@ -254,7 +254,7 @@ class HoldQueryAndReleaseApiTest extends IntegrationTest {
     @DisplayName("이미 결제된 선점의 해제는 404 NOT_FOUND이고 좌석은 SOLD 그대로다(만료 시각 전에도)")
     void releaseOfPaidHoldIsNotFound() throws Exception {
         long hold = createHold(alice, performance, a1, a2);
-        mockMvc.perform(PaymentRequests.pay(alice, hold)).andExpect(status().isCreated());
+        prepareAndConfirm(alice, hold).andExpect(status().isCreated());
 
         expectProblem(mockMvc.perform(release(alice, hold)), 404, "NOT_FOUND");
 

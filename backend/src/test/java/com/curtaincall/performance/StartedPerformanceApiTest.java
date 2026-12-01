@@ -4,7 +4,6 @@ import static com.curtaincall.support.HoldRequests.getHold;
 import static com.curtaincall.support.HoldRequests.hold;
 import static com.curtaincall.support.HoldRequests.holdId;
 import static com.curtaincall.support.HoldRequests.release;
-import static com.curtaincall.support.PaymentRequests.pay;
 import static com.curtaincall.support.PaymentRequests.reservations;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
@@ -30,6 +29,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.curtaincall.support.IntegrationTest;
 import com.curtaincall.support.PaymentRequests;
+import com.curtaincall.support.PaymentRequests.Order;
 import com.curtaincall.support.ReservationRequests;
 import com.curtaincall.support.TestHolds;
 import com.curtaincall.support.TestPayments;
@@ -207,16 +207,16 @@ class StartedPerformanceApiTest extends IntegrationTest {
         assertThat(holds.countHolds()).isEqualTo(1);
     }
 
-    // ---- 결제(spec 6.7) ----
+    // ---- 결제(spec 6.7): 결제 준비와 결제 승인 ----
 
     @Test
-    @DisplayName("R7: 시작 전에 만든 선점은 시작 1초 전에 결제할 수 있다(201)")
+    @DisplayName("R7: 시작 전에 만든 선점은 시작 1초 전에 준비하고 승인할 수 있다(201)")
     void paymentSucceedsOneSecondBeforeStart() throws Exception {
         clock.setInstant(STARTS_AT.minusSeconds(120));
         long hold = createHold(alice, a1, a2);
         clock.setInstant(ONE_SECOND_BEFORE);
 
-        mockMvc.perform(pay(alice, hold))
+        prepareAndConfirm(alice, hold)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.reservation.performance.id").value(performance));
 
@@ -226,93 +226,110 @@ class StartedPerformanceApiTest extends IntegrationTest {
 
     @ParameterizedTest(name = "시작 시각 + {0}초")
     @ValueSource(longs = {0, 1})
-    @DisplayName("R7: 유효한 선점이어도 공연이 시작했으면 결제는 409 PERFORMANCE_STARTED이고, 모의 결제를 부르지 않으며 선점·좌석은 그대로다")
-    void paymentIsRejectedAtOrAfterStart(long secondsAfterStart) throws Exception {
+    @DisplayName("R7: 유효한 선점이어도 공연이 시작했으면 결제 준비는 409 PERFORMANCE_STARTED이고 결제 행을 만들지 않는다")
+    void prepareIsRejectedAtOrAfterStart(long secondsAfterStart) throws Exception {
         clock.setInstant(STARTS_AT.minusSeconds(120));
         long hold = createHold(alice, a1, a2);
         clock.setInstant(STARTS_AT.plusSeconds(secondsAfterStart));
-        String key = "started-" + secondsAfterStart;
 
-        expectProblem(mockMvc.perform(pay(alice, hold, key)), 409, "PERFORMANCE_STARTED");
+        expectProblem(mockMvc.perform(PaymentRequests.prepare(alice, hold)), 409, "PERFORMANCE_STARTED");
 
-        assertThat(paymentGateway.callCount()).isZero();
         assertThat(payments.countPayments()).isZero();
+        assertThat(holds.holdStatus(hold)).isEqualTo("ACTIVE");
+    }
+
+    @ParameterizedTest(name = "시작 시각 + {0}초")
+    @ValueSource(longs = {0, 1})
+    @DisplayName("R7: 결제창에서 돌아온 승인이 공연 시작 시각과 같거나 뒤면 409 PERFORMANCE_STARTED이고 토스 승인(가짜 토스)을 부르지 않으며 선점·좌석은 그대로다")
+    void confirmIsRejectedAtOrAfterStart(long secondsAfterStart) throws Exception {
+        clock.setInstant(STARTS_AT.minusSeconds(120));
+        long hold = createHold(alice, a1, a2);
+        Order order = prepareOrder(alice, hold);
+        clock.setInstant(STARTS_AT.plusSeconds(secondsAfterStart));
+
+        expectProblem(mockMvc.perform(PaymentRequests.confirm(order)), 409, "PERFORMANCE_STARTED");
+
+        assertThat(toss.confirms().callCount()).isZero();
         assertThat(payments.countReservations()).isZero();
         assertThat(holds.holdStatus(hold)).isEqualTo("ACTIVE");
         assertThat(holds.seatStatus(a1)).isEqualTo("HELD");
         assertThat(holds.seatHoldId(a2)).isEqualTo(hold);
-        // 검증을 통과한 결제 요청의 409는 멱등 기록에 저장한다(spec 6.7.1).
-        assertThat(payments.idempotencyRecord(alice, key)).containsEntry("hold_id", hold).containsEntry("response_status", 409);
-        assertThat((String) payments.idempotencyRecord(alice, key).get("response_body")).contains("PERFORMANCE_STARTED");
+        // 처리한 승인의 409는 그 주문의 결제 행에 저장한다(spec 6.7.1).
+        assertThat(payments.paymentOfOrder(order.orderId())).containsEntry("status", "READY").containsEntry("response_status", 409);
+        assertThat((String) payments.paymentOfOrder(order.orderId()).get("response_body")).contains("PERFORMANCE_STARTED");
     }
 
     @Test
-    @DisplayName("R7: 공연이 시작한 뒤 같은 키로 다시 결제해도 저장한 409 PERFORMANCE_STARTED를 그대로 돌려준다(R5)")
-    void storedPerformanceStartedIsReturnedForSameKey() throws Exception {
+    @DisplayName("R7: 공연이 시작한 뒤 같은 주문 번호로 다시 승인을 요청해도 저장한 409 PERFORMANCE_STARTED를 그대로 돌려준다(R5)")
+    void storedPerformanceStartedIsReturnedForSameOrder() throws Exception {
         clock.setInstant(STARTS_AT.minusSeconds(120));
         long hold = createHold(alice, a1);
+        Order order = prepareOrder(alice, hold);
         clock.setInstant(STARTS_AT);
-        String first = mockMvc.perform(pay(alice, hold, "same-key"))
+        String first = mockMvc.perform(PaymentRequests.confirm(order))
                 .andExpect(status().isConflict())
                 .andReturn().getResponse().getContentAsString();
         clock.advance(Duration.ofHours(1));
 
-        String again = expectProblem(mockMvc.perform(pay(alice, hold, "same-key")), 409, "PERFORMANCE_STARTED")
+        String again = expectProblem(mockMvc.perform(PaymentRequests.confirm(order)), 409, "PERFORMANCE_STARTED")
                 .andReturn().getResponse().getContentAsString();
 
         assertThat(again).isEqualTo(first);
-        assertThat(payments.countIdempotencyRecords()).isEqualTo(1);
+        assertThat(toss.confirms().callCount()).isZero();
     }
 
     @Test
-    @DisplayName("R7: 공연이 시작하기 전에 같은 키에 저장한 응답(402)이 있으면 시작한 뒤에도 그 응답을 돌려준다(저장된 응답이 R7보다 먼저)")
+    @DisplayName("R7: 공연이 시작하기 전에 같은 주문에 저장한 응답(402)이 있으면 시작한 뒤에도 그 응답을 돌려준다(저장된 응답이 R7보다 먼저)")
     void storedResponseBeforeStartWinsOverStartedPerformance() throws Exception {
         clock.setInstant(STARTS_AT.minusSeconds(120));
         long hold = createHold(alice, a1);
-        paymentGateway.declineNext();
-        mockMvc.perform(pay(alice, hold, "declined-key")).andExpect(status().isPaymentRequired());
+        Order order = prepareOrder(alice, hold);
+        toss.confirms().declineNext();
+        mockMvc.perform(PaymentRequests.confirm(order)).andExpect(status().isPaymentRequired());
         clock.setInstant(STARTS_AT);
 
-        expectProblem(mockMvc.perform(pay(alice, hold, "declined-key")), 402, "PAYMENT_FAILED");
+        expectProblem(mockMvc.perform(PaymentRequests.confirm(order)), 402, "PAYMENT_FAILED");
 
-        assertThat(paymentGateway.callCount()).isEqualTo(1);
+        assertThat(toss.confirms().callCount()).isEqualTo(1);
     }
 
     @Test
-    @DisplayName("R7: 공연이 시작한 뒤 다른 사용자의 선점을 결제하면 404 NOT_FOUND다(404가 R7보다 먼저)")
-    void paymentChecksHoldOwnerBeforeStart() throws Exception {
+    @DisplayName("R7: 공연이 시작한 뒤 다른 사용자의 선점을 준비하면 404 NOT_FOUND다(404가 R7보다 먼저)")
+    void prepareChecksHoldOwnerBeforeStart() throws Exception {
         clock.setInstant(STARTS_AT.minusSeconds(120));
         long bobs = createHold(bob, a1);
         clock.setInstant(STARTS_AT);
 
-        expectProblem(mockMvc.perform(pay(alice, bobs)), 404, "NOT_FOUND");
+        expectProblem(mockMvc.perform(PaymentRequests.prepare(alice, bobs)), 404, "NOT_FOUND");
     }
 
     @Test
-    @DisplayName("R7: 선점이 만료되고 공연도 시작했으면 HOLD_EXPIRED가 아니라 409 PERFORMANCE_STARTED다(R7이 R4보다 먼저)")
+    @DisplayName("R7: 선점이 만료되고 공연도 시작했으면 승인은 HOLD_EXPIRED가 아니라 409 PERFORMANCE_STARTED다(R7이 R4보다 먼저)")
     void startedPerformanceIsCheckedBeforeHoldExpiry() throws Exception {
-        // 19:00 공연을 18:56에 선점(만료 19:01), 19:02에 결제하는 상황과 같다.
+        // 19:00 공연을 18:56에 선점(만료 19:01)하고 결제창을 연 뒤 19:02에 돌아오는 상황과 같다.
         clock.setInstant(STARTS_AT.minus(Duration.ofMinutes(4)));
         long hold = createHold(alice, a1);
+        Order order = prepareOrder(alice, hold);
         clock.setInstant(STARTS_AT.plus(Duration.ofMinutes(2)));
         assertThat(STARTS_AT.minus(Duration.ofMinutes(4)).plus(VALIDITY)).isBefore(clock.instant());
 
-        expectProblem(mockMvc.perform(pay(alice, hold)), 409, "PERFORMANCE_STARTED");
+        expectProblem(mockMvc.perform(PaymentRequests.confirm(order)), 409, "PERFORMANCE_STARTED");
 
-        assertThat(paymentGateway.callCount()).isZero();
+        assertThat(toss.confirms().callCount()).isZero();
     }
 
     @Test
-    @DisplayName("R7: 공연이 시작했으면 모의 결제가 거절할 차례여도 402가 아니라 409 PERFORMANCE_STARTED다(모의 결제를 부르지 않는다)")
+    @DisplayName("R7: 공연이 시작했으면 토스가 거절할 차례여도 402가 아니라 409 PERFORMANCE_STARTED다(토스 승인을 부르지 않는다)")
     void startedPerformanceIsCheckedBeforeGateway() throws Exception {
         clock.setInstant(STARTS_AT.minusSeconds(120));
         long hold = createHold(alice, a1);
-        paymentGateway.declineNext();
+        Order order = prepareOrder(alice, hold);
+        toss.confirms().declineNext();
         clock.setInstant(STARTS_AT);
 
-        expectProblem(mockMvc.perform(pay(alice, hold)), 409, "PERFORMANCE_STARTED");
+        expectProblem(mockMvc.perform(PaymentRequests.confirm(order)), 409, "PERFORMANCE_STARTED");
 
-        assertThat(paymentGateway.callCount()).isZero();
+        assertThat(toss.confirms().callCount()).isZero();
     }
 
     // ---- 그대로인 요청: 선점 조회(6.5)·해제(6.6), 내 예매(6.8) ----
@@ -350,7 +367,7 @@ class StartedPerformanceApiTest extends IntegrationTest {
     void reservationsAreUnchangedAfterStart() throws Exception {
         clock.setInstant(STARTS_AT.minusSeconds(60));
         long hold = createHold(alice, a1);
-        mockMvc.perform(pay(alice, hold)).andExpect(status().isCreated());
+        prepareAndConfirm(alice, hold).andExpect(status().isCreated());
         clock.setInstant(STARTS_AT.plus(Duration.ofDays(1)));
 
         mockMvc.perform(reservations(alice))
@@ -381,7 +398,7 @@ class StartedPerformanceApiTest extends IntegrationTest {
 
     @ParameterizedTest(name = "시작 시각 + {0}초")
     @ValueSource(longs = {0, 1, 86400})
-    @DisplayName("R7: 공연이 시작했으면(0초, 1초, 하루) 예매 취소는 409 PERFORMANCE_STARTED이고, 모의 환불을 부르지 않으며 예매·좌석·결제는 그대로다"
+    @DisplayName("R7: 공연이 시작했으면(0초, 1초, 하루) 예매 취소는 409 PERFORMANCE_STARTED이고, 토스 결제 취소를 부르지 않으며 예매·좌석·결제는 그대로다"
             + "(시작 1초 전은 R9의 CANCEL_DEADLINE_PASSED)")
     void cancelIsRejectedAtOrAfterStart(long secondsAfterStart) throws Exception {
         clock.setInstant(STARTS_AT.minusSeconds(3600));
@@ -392,7 +409,7 @@ class StartedPerformanceApiTest extends IntegrationTest {
 
         expectProblem(mockMvc.perform(ReservationRequests.cancel(alice, reservation)), 409, "PERFORMANCE_STARTED");
 
-        assertThat(refundGateway.callCount()).isZero();
+        assertThat(toss.cancels().callCount()).isZero();
         assertThat(payments.reservationStatus(reservation)).isEqualTo("CONFIRMED");
         assertThat(payments.paymentStatusOfReservation(reservation)).isEqualTo("SUCCEEDED");
         assertThat(holds.seatStatus(a1)).isEqualTo("SOLD");
@@ -441,7 +458,7 @@ class StartedPerformanceApiTest extends IntegrationTest {
     /** 선점하고 결제해 예매를 만들고 예매 id를 돌려준다. */
     private long reserve(long userId, long... seatIds) throws Exception {
         long hold = createHold(userId, seatIds);
-        return PaymentRequests.reservationId(mockMvc.perform(pay(userId, hold)).andExpect(status().isCreated()).andReturn());
+        return PaymentRequests.reservationId(prepareAndConfirm(userId, hold).andExpect(status().isCreated()).andReturn());
     }
 
     private long createHold(long userId, long... seatIds) throws Exception {

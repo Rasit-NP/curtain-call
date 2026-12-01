@@ -2,7 +2,7 @@ package com.curtaincall.payment;
 
 import static com.curtaincall.support.HoldRequests.hold;
 import static com.curtaincall.support.HoldRequests.holdId;
-import static com.curtaincall.support.PaymentRequests.pay;
+import static com.curtaincall.support.PaymentRequests.confirm;
 import static com.curtaincall.support.PaymentRequests.reservationId;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -28,20 +28,21 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.RequestBuilder;
 
-import com.curtaincall.payment.infra.FakePaymentGateway;
+import com.curtaincall.payment.infra.FakeTossPayments;
 import com.curtaincall.support.DatabaseLocks;
 import com.curtaincall.support.DatabaseLocks.Observed;
 import com.curtaincall.support.HoldRequests;
 import com.curtaincall.support.IntegrationTest;
+import com.curtaincall.support.PaymentRequests.Order;
 import com.curtaincall.support.TestHolds;
 import com.curtaincall.support.TestPayments;
 import com.curtaincall.support.TestPerformances;
 
 /**
- * 결제와 동시에 오는 요청(R2, R4, R5, spec 2.4, 결정 0100). 결제는 요청한 사용자 행 → 같은 키의 멱등 기록 → 선점 행 → 좌석(id 오름차순)을 잠그고, 현재 시각은 모든 잠금 뒤에
- * 읽으며, 모의 결제가 늦게 끝나도 잠금을 쥔 채 결제를 마친다.
+ * 결제 승인과 동시에 오는 요청(R2, R4, R5, spec 2.4, 결정 0100, 0572). 결제 승인은 요청한 사용자 행 → 같은 주문 번호의 결제(주문) 행 → 선점 행 → 좌석(id 오름차순)을
+ * 잠그고, 현재 시각은 모든 잠금 뒤에 읽으며, 토스 승인이 늦게 끝나도 잠금을 쥔 채 결제를 마친다. 결제 준비는 잠그지 않으므로 요청을 보내기 전에 미리 한다.
  *
- * <p>순서는 모의 결제의 멈추기(래치)로 만든다: 결제가 판정을 통과하고 모의 결제에서 멈춘 동안 다른 요청을 보내고, 그 요청이 DB 행 잠금을 기다리기
+ * <p>순서는 가짜 토스 승인의 멈추기(래치)로 만든다: 결제가 판정을 통과하고 토스 승인에서 멈춘 동안 다른 요청을 보내고, 그 요청이 DB 행 잠금을 기다리기
  * 시작한 것을 PostgreSQL에서 확인한 뒤({@link DatabaseLocks}) 결제를 풀어 준다. 시간(sleep)에 기대지 않으므로 한 번에 같은 순서가 만들어진다.
  * 구현의 잠금을 되돌리면 나중 요청은 기다리지 않고 먼저 끝나 결과가 달라진다. 응답과 DB 최종 상태를 함께 검증한다.
  */
@@ -54,7 +55,7 @@ class PaymentConcurrencyTest extends IntegrationTest {
     private static final Duration WAIT = Duration.ofSeconds(10);
     private static final int ORDER_REPETITIONS = 5;
     private static final int DEADLOCK_REPETITIONS = 50;
-    private static final int SAME_KEY_REQUESTS = 5;
+    private static final int SAME_ORDER_REQUESTS = 5;
 
     @Autowired
     private TestPerformances performances;
@@ -75,7 +76,7 @@ class PaymentConcurrencyTest extends IntegrationTest {
 
     @BeforeEach
     void setUp() {
-        executor = Executors.newFixedThreadPool(SAME_KEY_REQUESTS + 1);
+        executor = Executors.newFixedThreadPool(SAME_ORDER_REQUESTS + 1);
         venue = performances.createVenue("결제동시홀");
         alice = testUsers.create("alice", "alice-password");
         bob = testUsers.create("bob", "bob-password");
@@ -84,18 +85,18 @@ class PaymentConcurrencyTest extends IntegrationTest {
     @AfterEach
     void tearDown() {
         // 실패한 테스트가 멈춘 결제를 남기지 않게 푼다.
-        paymentGateway.reset();
+        toss.reset();
         executor.shutdownNow();
     }
 
     /**
-     * 결정 0100 '결제가 사용자 행을 잠가야 하는 이유'의 재현. 결제가 만료 1초 전에 판정을 통과하고 모의 결제에서 멈춘 동안 만료 시각이 되고, 같은 사용자가
+     * 결정 0100 '결제가 사용자 행을 잠가야 하는 이유'의 재현. 결제가 만료 1초 전에 판정을 통과하고 토스 승인에서 멈춘 동안 만료 시각이 되고, 같은 사용자가
      * 같은 공연의 다른 4석을 선점한다. 선점은 결제가 쥔 사용자 행을 기다렸다가, 결제가 커밋한 예매 2석을 세어 409다.
      * 결제가 사용자 행을 잠그지 않으면 선점은 기다리지 않고, 만료로 보이는 선점(2석)도 커밋 전인 예매도 세지 않아 4석을 잡는다(예매 2석 + 선점 4석 = 6석).
      */
     @Test
     @DisplayName("R2: 2석 선점의 결제가 만료 시각을 넘겨 끝나는 동안 같은 사용자가 같은 공연에 4석을 새로 선점하면 409 HOLD_LIMIT_EXCEEDED이고, "
-            + "결제가 끝난 뒤 보유 좌석 수는 예매 2석이다(모의 결제를 래치로 멈춤)")
+            + "결제가 끝난 뒤 보유 좌석 수는 예매 2석이다(가짜 토스 승인을 래치로 멈춤)")
     void paymentAndNewHoldOfTheSameUserStayWithinLimit() throws Exception {
         long performance = newPerformance(0);
         long[] seats = addSeats(performance, 6);
@@ -103,9 +104,9 @@ class PaymentConcurrencyTest extends IntegrationTest {
         Instant expiresAt = clock.instant().plus(VALIDITY);
         clock.setInstant(expiresAt.minusSeconds(1));
 
-        FakePaymentGateway.Pause pause = paymentGateway.pauseNext();
-        Future<MvcResult> payment = submit(pay(alice, paying));
-        assertThat(pause.awaitEntered(WAIT)).as("결제가 판정을 통과해 모의 결제에서 멈춤").isTrue();
+        FakeTossPayments.Pause pause = toss.confirms().pauseNext();
+        Future<MvcResult> payment = submit(confirm(prepareOrder(alice, paying)));
+        assertThat(pause.awaitEntered(WAIT)).as("결제가 판정을 통과해 토스 승인에서 멈춤").isTrue();
         clock.setInstant(expiresAt);
         Future<MvcResult> newHold = submit(hold(alice, performance, seats[2], seats[3], seats[4], seats[5]));
         Observed observed = locks.awaitLockWaitersOrDone(1, WAIT, newHold);
@@ -124,11 +125,11 @@ class PaymentConcurrencyTest extends IntegrationTest {
     }
 
     /**
-     * 결제가 판정을 통과하고 모의 결제에서 멈춘 동안 만료 시각이 지나고, 다른 사용자가 그 좌석을 선점한다. 선점은 결제가 쥔 좌석 잠금을 기다렸다가
+     * 결제가 판정을 통과하고 토스 승인에서 멈춘 동안 만료 시각이 지나고, 다른 사용자가 그 좌석을 선점한다. 선점은 결제가 쥔 좌석 잠금을 기다렸다가
      * 결제가 커밋한 SOLD를 읽어 409다. 결제가 좌석을 잠그지 않으면 선점은 만료로 보이는 좌석을 바로 잡고, 결제가 그 좌석을 SOLD로 덮어쓴다.
      */
     @Test
-    @DisplayName("R4: 결제를 처리하는 동안 만료 시각이 지나도 다른 사용자가 그 좌석을 선점하지 못한다")
+    @DisplayName("R4: 토스 승인을 처리하는 동안(가짜 토스를 멈춤) 만료 시각이 지나도 결제를 마치고, 그동안 다른 사용자는 그 좌석을 선점하지 못한다")
     void seatsUnderPaymentCannotBeTakenAfterExpiry() throws Exception {
         long performance = newPerformance(0);
         long[] seats = addSeats(performance, 2);
@@ -136,9 +137,9 @@ class PaymentConcurrencyTest extends IntegrationTest {
         Instant expiresAt = clock.instant().plus(VALIDITY);
         clock.setInstant(expiresAt.minusSeconds(1));
 
-        FakePaymentGateway.Pause pause = paymentGateway.pauseNext();
-        Future<MvcResult> payment = submit(pay(alice, paying));
-        assertThat(pause.awaitEntered(WAIT)).as("결제가 판정을 통과해 모의 결제에서 멈춤").isTrue();
+        FakeTossPayments.Pause pause = toss.confirms().pauseNext();
+        Future<MvcResult> payment = submit(confirm(prepareOrder(alice, paying)));
+        assertThat(pause.awaitEntered(WAIT)).as("결제가 판정을 통과해 토스 승인에서 멈춤").isTrue();
         clock.setInstant(expiresAt.plusSeconds(30));
         Future<MvcResult> takeover = submit(hold(bob, performance, seats[1], seats[0]));
         Observed observed = locks.awaitLockWaitersOrDone(1, WAIT, takeover);
@@ -157,12 +158,12 @@ class PaymentConcurrencyTest extends IntegrationTest {
     }
 
     /**
-     * 현재 시각은 모든 잠금 뒤에 읽는다(spec 2.4, 결정 0100). 같은 사용자의 앞 결제가 사용자 행을 쥔 채 모의 결제에서 멈춘 동안 다음 결제가 와서
-     * 사용자 행을 기다리고, 그사이 그 선점의 만료 시각이 지난다. 다음 결제는 잠근 뒤의 시각으로 판정해 409이고 모의 결제를 부르지 않는다.
+     * 현재 시각은 모든 잠금 뒤에 읽는다(spec 2.4, 결정 0100). 같은 사용자의 앞 결제가 사용자 행을 쥔 채 토스 승인에서 멈춘 동안 다음 결제가 와서
+     * 사용자 행을 기다리고, 그사이 그 선점의 만료 시각이 지난다. 다음 결제는 잠근 뒤의 시각으로 판정해 409이고 토스 승인을 부르지 않는다.
      * 잠그기 전에 읽은 시각으로 판정하면 만료 전 시각으로 판정을 통과해 201이 된다.
      */
     @Test
-    @DisplayName("R4: 결제가 앞 요청의 잠금을 기다리는 동안 만료 시각이 지나면, 잠근 뒤의 현재 시각으로 판정해 409 HOLD_EXPIRED이고 모의 결제를 부르지 않는다")
+    @DisplayName("R4: 결제 승인이 앞 요청의 잠금을 기다리는 동안 만료 시각이 지나면, 잠근 뒤의 현재 시각으로 판정해 409 HOLD_EXPIRED이고 토스 승인을 부르지 않는다")
     void paymentJudgesExpiryAfterAcquiringLocks() throws Exception {
         long performance = newPerformance(0);
         long[] seats = addSeats(performance, 2);
@@ -172,10 +173,10 @@ class PaymentConcurrencyTest extends IntegrationTest {
         long later = createHold(alice, performance, seats[1]);
         clock.setInstant(expiresAt.minusSeconds(1));
 
-        FakePaymentGateway.Pause pause = paymentGateway.pauseNext();
-        Future<MvcResult> first = submit(pay(alice, later));
-        assertThat(pause.awaitEntered(WAIT)).as("앞 결제가 모의 결제에서 멈춤").isTrue();
-        Future<MvcResult> second = submit(pay(alice, expiring));
+        FakeTossPayments.Pause pause = toss.confirms().pauseNext();
+        Future<MvcResult> first = submit(confirm(prepareOrder(alice, later)));
+        assertThat(pause.awaitEntered(WAIT)).as("앞 결제가 토스 승인에서 멈춤").isTrue();
+        Future<MvcResult> second = submit(confirm(prepareOrder(alice, expiring)));
         Observed observed = locks.awaitLockWaitersOrDone(1, WAIT, second);
         clock.setInstant(expiresAt);
         pause.resume();
@@ -184,27 +185,29 @@ class PaymentConcurrencyTest extends IntegrationTest {
         assertThat(status(second)).as("다음 결제(" + observed + ")").isEqualTo(409);
         assertThat(code(second)).isEqualTo("HOLD_EXPIRED");
         assertThat(observed).as("다음 결제는 앞 결제가 쥔 사용자 행을 기다린다").isEqualTo(Observed.WAITING_FOR_LOCK);
-        assertThat(paymentGateway.callCount()).isEqualTo(1);
+        assertThat(toss.confirms().callCount()).isEqualTo(1);
         assertThat(holds.holdStatus(expiring)).isEqualTo("ACTIVE");
         assertThat(payments.countReservationsOf(expiring)).isZero();
         assertThat(holds.seatStatus(seats[0])).isEqualTo("HELD");
     }
 
     /**
-     * 같은 선점을 다른 키로 두 번 결제한다. 먼저 모의 결제에 들어간 쪽이 멈춘 동안 다른 쪽은 잠금(같은 사용자라 사용자 행)을 기다리고,
-     * 앞 결제가 커밋한 PAID를 읽어 404다. 어느 쪽이 먼저 들어가는지 섞이도록 공연을 새로 만들어 반복한다.
+     * 한 선점을 두 탭에서 각각 결제 준비하고 둘 다 결제창에서 돌아와 승인을 요청한다(spec 2.4 '토스 결제창에 있는 동안'). 먼저 토스 승인에 들어간 쪽이 멈춘 동안
+     * 다른 쪽은 잠금(같은 사용자라 사용자 행)을 기다리고, 앞 승인이 커밋한 PAID를 읽어 404이며 토스 승인을 부르지 않는다. 어느 쪽이 먼저 들어가는지 섞이도록 반복한다.
      */
     @Test
-    @DisplayName("같은 선점을 서로 다른 키로 동시에 결제하면 하나만 201이고 나머지는 404 NOT_FOUND이며 예매는 하나다")
-    void samePaymentWithDifferentKeys() throws Exception {
+    @DisplayName("R5: 한 선점을 두 주문으로 준비해 둘 다 승인을 요청하면 하나만 201이고 다른 하나는 404 NOT_FOUND이며 그 주문은 토스 승인을 부르지 않는다(5회 반복)")
+    void twoOrdersOfOneHold() throws Exception {
         for (int round = 1; round <= ORDER_REPETITIONS; round++) {
             long performance = newPerformance(round);
             long[] seats = addSeats(performance, 2);
             long hold = createHold(alice, performance, seats);
-            paymentGateway.reset();
+            Order first = prepareOrder(alice, hold);
+            Order second = prepareOrder(alice, hold);
+            toss.reset();
 
-            FakePaymentGateway.Pause pause = paymentGateway.pauseNext();
-            List<Future<MvcResult>> both = submitTogether(List.of(pay(alice, hold), pay(alice, hold)));
+            FakeTossPayments.Pause pause = toss.confirms().pauseNext();
+            List<Future<MvcResult>> both = submitTogether(List.of(confirm(first), confirm(second)));
             assertThat(pause.awaitEntered(WAIT)).isTrue();
             Observed observed = locks.awaitLockWaitersOrDone(1, WAIT, both.get(0), both.get(1));
             pause.resume();
@@ -212,8 +215,10 @@ class PaymentConcurrencyTest extends IntegrationTest {
             String at = "반복 " + round + "(" + observed + ")";
             assertThat(List.of(status(both.get(0)), status(both.get(1)))).as(at).containsExactlyInAnyOrder(201, 404);
             assertThat(payments.countReservationsOf(hold)).as(at).isEqualTo(1);
-            assertThat(payments.paymentStatusesOf(hold)).as(at).containsExactly("SUCCEEDED");
-            assertThat(paymentGateway.callCount()).as(at).isEqualTo(1);
+            assertThat(payments.paymentStatusesOf(hold)).as(at).containsExactlyInAnyOrder("SUCCEEDED", "READY");
+            assertThat(toss.confirms().callCount()).as(at + " 나중 주문은 토스 승인을 부르지 않는다").isEqualTo(1);
+            Order approved = status(both.get(0)) == 201 ? first : second;
+            assertThat(toss.confirms().requests().getFirst().orderId()).as(at).isEqualTo(approved.orderId());
             assertThat(holds.holdStatus(hold)).as(at).isEqualTo("PAID");
             assertThat(observed).as(at).isEqualTo(Observed.WAITING_FOR_LOCK);
         }
@@ -230,8 +235,9 @@ class PaymentConcurrencyTest extends IntegrationTest {
         long[] seats = addSeats(performance, 4);
 
         long approvedHold = createHold(alice, performance, seats[0], seats[1]);
-        FakePaymentGateway.Pause approving = paymentGateway.pauseNext();
-        Future<MvcResult> approved = submit(pay(alice, approvedHold));
+        Order approvedOrder = prepareOrder(alice, approvedHold);
+        FakeTossPayments.Pause approving = toss.confirms().pauseNext();
+        Future<MvcResult> approved = submit(confirm(approvedOrder));
         assertThat(approving.awaitEntered(WAIT)).isTrue();
         Future<MvcResult> releaseAfterApproval = submit(HoldRequests.release(alice, approvedHold));
         Observed afterApproval = locks.awaitLockWaitersOrDone(1, WAIT, releaseAfterApproval);
@@ -246,9 +252,10 @@ class PaymentConcurrencyTest extends IntegrationTest {
         assertThat(holds.seatStatus(seats[1])).isEqualTo("SOLD");
 
         long declinedHold = createHold(alice, performance, seats[2], seats[3]);
-        paymentGateway.declineNext();
-        FakePaymentGateway.Pause declining = paymentGateway.pauseNext();
-        Future<MvcResult> declined = submit(pay(alice, declinedHold));
+        Order declinedOrder = prepareOrder(alice, declinedHold);
+        toss.confirms().declineNext();
+        FakeTossPayments.Pause declining = toss.confirms().pauseNext();
+        Future<MvcResult> declined = submit(confirm(declinedOrder));
         assertThat(declining.awaitEntered(WAIT)).isTrue();
         Future<MvcResult> releaseAfterDecline = submit(HoldRequests.release(alice, declinedHold));
         Observed afterDecline = locks.awaitLockWaitersOrDone(1, WAIT, releaseAfterDecline);
@@ -284,8 +291,9 @@ class PaymentConcurrencyTest extends IntegrationTest {
             clock.setInstant(clock.instant().plus(VALIDITY).minusSeconds(1));
             long paymentDelayMillis = (round % 6) * 2L;
 
+            Order order = prepareOrder(alice, paying);
             List<Future<MvcResult>> results = submitTogether(List.of(
-                    pay(alice, paying),
+                    confirm(order),
                     hold(bob, performance, seats[3], seats[2], seats[1], seats[0])), new long[] {paymentDelayMillis, 0});
 
             String at = "반복 " + round + "(결제 " + paymentDelayMillis + "ms 늦게)";
@@ -301,25 +309,25 @@ class PaymentConcurrencyTest extends IntegrationTest {
     }
 
     /**
-     * 같은 사용자의 같은 키 결제는 하나씩 처리한다(spec 2.4의 R5, 6.7.1). 다섯 요청을 함께 출발시키고, 먼저 모의 결제에 들어간 요청이 멈춘 동안
-     * 나머지 넷이 잠금을 기다리는 것을 확인한 뒤 푼다. 나머지는 먼저 요청이 커밋한 멱등 기록을 읽어 저장된 201을 그대로 받고, 모의 결제를 부르지 않는다.
+     * 같은 사용자의 같은 주문 승인은 하나씩 처리한다(spec 2.4의 R5, 6.7.1). 다섯 요청을 함께 출발시키고, 먼저 토스 승인에 들어간 요청이 멈춘 동안
+     * 나머지 넷이 잠금을 기다리는 것을 확인한 뒤 푼다. 나머지는 먼저 요청이 커밋한 결제 행의 저장한 201을 그대로 받고, 토스 승인을 부르지 않는다.
      * 다시 처리하면 선점이 이미 PAID라 404가 된다.
      */
     @Test
-    @DisplayName("R5: 같은 키로 결제 요청 5개가 동시에 오면 예매는 하나이고 모두 같은 201 응답이다(모의 결제는 한 번만 부른다, 5회 반복)")
-    void sameKeyRequestsAreProcessedOnce() throws Exception {
+    @DisplayName("R5: 같은 주문 번호의 승인 5개가 동시에 오면 예매는 하나이고 모두 같은 201이며, 토스 승인은 한 번이다(5회 반복)")
+    void sameOrderRequestsAreProcessedOnce() throws Exception {
         for (int round = 1; round <= ORDER_REPETITIONS; round++) {
             long performance = newPerformance(round);
             long[] seats = addSeats(performance, 2);
             long hold = createHold(alice, performance, seats);
-            String key = "same-key-" + round;
-            paymentGateway.reset();
+            Order order = prepareOrder(alice, hold);
+            toss.reset();
 
-            FakePaymentGateway.Pause pause = paymentGateway.pauseNext();
+            FakeTossPayments.Pause pause = toss.confirms().pauseNext();
             List<Future<MvcResult>> results = submitTogether(
-                    IntStream.range(0, SAME_KEY_REQUESTS).mapToObj(i -> pay(alice, hold, key)).toList());
-            assertThat(pause.awaitEntered(WAIT)).as("먼저 요청이 모의 결제에서 멈춤").isTrue();
-            Observed observed = locks.awaitLockWaitersOrDone(SAME_KEY_REQUESTS - 1, WAIT, results.toArray(new Future<?>[0]));
+                    IntStream.range(0, SAME_ORDER_REQUESTS).mapToObj(i -> confirm(order)).toList());
+            assertThat(pause.awaitEntered(WAIT)).as("먼저 요청이 토스 승인에서 멈춤").isTrue();
+            Observed observed = locks.awaitLockWaitersOrDone(SAME_ORDER_REQUESTS - 1, WAIT, results.toArray(new Future<?>[0]));
             pause.resume();
 
             String at = "반복 " + round + "(" + observed + ")";
@@ -334,30 +342,29 @@ class PaymentConcurrencyTest extends IntegrationTest {
             assertThat(bodies).as(at + " 응답 본문").hasSize(1);
             assertThat(payments.countReservationsOf(hold)).as(at).isEqualTo(1);
             assertThat(payments.paymentStatusesOf(hold)).as(at).containsExactly("SUCCEEDED");
-            assertThat(paymentGateway.callCount()).as(at).isEqualTo(1);
-            assertThat(payments.idempotencyRecord(alice, key)).as(at).containsEntry("hold_id", hold).containsEntry("response_status", 201);
-            assertThat(payments.countIdempotencyRecords()).as(at).isEqualTo(round);
+            assertThat(toss.confirms().callCount()).as(at).isEqualTo(1);
+            assertThat(payments.paymentOfOrder(order.orderId())).as(at).containsEntry("response_status", 201);
             assertThat(observed).as(at + " 나머지 요청은 먼저 요청을 기다린다").isEqualTo(Observed.WAITING_FOR_LOCK);
         }
     }
 
     /**
-     * 같은 키의 먼저 요청이 모의 결제에서 멈춘 동안 나중 요청이 기다리고, 먼저 요청은 예상하지 못한 오류(500)로 끝나 트랜잭션이 되돌려진다.
-     * 저장된 것이 없으므로 나중 요청은 처음 온 요청처럼 처리돼 승인된다(spec 6.7.1).
+     * 같은 주문의 먼저 요청이 토스 승인에서 멈춘 동안 나중 요청이 기다리고, 먼저 요청은 토스가 승인한 뒤 우리 쪽 예상하지 못한 오류(500)로 끝나 트랜잭션이 되돌려진다.
+     * 저장된 것이 없으므로 나중 요청은 처음 온 요청처럼 처리돼, 같은 토스 멱등 키로 토스 승인을 다시 부르고 토스는 처음 승인을 준다(spec 6.7.1, 결정 0572의 4번).
      */
     @Test
-    @DisplayName("R5: 같은 키의 먼저 요청이 500으로 끝나면 기다리던 나중 요청은 처음 온 요청처럼 처리돼 201이다(500은 저장하지 않는다)")
-    void waitingSameKeyRequestIsProcessedWhenTheFirstFails() throws Exception {
+    @DisplayName("R5: 같은 주문의 먼저 요청이 토스 승인 뒤 500으로 끝나면 기다리던 나중 요청은 같은 토스 멱등 키로 다시 불러 201이고, 토스에서 두 번 승인되지 않는다")
+    void waitingSameOrderRequestIsProcessedWhenTheFirstFails() throws Exception {
         long performance = newPerformance(0);
         long[] seats = addSeats(performance, 2);
         long hold = createHold(alice, performance, seats);
-        String key = "first-fails";
+        Order order = prepareOrder(alice, hold);
 
-        paymentGateway.failNext();
-        FakePaymentGateway.Pause pause = paymentGateway.pauseNext();
-        Future<MvcResult> first = submit(pay(alice, hold, key));
-        assertThat(pause.awaitEntered(WAIT)).as("먼저 요청이 모의 결제에서 멈춤").isTrue();
-        Future<MvcResult> second = submit(pay(alice, hold, key));
+        toss.confirms().failNext();
+        FakeTossPayments.Pause pause = toss.confirms().pauseNext();
+        Future<MvcResult> first = submit(confirm(order));
+        assertThat(pause.awaitEntered(WAIT)).as("먼저 요청이 토스 승인에서 멈춤").isTrue();
+        Future<MvcResult> second = submit(confirm(order));
         Observed observed = locks.awaitLockWaitersOrDone(1, WAIT, second);
         pause.resume();
 
@@ -365,11 +372,12 @@ class PaymentConcurrencyTest extends IntegrationTest {
         assertThat(code(first)).isEqualTo("INTERNAL_ERROR");
         assertThat(status(second)).as("나중 요청(" + observed + ")").isEqualTo(201);
         assertThat(observed).as("나중 요청은 먼저 요청을 기다린다").isEqualTo(Observed.WAITING_FOR_LOCK);
-        assertThat(paymentGateway.callCount()).isEqualTo(2);
+        assertThat(toss.confirms().callCount()).isEqualTo(2);
+        assertThat(toss.confirms().processedCount()).as("토스에서는 한 번만 승인").isEqualTo(1);
+        assertThat(toss.confirms().requests()).extracting(r -> r.idempotencyKey()).containsOnly("confirm-" + order.orderId());
         assertThat(payments.countReservationsOf(hold)).isEqualTo(1);
         assertThat(payments.paymentStatusesOf(hold)).containsExactly("SUCCEEDED");
-        assertThat(payments.countIdempotencyRecords()).isEqualTo(1);
-        assertThat(payments.idempotencyRecord(alice, key)).containsEntry("hold_id", hold).containsEntry("response_status", 201);
+        assertThat(payments.paymentOfOrder(order.orderId())).containsEntry("response_status", 201);
         assertThat(holds.holdStatus(hold)).isEqualTo("PAID");
     }
 

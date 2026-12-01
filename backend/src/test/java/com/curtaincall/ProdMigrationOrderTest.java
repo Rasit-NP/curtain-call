@@ -363,7 +363,8 @@ class ProdMigrationOrderTest {
         env.getPropertySources().remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
         env.getPropertySources().remove(StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME);
         env.getPropertySources().addLast(new MapPropertySource("fakeEnv", Map.of(
-                "DB_URL", "unused", "DB_USERNAME", "unused", "DB_PASSWORD", "unused", "JWT_SECRET", "unused")));
+                "DB_URL", "unused", "DB_USERNAME", "unused", "DB_PASSWORD", "unused", "JWT_SECRET", "unused",
+                "TOSS_CLIENT_KEY", "unused", "TOSS_SECRET_KEY", "unused")));
         ConfigDataEnvironmentPostProcessor.applyTo(env, null, null, List.of("prod"));
         return env;
     }

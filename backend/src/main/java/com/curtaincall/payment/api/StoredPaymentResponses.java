@@ -11,7 +11,7 @@ import com.curtaincall.payment.domain.StoredResponse;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 결제 응답과 멱등 기록에 저장하는 응답(spec 6.7.1: 상태 코드와 본문) 사이의 변환(결정 0150).
+ * 결제 승인 응답과 결제(주문) 행에 저장하는 응답(spec 6.7.1: 상태 코드와 본문) 사이의 변환(결정 0150, 0572).
  *
  * <ul>
  *   <li>승인(201): 응답 본문 {@link PaymentResponse}를 JSON으로 저장하고, 그 JSON을 읽어 응답한다.</li>
@@ -20,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
  *       code와 detail만 저장하면 같은 본문이 된다.</li>
  * </ul>
  *
- * <p>처음 응답도 저장한 응답으로 만든다({@link #respond}). 같은 키로 다시 보낸 요청과 처음 요청의 응답이 같은 값에서 같은 경로로 만들어지므로 같다.
+ * <p>처음 응답도 저장한 응답으로 만든다({@link #respond}). 같은 주문 번호로 다시 보낸 요청과 처음 요청의 응답이 같은 값에서 같은 경로로 만들어지므로 같다.
  */
 @Component
 public class StoredPaymentResponses {
