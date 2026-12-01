@@ -1,7 +1,7 @@
 # #141 로드맵 3 전환(0단계): 범위 변경(대기열·Redis, 토스 결제 테스트 모드, 직원 입장 화면), develop 브랜치 규칙, develop push 검증
 
 - 기간: 2026-12-02
-- Issue: [#141](https://github.com/Rasit-NP/curtain-call/issues/141), PR: (만든 뒤 적는다)
+- Issue: [#141](https://github.com/Rasit-NP/curtain-call/issues/141), PR: [#142](https://github.com/Rasit-NP/curtain-call/pull/142)
 - 관련 결정: 사람이 정한 [0550](../decisions/0550-roadmap3-scope-change.md)(범위 변경), [0551](../decisions/0551-queue-store-redis.md)(Redis), [0552](../decisions/0552-branch-strategy-develop.md)(브랜치 전략),
   [0554](../decisions/0554-staging-server.md)(스테이징), [0555](../decisions/0555-toss-test-mode-scope.md)(토스 결제), [0556](../decisions/0556-service-description-wording.md)(소개 문구),
   에이전트 결정 [0553](../decisions/0553-develop-push-verify.md)(develop push 검증), [0557](../decisions/0557-roadmap3-transition-docs.md)(문서 세부).
@@ -54,15 +54,16 @@
 
 ## 실패와 수정
 
-(PR을 만든 뒤 적는다)
+- 하네스 테스트를 먼저 고쳐 두 테스트가 실패하는 것을 확인한 것 말고는 실패가 없었다. 로컬 전체 검증은 처음 실행에서 통과했다.
 
 ## 리뷰
 
-(리뷰 뒤 적는다)
+- `/code-review low`(규칙·문서·CI 설정): 워크플로·`ci-scope.sh` 변경 한 번 훑기, 지적 없음.
 
 ## 결과
 
-(PR과 CI 결과를 적는다)
+- 로컬 `./scripts/verify.sh` 전체 통과(하네스, 백엔드, 프론트엔드, E2E, 부하 검사).
+- 배포 사이트에는 바뀌는 것이 없다. develop push 검증은 메인 세션이 develop을 만든 뒤 첫 push에서 처음 돈다.
 
 ## 배운 점
 
