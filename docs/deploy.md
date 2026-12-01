@@ -2,6 +2,7 @@
 
 배포 서버를 준비하고 운영하는 사람용 절차다. 구성의 근거는 결정 [0240](decisions/0240-deploy-pipeline-adopted.md)~[0244](decisions/0244-deploy-pipeline-impl.md)에 있고,
 배포 잡을 CD 워크플로로 옮긴 것은 [0260](decisions/0260-split-ci-cd-adopted.md)·[0261](decisions/0261-deploy-job-in-cd.md)이다.
+develop을 자동으로 배포하는 두 번째 서버(스테이징)는 아래 '스테이징 서버'에 있다. 처음 준비와 운영은 두 서버가 같고, 다른 값만 그 절에 적었다.
 
 ## 한눈에
 
@@ -18,11 +19,12 @@ main에 병합 ──▶ CD 잡 verify(verify.sh 전체) ──통과──▶ C
 
 | 파일 | 하는 일 |
 |---|---|
-| `.github/workflows/cd.yml`(CD)의 잡 `deploy` | main push에서 같은 워크플로의 `verify`가 통과하면 `deploy/deploy.sh`를 부른다. production 환경의 비밀값을 이 잡만 쓴다. PR 검증(`ci.yml`, CI)에는 배포 잡이 없다 |
-| `deploy/deploy.sh` | 러너에서: 이미지 태그(폴더 트리 해시), 순서 꼬임 확인, 빌드·확인·전송, 서버 배포 호출, 공개 주소 확인 |
+| `.github/workflows/cd.yml`(CD)의 잡 `deploy` | main push에서 같은 워크플로의 `verify`가 통과하면 `deploy/deploy.sh`를 대상 production으로 부른다. production 환경의 비밀값을 쓴다. PR 검증(`ci.yml`, CI)에는 배포 잡이 없다 |
+| CD의 잡 `deploy-staging` | develop push에서 같은 방법으로 대상 staging(스테이징 서버)에 배포한다. staging 환경의 비밀값을 쓴다. 단계는 `deploy`와 같다 |
+| `deploy/deploy.sh` | 러너에서: 대상·도메인·서버 종류 확인, 이미지 태그(폴더 트리 해시), 순서 꼬임 확인, 빌드·확인·전송, 서버 배포 호출, 공개 주소(와 화면 종류) 확인 |
 | `deploy/server-deploy.sh` | 서버에서: `:live` 태그, `docker compose up --wait`, 실패하면 되돌리기, 배포 기록, 오래된 이미지 정리. 사람이 `rollback`으로 되돌릴 때도 쓴다 |
 | `deploy/compose.prod.yaml` | 운영 Compose. 서버의 `/opt/curtain-call/compose.yaml`로 올라간다 |
-| `deploy/setup-server.sh` | 새 서버를 한 번 준비한다(스왑, Docker, 배포 사용자·키, 배포 폴더와 `.env`, SSH 설정) |
+| `deploy/setup-server.sh` | 새 서버를 한 번 준비한다(스왑, Docker, 배포 사용자·키, 배포 폴더와 `.env`(서버 종류 포함), SSH 설정) |
 
 - 배포 중 끊김: 이미지가 바뀐 서비스만 다시 띄운다(결정 0241). 웹만 바뀌면 2초 안쪽 화면이 열리지 않는다. 백엔드가 바뀌면 다시 뜨는 15초 남짓 `/api`가 502를 주는데,
   웹도 함께 바뀌면 웹은 새 백엔드가 healthy가 된 뒤에 뜨므로 그동안 화면도 열리지 않는다. #138 전까지 백엔드가 바뀐 배포는 모두 이 경우였다(아래 '배포 기록'). 문서만 바뀐 병합은 아무것도 다시 띄우지 않는다.
@@ -166,7 +168,7 @@ CD 실행 화면의 `deploy` 잡 요약에 `결과: 배포함`이 나오고, 브
 - **취소된 배포**: 배포는 한 번에 하나씩 돈다. 배포가 도는 동안 병합이 둘 더 오면 먼저 기다리던 배포는 GitHub가 취소한다(새 커밋이 그 내용을 담고 있다).
   그런데 새 커밋이 `verify`에 실패하면 취소된 커밋도 배포되지 않는다. 그때는 취소된 CD 실행에서 **Re-run all jobs**로 다시 올린다.
 - **되돌리기의 기본은 되돌리기(revert) PR이다.** main에 병합하면 보통 배포처럼 올라간다. 서버의 `rollback`은 급할 때만 쓰고, 다음 main 배포가 다시 덮는다.
-- **배포가 실패했을 때**: CD 실행 화면의 `deploy` 잡 요약(배포 요약), `gh run view <실행 id> --log-failed`의 `[deploy]`·`[server]` 줄을 본다.
+- **배포가 실패했을 때**: CD 실행 화면의 `deploy` 잡 요약(배포 요약, 첫 줄이 `대상: 운영(production)`), `gh run view <실행 id> --log-failed`의 `[deploy]`·`[server]` 줄을 본다.
   - `서버에 접속하지 못했다`: `DEPLOY_HOST`·키·known_hosts 비밀값, 방화벽 22번
   - `상태 확인을 통과하지 못해 직전 배포로 되돌렸다`: 로그의 `[server]` 아래 컨테이너 상태와 백엔드 로그. 서버는 직전 판으로 돌고 있다
   - `공개 주소 확인 실패`: DNS(`dig +short <도메인>`), 방화벽 80·443, `sudo docker compose -f /opt/curtain-call/compose.yaml logs web`(인증서 발급 오류)

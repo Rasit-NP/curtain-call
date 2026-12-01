@@ -11,6 +11,10 @@
   - `k6 run --quiet --no-usage-report`로 돌린다(진행 막대를 로그에 남기지 않고, Grafana로 사용 통계를 보내지 않는다). k6의 종료 코드를 그대로 돌려준다(임계값 실패는 99).
 - `check.js`: 동시성 정확성 검사(R1·R5·R8, 결정 0311. R9는 #104, 결정 0373. R10은 #112, 결정 0411). 전체 검증(`verify.sh`)과 PR CI에서 돈다.
 - `full.js`: 전체 측정(데우기 → rush → churn → 끝난 뒤 정합성 확인, 결정 0313). 수동으로 돌린다(결정 0312). 결과 해석은 `docs/load-testing.md`.
+- 측정 대상(`LOAD_TARGET`, Issue #143, 결정 0565): `local`(기본, 위의 임시 환경) 또는 `staging`(전체 측정만). `staging`이면 실행기가 백엔드를 띄우지 않고
+  `run.sh`에 적은 스테이징 주소(`https://staging.curtain-call.cloud`) 하나로 `full.js`를 돌린다. 주소를 직접 받지 않고, 그 밖의 값과 운영 주소는 거절한다(2로 끝남).
+  정확성 검사(`check`)는 늘 임시 환경이다. 스테이징에는 측정 밖의 데이터가 있어 `full.js`는 `TARGET=staging`이면 측정 전에 팔린 좌석을 끝난 뒤 확인에서 빼고,
+  측정 중 다른 사람이 판 좌석은 기록으로만 센다. 측정이 남긴 가상 사용자와 매진된 공연은 지우지 않는다(결정 0561, 초기화는 `docs/deploy.md` '스테이징 서버').
 - `lib/api.js`: 두 시나리오가 함께 쓰는 API 도우미(요청 모양, 5xx 세기, 계정 만들기, 요청마다 기대 상태 정하기 `expecting`).
 - 결과는 `load/results/`(git에 넣지 않음)에 남는다: `<check|full>-backend.log`(Gradle·백엔드 출력), `full-report.md`, `full-summary.json`.
   실행마다 그 모드의 파일을 지우고 새로 쓴다.
@@ -19,11 +23,14 @@
 
 - 정확성 검사: `./scripts/verify.sh load`(1분 안쪽, 로그 `.verify-logs/load-check.log`)
 - 전체 측정: `./scripts/verify.sh load-full`(약 3분 30초). CI에서는 수동 실행 워크플로 `Load`(`gh workflow run load.yml --ref <브랜치>`)
+- 스테이징 전체 측정: `LOAD_TARGET=staging ./scripts/verify.sh load-full`, CI에서는 `gh workflow run load.yml --ref <브랜치> -f target=staging`.
+  스테이징에는 그때 develop의 마지막 배포가 올라가 있다(고른 브랜치의 코드가 아니다). 시나리오(`full.js`)만 고른 브랜치의 것이다
 - 실행기만: `bash load/run.sh check|full`. 포트를 정하려면 `LOAD_BACKEND_PORT=<포트>`
 
 ## 시나리오 작성
 
-- 대상 주소는 실행기가 넘기는 `BASE_URL` 하나다. 배포 서버 주소를 넣지 않고, 배포 서버에는 부하를 걸지 않는다(Issue #91).
+- 대상 주소는 실행기가 넘기는 `BASE_URL` 하나다. 시나리오에 서버 주소를 넣지 않는다. 운영 서버에는 부하를 걸지 않고, 걸 수 있는 배포 서버는 스테이징뿐이다(Issue #91·#143).
+- 계정 아이디·닉네임에는 측정마다 다른 표지를 붙인다. 데이터가 남는 스테이징에서 다시 돌려도 가입이 겹치지 않게 한다.
 - 가상 사용자마다 계정을 따로 만든다(setup에서 회원가입). 선점·결제는 사용자 행을 먼저 잠가(spec 2.4) 계정 하나로 부하를 걸면 요청이 줄을 선다.
 - 공연·좌석은 id나 시드 값을 가정하지 않고 공연 목록·상세 API로 찾는다(E2E와 같다).
 - 판정(임계값)은 정확성만 둔다: 규칙의 결과, 5xx·연결 실패, 정해지지 않은 응답, 끝난 뒤 데이터 정합성. 지연 시간은 요약에 기록만 하고 임계값으로 쓰지 않는다

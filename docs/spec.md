@@ -1066,6 +1066,10 @@ data: {}
 - 모든 화면 맨 위(공통 헤더 위)에 시연 안내 배너를 한 줄로 보여 준다. 문구는 '시연용 서비스입니다. 실제 결제는 이루어지지 않습니다.'이고,
   모든 환경(개발, E2E, 운영)에서 보인다([결정 0220](decisions/0220-deploy-prep-frontend-adopted.md)). 라우터의 오류 화면(없는 경로 등)에도 보인다.
   알림(`alert`, `status`)이 아니라 이름이 '시연 안내'인 영역(`region`)이다.
+- 스테이징 서버(`staging.curtain-call.cloud`)에서만 시연 안내 배너 위에 스테이징 안내 배너를 하나 더 보여 준다([결정 0560](decisions/0560-staging-banner-adopted.md)).
+  주황 띠에 '개발 중인 테스트 서버입니다. 데이터가 초기화될 수 있습니다.'와 운영 사이트(`https://curtain-call.cloud/`)로 가는 링크 '실제 서비스로 가기'가 있고,
+  이름이 '테스트 서버 안내'인 영역이다. 시연 안내 배너는 운영과 같게 그대로 둔다. 휴대폰 폭에서는 두 줄이 될 수 있다.
+  스테이징인지는 웹 서버가 `index.html`에 채운 서버 종류(7.9)로 판단하고, 운영·개발 서버·E2E에서는 보이지 않는다.
 - 데이터를 불러오는 화면은 로딩, 빈 목록, 오류 상태를 모두 보여 준다.
   - 로딩 문구는 '불러오는 중입니다.'이고, 로딩·빈 목록 문구는 `role="status"` 영역에 보여 준다.
   - 오류는 7.6의 code별 안내 문구를 보여 준다(응답 없음 포함).
@@ -1159,6 +1163,10 @@ data: {}
   백엔드에 닿지 못하면 웹 서버가 본문에 `code`가 없는 502를 주고, 화면은 응답 없음으로 본다(7.5).
 - 사이트 주소(도메인)를 주면 HTTPS 인증서를 자동으로 받고 갱신하며, HTTP 요청은 HTTPS로 보낸다.
 - 모든 응답에 `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`를 하나씩 붙인다([결정 0222](decisions/0222-frontend-deploy-prep-recommended.md)).
+- 운영 서버와 스테이징 서버는 같은 웹 이미지를 쓰고 서버 종류(`CURTAINCALL_ENVIRONMENT`, 기본 `production`)만 다르다([결정 0564](decisions/0564-staging-web-server-impl.md)).
+  웹 서버는 `index.html`의 `<meta name="curtaincall-environment">`를 서버 종류로 채운다(화면은 이 값이 `staging`일 때 스테이징 안내 배너를 보여 준다, 7.5).
+  `staging`이면 모든 응답(화면, 산출물, 포스터, API, 오류)에 `X-Robots-Tag: noindex, nofollow`를 하나 붙여 검색 엔진에 나오지 않게 한다.
+  `robots.txt`로 수집을 막지는 않는다(막으면 검색 엔진이 이 헤더를 읽지 못한다). 운영 응답에는 이 헤더가 없다.
 - 개발 서버(Vite)는 지금처럼 `/api`를 백엔드로 프록시한다. 코드는 어느 쪽이든 `/api`로 시작하는 상대 경로만 쓴다.
 - 좌석 알림(6.16, R11)의 응답(`text/event-stream`)은 모아 두거나 압축하지 않고 백엔드가 보내는 대로 바로 화면에 흘려보낸다. 오래 열린 연결을 시간 제한으로 끊지 않는다.
   중간에서 모아 두면 알림이 늦게 가고, 연결이 열린 것을 화면이 늦게 알아 맞추기(7.2)가 늦어진다. 개발 서버(Vite)의 `/api` 프록시도 같다(E2E는 개발 서버로 돈다). 설정은 [결정 0442](decisions/0442-seat-event-screen.md)다.

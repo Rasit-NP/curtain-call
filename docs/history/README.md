@@ -82,3 +82,4 @@
 | [0136](0136-pre-submission-check.md) | 제출 전 점검: 배포 사이트 기능 확인, 진행 기록 최신화, 낡은 문서 바로잡기, 첫 배포 기록, 프론트엔드 테스트 규칙 | 완료 |
 | [0137](0137-strict-auth-strings.md) | 회원가입·로그인 요청의 문자열 항목 검사: 숫자·불리언을 문자열로 바꿔 받지 않기 | 완료 |
 | [0141](0141-roadmap3-transition.md) | 로드맵 3 전환(0단계): 범위 변경(대기열·Redis, 토스 결제 테스트 모드, 직원 입장 화면), develop 브랜치 규칙, develop push 검증 | 완료 |
+| [0143](0143-staging-server.md) | 스테이징 서버(1단계): develop 검증 뒤 staging.curtain-call.cloud에 자동 배포, 테스트 서버 안내와 검색 노출 막기, 스테이징 부하 측정 | 완료 |
