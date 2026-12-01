@@ -1,7 +1,7 @@
 # #132 좌석 선택 화면 테스트의 간헐 실패: 결제 화면으로 가면서 연결을 닫는지 보는 테스트 등 7곳이 연결이 닫히기 전에 확인
 
 - 기간: 2026-12-01 ~
-- Issue: [#132](https://github.com/Rasit-NP/curtain-call/issues/132), PR: (만든 뒤 적음)
+- Issue: [#132](https://github.com/Rasit-NP/curtain-call/issues/132), PR: [#133](https://github.com/Rasit-NP/curtain-call/pull/133)
 - 관련 결정: 새 [0520](../decisions/0520-wait-for-seat-events-close-in-tests.md)(에이전트 결정). 기존 [0065](../decisions/0065-frontend-load-hook-and-screen-tests.md)(화면 테스트는 라우터 위치가 아니라 그려진 화면을 기다림),
   [0442](../decisions/0442-seat-event-screen.md)(화면을 떠나면 연결을 닫음), [0461](../decisions/0461-seat-realtime-screen-tests.md)(흉내 EventSource와 테스트 방법)을 따른다
 
@@ -45,6 +45,8 @@
 | 로컬, 바쁜 루프 14개 + `--coverage`, `--repeats 300` | CI에서 실패한 테스트 | 300번 모두 통과 |
 | 로컬, `--repeats 300`(옆에서 컨테이너 반복이 돎) | 같은 구조의 다른 6곳 | 화면을 열 때 404 2번, 409 `PERFORMANCE_STARTED` 5번, 좌석 없음 3번, 500 6번 실패(모두 `openEventSources()` 길이 1). 선점 409 둘은 0번 |
 | 리눅스 컨테이너(Node 24.16.0 alpine, `--cpus=4`, `TZ=UTC`), `vitest run --coverage` 전체 30번 | 전체 | 11번째 실행에서 CI와 같은 실패(138행 27열, `expected false to be true`). 다른 실시간 반영 테스트는 0번 |
+| 고친 뒤: 로컬 `--repeats 300` | 고친 7곳 | 모두 실패 0번 |
+| 고친 뒤: 같은 리눅스 컨테이너 전체 50번 | 전체(660개) | 50번 모두 통과 |
 
 - 컨테이너 실행은 처음에 루트 `CLAUDE.md`를 복사하지 않아 `errorMessages.test.ts`(루트 `CLAUDE.md`의 오류 코드 표를 읽음)가 매번 실패했다. 재현 준비의 실수라 결과에서 뺐고, 고친 뒤 실행에는 넣었다.
 
@@ -87,12 +89,12 @@
 
 ## 리뷰
 
-- (PR을 만든 뒤 `/code-review low`로 한다. 화면 코드는 바꾸지 않았다.)
+- `/code-review low`(화면 코드를 바꾸지 않아 Issue가 정한 강도). 지적 없음. 이 강도는 테스트 파일을 보지 않고, 나머지 변경은 문서뿐이다.
 
 ## 결과
 
-- 고친 뒤 로컬에서 대상 7곳을 300번씩 반복해 실패 0번이었다. 리눅스 컨테이너 전체 실행 50번: (진행 중)
-- `verify.sh quick`, `verify.sh frontend` 통과. 전체 검증과 CI는 PR을 만들 때 적는다.
+- 고친 뒤 로컬에서 대상 7곳을 300번씩 반복해 실패 0번, 리눅스 컨테이너 전체 실행 50번 모두 통과(고치기 전에는 30번 중 1번 실패).
+- `verify.sh quick`, `verify.sh frontend`, `./scripts/verify.sh` 전체(하네스, 백엔드, 프론트엔드, E2E, 부하 검사)가 로컬에서 통과했다. CI 결과는 PR에 적는다.
 - 병합돼도 배포된 사이트의 화면은 바뀌지 않는다(테스트와 문서만 바뀐다).
 
 ## 배운 점
