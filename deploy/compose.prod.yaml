@@ -1,4 +1,5 @@
 # 운영 Compose(Issue #74, 결정 0244). 배포 서버(Lightsail 2GB VM 한 대, 결정 0210)에서 웹(Caddy)·백엔드·PostgreSQL 17을 띄운다.
+# 스테이징 서버(Issue #143)도 이 파일을 그대로 쓴다. 다른 것은 서버 .env의 값(도메인, 서버 종류, 비밀값)뿐이다.
 #
 # - 배포 스크립트(deploy/deploy.sh)가 배포마다 이 파일을 서버의 /opt/curtain-call/compose.yaml로 올린다. 서버에서 고치지 않는다.
 # - 값은 서버의 /opt/curtain-call/.env에서 읽는다(이름은 루트 .env.example, 만드는 법은 docs/deploy.md). 저장소에는 값을 두지 않는다.
@@ -67,6 +68,9 @@ services:
     environment:
       # 도메인을 주면 Caddy가 HTTPS 인증서를 받고 갱신하며 HTTP는 HTTPS로 보낸다(결정 0223). /api는 backend:8080으로 넘긴다(이미지 기본값).
       CURTAINCALL_SITE_ADDRESS: ${CURTAINCALL_DOMAIN:?서버의 .env에 CURTAINCALL_DOMAIN이 없다(docs/deploy.md)}
+      # 서버 종류(Issue #143). staging이면 화면에 테스트 서버 안내를 띄우고 모든 응답에 검색 노출 막기 헤더를 붙인다(frontend/Caddyfile).
+      # 서버 준비 스크립트가 .env에 적는다. 그 전에 준비한 운영 서버의 .env에는 없으므로 기본값은 production이다.
+      CURTAINCALL_ENVIRONMENT: ${CURTAINCALL_ENVIRONMENT:-production}
     ports:
       - "80:80"
       - "443:443"

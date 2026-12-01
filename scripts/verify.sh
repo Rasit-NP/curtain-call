@@ -10,6 +10,7 @@
 #   load      k6 동시성 정확성 검사(R1·R5·R8·R9·R10, 1분 안쪽). 이 체크아웃의 백엔드·임시 DB를 빈 포트에 띄운다(load/run.sh check, 결정 0311)
 #   mutation  백엔드 규칙 코드의 뮤테이션 테스트(PIT, 이 Mac 15분 남짓·CI 20분 남짓). 점수가 기준값보다 낮으면 실패한다. all·quick에는 넣지 않는다(결정 0202)
 #   load-full k6 전체 측정(수동, 5분 남짓). 정합성이 깨지면 실패하고 지연 시간은 기록만 한다. all·quick에는 넣지 않는다(결정 0312)
+#             대상은 LOAD_TARGET: local(기본, 이 체크아웃의 백엔드·임시 DB) 또는 staging(스테이징 서버, Issue #143)
 #   all       harness → backend → frontend → e2e → load (기본값, PR 전에 반드시 통과)
 #
 # - 단계별 전체 로그는 .verify-logs/<단계>.log 에 남는다.
@@ -139,12 +140,22 @@ frontend_all() {
 }
 
 # k6 부하 테스트(load/run.sh)는 이 체크아웃의 백엔드를 임시 DB와 함께 띄우므로 백엔드와 Docker가 필요하다(결정 0311).
+# 전체 측정(full)은 LOAD_TARGET=staging이면 스테이징 서버에 건다(Issue #143). 백엔드를 띄우지 않으므로 Docker를 확인하지 않는다.
+# 정확성 검사(check, PR CI와 전체 검증)는 LOAD_TARGET과 관계없이 늘 임시 환경에서 돈다. 받지 않는 대상은 run.sh가 거절한다.
 # load_step <단계 이름> <run.sh 모드> <리포트 경로>
 load_step() {
   area_ready load load/run.sh || return 0
   area_ready load backend/gradlew || return 0
+  if [ "$2" = full ] && [ "${LOAD_TARGET:-}" = staging ]; then
+    run_step "$1" load "$3" bash run.sh "$2"
+    return
+  fi
   run_step load-docker . "-" docker info || return 1
-  run_step "$1" load "$3" bash run.sh "$2"
+  if [ "$2" = full ]; then
+    run_step "$1" load "$3" bash run.sh "$2"
+  else
+    run_step "$1" load "$3" env -u LOAD_TARGET bash run.sh "$2"
+  fi
 }
 
 e2e_all() {
