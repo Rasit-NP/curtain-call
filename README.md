@@ -145,13 +145,13 @@ npm run dev
 
 ### 측정 결과
 
-<!-- #130 측정값: PR 전에 두 보고서의 값으로 채운다 -->
+2026-12-01, 커밋 `0cde540`에서 잰 값입니다. 부하 테스트는 GitHub Actions 표준 러너(ubuntu-24.04, 4코어)에서 k6·백엔드·PostgreSQL을 함께 돌렸고, 배포 서버에는 부하를 걸지 않았습니다.
 
 | 측정 | 결과 | 보고서 |
 |---|---|---|
-| 뮤테이션 테스트(PIT): 규칙 코드의 테스트가 코드를 조금 바꾼 변이를 잡는 비율 | (측정 중) | [`docs/mutation-testing.md`](docs/mutation-testing.md) |
-| 부하 테스트(k6) 정합성: 동시 요청에서 5xx, 정해지지 않은 응답, 중복 판매 | (측정 중) | [`docs/load-testing.md`](docs/load-testing.md) |
-| 부하 테스트(k6) 처리량과 지연 시간(기록만, 판정하지 않음) | (측정 중) | [`docs/load-testing.md`](docs/load-testing.md) |
+| 뮤테이션 테스트(PIT): 규칙 코드의 테스트가 코드를 조금 바꾼 변이를 잡는 비율 | 점수 **96.3%**(규칙 코드 27개 클래스의 변이 465개 중 448개 감지, 기준 93%). 이 Mac과 CI 러너의 판정이 같고, 새로 살아남은 변이는 없음 | [`docs/mutation-testing.md`](docs/mutation-testing.md) |
+| 부하 테스트(k6) 정합성(실패 기준) | 5xx, 정해지지 않은 응답, 끝난 뒤 불일치(중복 판매, 4석 초과) **0건**. 같은 멱등 키 재결제 21건의 응답이 모두 처음과 같음. 인기 공연 101석이 2.6초 만에 매진되고 판매 좌석 수가 정확히 101석 | [`docs/load-testing.md`](docs/load-testing.md) |
+| 부하 테스트(k6) 처리량과 지연 시간(기록만, 판정하지 않음) | 선점·해제 반복에서 초당 약 750건까지 p95 6.0ms. 초당 약 1,290건에서 포화(p95 538ms)하고, 그때도 정합성은 그대로 | [`docs/load-testing.md`](docs/load-testing.md) |
 
 ### 문서 안내
 
