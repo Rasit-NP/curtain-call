@@ -143,13 +143,19 @@ function WorkSessions({ works, work, dateKey, onSelectDate }: WorkSessionsProps)
 function TimeLink({ performance, showVenueAndPrice }: { performance: WorkPerformance; showVenueAndPrice: boolean }) {
   const time = formatTime(performance.startsAt);
   const price = formatPrice(performance.price);
-  const seats = seatCount(performance);
-  const label = [formatShortDate(performance.startsAt), time, seats.label, ...(showVenueAndPrice ? [performance.venue, price] : [])];
+  const label = [formatShortDate(performance.startsAt), time, seatCountLabel(performance), ...(showVenueAndPrice ? [performance.venue, price] : [])];
 
   return (
     <Link className={styles.time} to={performancePath(performance.id)} aria-label={label.join(' ')}>
       <span className={styles.timeText}>{time}</span>
-      <span className={seats.soldOut ? styles.timeSoldOut : styles.timeSeats}>{seats.text}</span>
+      {performance.remainingSeats === 0 ? (
+        <span className={styles.timeSoldOut}>매진</span>
+      ) : (
+        // 남은 좌석 숫자만 진하고 굵게, '/100석'은 회색이다(결정 0492). 글자는 이어져 '76/100석'으로 읽힌다.
+        <span className={styles.timeSeats}>
+          <span className={styles.timeSeatsRemaining}>{performance.remainingSeats}</span>/{performance.totalSeats}석
+        </span>
+      )}
       {showVenueAndPrice && (
         <>
           <span className={styles.timeDetail}>{performance.venue}</span>
@@ -160,11 +166,10 @@ function TimeLink({ performance, showVenueAndPrice }: { performance: WorkPerform
   );
 }
 
-/** 시간 버튼의 남은 좌석 수: 보이는 글자('76/100석' 또는 '매진')와 접근성 이름에 넣을 글자 */
-function seatCount({ remainingSeats, totalSeats }: WorkPerformance): { text: string; label: string; soldOut: boolean } {
-  if (remainingSeats === 0) return { text: '매진', label: '매진', soldOut: true };
-  const text = `${remainingSeats}/${totalSeats}석`;
-  return { text, label: `${text}(남은 좌석 ${remainingSeats}석, 전체 ${totalSeats}석)`, soldOut: false };
+/** 시간 버튼의 접근성 이름에 넣을 남은 좌석 수: 보이는 글자('76/100석' 또는 '매진')와 남은·전체 좌석 풀이 */
+function seatCountLabel({ remainingSeats, totalSeats }: WorkPerformance): string {
+  if (remainingSeats === 0) return '매진';
+  return `${remainingSeats}/${totalSeats}석(남은 좌석 ${remainingSeats}석, 전체 ${totalSeats}석)`;
 }
 
 /** 회차를 한국 날짜로 묶는다. 날짜와 날짜 안의 회차는 받은 순서(시작 시각순) 그대로다. */

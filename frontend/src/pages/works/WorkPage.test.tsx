@@ -389,7 +389,7 @@ describe('작품 화면: 시간 버튼의 남은 좌석 수(#127)', () => {
 
     await user.click(dates[1]);
     expect(timeLinks().map((link) => link.textContent)).toEqual(['14:00매진', '19:30100/100석']);
-    expect(screenRegion().queryByText(/0\/100석/)).toHaveTextContent('100/100석');
+    // '매진' 버튼에는 '0/100석'이 없다(글자 전체가 '14:00매진'이다).
 
     await user.click(dates[2]);
     // 전체 좌석은 회차(공연장)마다 받은 값이다.

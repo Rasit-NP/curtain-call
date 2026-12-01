@@ -2,7 +2,8 @@
 
 - 기간: 2026-12-01 ~
 - Issue: [#127](https://github.com/Rasit-NP/curtain-call/issues/127), PR: (만들기 전)
-- 관련 결정: 새 [0490](../decisions/0490-remaining-seats-adopted.md)(사람이 정한 정책, 채택), [0491](../decisions/0491-remaining-seats-screen.md)(모양·접근성·구현·E2E, 에이전트 결정).
+- 관련 결정: 새 [0490](../decisions/0490-remaining-seats-adopted.md)(사람이 정한 정책, 채택), [0491](../decisions/0491-remaining-seats-screen.md)(모양·접근성·구현·E2E, 에이전트 결정),
+  [0492](../decisions/0492-remaining-seats-bold-number.md)(사람이 고른 글자 모양, 채택, 0491의 '모양' 대체).
   기존 [0343](../decisions/0343-works-flow-cgv-adopted.md)(남은 좌석 수를 로드맵 선택 항목으로 미룸), [0344](../decisions/0344-works-page-layout.md)(시간 버튼과 이름), [0345](../decisions/0345-works-page-impl.md)·[0350](../decisions/0350-work-switcher-adopted.md)을 따른다
 
 ## 배경
@@ -30,6 +31,11 @@
    시나리오 5는 작품마다 첫 시간 버튼 이름에 좌석 수가 있는지 본 뒤 지금처럼 넘침을 잰다. 도우미 `availableSeatsOf`(api.ts), `seatCount`·`expectSeatCount`(ui.ts)를 더했다. 타입 검사 통과.
 6. **문서**: 명세 7.11(시간 버튼의 남은 좌석 수, 접근성 이름, 장소·가격은 그 아래)·8장(작품 화면 숫자는 실시간이 아님), 대응표(프론트 4행, E2E 2행, 시나리오 5·8, 현황),
    `e2e/CLAUDE.md`(시나리오 5·8), `frontend/CLAUDE.md`(시간 버튼 이름의 예), 결정 0490·0491을 썼다.
+7. **스크린샷 확인과 모양 바꾸기**: 1280px·360px 스크린샷(흉내 API 서버 + Vite, 사람의 8080·개발 DB는 쓰지 않음)을 보이자, 사람이 "`m/n석`의 글자가 잘 보이지 않는다"고 했다.
+   회색 자체는 대비 기준을 넘지만 13px 보통 굵기라 장소·가격과 같은 무게로 묻힌 것으로 보고, 토큰만 쓴 360px 비교 그림으로 A(진한 글자 14px)·B(남은 숫자만 진하고 굵게, '/100석'은 회색, 14px)·C(칩)를 보이며 B를 추천했다.
+   사람이 "B로 바꾸기"라고 답해 결정 0492(채택)로 남기고 바꿨다. 글자 내용과 이름은 같아 테스트 기대값은 그대로이고,
+   '0/100석이 없다'를 `queryByText` 정규식으로 보던 한 줄은 숫자가 별도 요소가 되며 여러 요소에 걸려 지우고 글자 전체 비교('14:00매진')에 맡겼다.
+   되돌림 확인을 다시 했다(매진 분기를 바꾸면 4개 실패). 프론트 영역 검증은 한 번 실패로 끝났는데(바로 앞의 되돌림 실험과 같은 명령 줄이라 로그가 덮여 원인을 보지 못함), 같은 코드로 세 번 다시 돌려 모두 통과했다.
 
 ## 판단과 근거
 
