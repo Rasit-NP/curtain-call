@@ -1,7 +1,7 @@
 # #143 스테이징 서버(1단계): develop 검증 뒤 staging.curtain-call.cloud에 자동 배포, 테스트 서버 안내와 검색 노출 막기, 스테이징 부하 측정
 
 - 기간: 2026-12-02
-- Issue: [#143](https://github.com/Rasit-NP/curtain-call/issues/143), PR: (PR을 만든 뒤 적는다)
+- Issue: [#143](https://github.com/Rasit-NP/curtain-call/issues/143), PR: [#144](https://github.com/Rasit-NP/curtain-call/pull/144)
 - 관련 결정: 사람이 정한 [0554](../decisions/0554-staging-server.md)(스테이징 서버, #140), [0560](../decisions/0560-staging-banner-adopted.md)(안내 문구와 모양),
   [0561](../decisions/0561-staging-load-data-adopted.md)(측정이 남기는 데이터), [0562](../decisions/0562-staging-deploy-key-adopted.md)(서버마다 배포 키),
   에이전트 결정 [0563](../decisions/0563-staging-deploy-impl.md)(배포 구성), [0564](../decisions/0564-staging-web-server-impl.md)(표시와 검색 노출 막기), [0565](../decisions/0565-load-target-choice.md)(부하 측정 대상)
@@ -56,9 +56,15 @@ develop에 병합한 기능을 실제 서버에서 볼 곳이 없어서, 대기�
   '측정 전부터 SOLD 101(확인에서 뺌), 확인한 SOLD 0', 매진 경쟁은 '예매 성공 0명, 매진으로 포기 200명'이었다. 다시 재기 전에 초기화하라는 문서(0561)의 근거다.
   바꾸기 전의 시나리오라면 두 번째 측정은 가입(`409 USERNAME_TAKEN`)에서, 측정 밖 판매가 있으면 끝난 뒤 확인에서 멈춘다.
 
+## 리뷰
+
+- `/code-review medium`: 하나(사소함). 스테이징의 502 응답에도 검색 노출 막기 헤더가 붙는다고 문서에 적었는데 확인하는 검사가 없었다.
+  실제 이미지로 확인해 보니 붙어 있어, 이미지 확인 스크립트에 그 경우(백엔드가 꺼진 뒤 스테이징 컨테이너의 502)를 더했다.
+
 ## 결과
 
-(PR과 전체 검증, CI 결과를 적는다)
+- PR [#144](https://github.com/Rasit-NP/curtain-call/pull/144). 로컬 `./scripts/verify.sh` 전체 통과, 이미지 확인 통과.
+- 첫 스테이징 배포는 사람이 서버·DNS·키·`staging` 환경을 준비하고 develop에 병합한 뒤 돈다. 메인 세션이 화면(주황 안내 띠), API, 검색 노출 막기 응답을 확인한다.
 
 ## 배운 점
 

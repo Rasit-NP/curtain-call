@@ -218,7 +218,6 @@ for path in / /performances/7 "$asset" /posters/default.svg /posters/no-such-pos
 done
 expect_contains "스테이징 /api는 그대로 넘김" "$(curl -s "$staging_base/api/performances")" '"backend":"mock"'
 expect_equal "스테이징도 보안 헤더는 같음" "$(header_values X-Frame-Options "$staging_base/")" "DENY"
-docker rm -f "$web_staging" >/dev/null
 
 echo "== 보안 헤더(값 하나씩)"
 for path in / /api/performances; do
@@ -230,6 +229,8 @@ echo "== 백엔드가 꺼졌을 때"
 docker stop "$api" >/dev/null
 expect_equal "GET /api/performances 상태" "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/performances")" 502
 expect_not_contains "502 본문에 code 없음" "$(curl -s "$base/api/performances")" '"code"'
+expect_equal "스테이징 502에도 X-Robots-Tag(값 하나)" "$(header_values X-Robots-Tag "$staging_base/api/performances")" "noindex, nofollow"
+docker rm -f "$web_staging" >/dev/null
 
 echo "== 사이트 주소를 주면 HTTPS"
 docker run -d --name "$web_https" --network "$network" -e CURTAINCALL_SITE_ADDRESS=localhost \
