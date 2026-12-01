@@ -367,6 +367,105 @@ PIT는 컴파일된 바이트코드만 바꾼다. 다음은 바이트코드 밖(
 - R11의 보장 중 NOTIFY가 트랜잭션 안에 있는지(`@Transactional(MANDATORY)`, JdbcTemplate이 같은 연결), LISTEN 다시 붙기, 시간 제한 없음(`SseEmitter(0)`), async dispatch 보안은
   애노테이션·스레드·설정이라 PIT가 바꾸지 않거나 대상 밖이다. 손으로 되돌려 확인했다(진행 기록 #120의 되돌림 확인 표).
 
+## 7단계 재측정(#130, 2026-12-01)
+
+로드맵 7단계에서 main 최신 커밋 `0cde540`(#127 병합 뒤)을 아래 '다시 잴 때(7단계)' 절차대로 다시 쟀다([결정 0500](decisions/0500-final-remeasure.md)).
+측정 대상(27개 클래스, 결정 0453)·연산자(`STRONGER`)·스레드(4)·기준(93%)은 그대로다. #120 뒤 대상 클래스 가운데 바뀐 것은 #126의 `PerformanceQueryService` 하나다(결정 0481).
+
+| | 이 Mac | CI 표준 러너 |
+|---|---|---|
+| 명령 | `./scripts/verify.sh mutation` | 수동 실행 워크플로 `Mutation`(`gh workflow run mutation.yml --ref main`), [실행 46594138414](https://github.com/Rasit-NP/curtain-call/actions/runs/46594138414) |
+| 환경 | macOS, Apple Silicon 10코어, Docker Desktop, JDK 21(Gradle 툴체인) | ubuntu-24.04, 4코어 |
+| 변이 | 465 | 465 |
+| 감지(시간 초과 포함) | 448(죽음 444, 시간 초과 4) | 448(죽음 444, 시간 초과 4) |
+| 살아남음 / 덮이지 않음 | 13 / 4 | 13 / 4 |
+| 점수 | 96%(96.3) | 96%(96.3) |
+| 테스트 강도 | 97%(448/461) | 97%(448/461) |
+| 줄 커버리지(대상 클래스) | 98%(664/681) | 98%(664/681) |
+| PIT가 돌린 테스트 수 | 2,757(변이당 5.93) | 2,760(변이당 5.94) |
+| 실행 시간 | PIT 913초(커버리지 81초, 변이 분석 13분 51초), `verify.sh mutation` 15분 17초 | PIT 1,167초(커버리지 104초, 변이 분석 17분 42초), 단계 `verify.sh mutation` 19분 50초 |
+
+두 곳의 판정이 클래스별 변이 수, 살아남음·덮이지 않음 17개, 시간 초과 4개까지 같다. CI는 4코어라 PIT가 254초 더 걸렸다.
+
+### #120 측정과 비교
+
+| | R11 대상 추가(#120) | 남은 좌석 수(#126) | 7단계 재측정(#130, 이 Mac) |
+|---|---|---|---|
+| 대상 클래스 | 27 | 27 | 27 |
+| 변이 | 460 | 465 | 465 |
+| 감지 | 443(시간 초과 4, 실행 오류 1) | 448 | 448(시간 초과 4) |
+| 살아남음 / 덮이지 않음 | 13 / 4 | 13 / 4 | 13 / 4 |
+| 점수 | 96%(96.1) | 96%(96.3) | 96%(96.3) |
+| 테스트 강도 | 97% | 97% | 97%(448/461) |
+| 줄 커버리지(대상 클래스) | 97%(648/665) | - | 98%(664/681) |
+| PIT가 돌린 테스트 수 | 2,632(변이당 5.72) | - | 2,757(변이당 5.93) |
+| 실행 시간(PIT) | 738초(커버리지 78초) | - | 913초(커버리지 81초) |
+
+- 늘어난 변이 5개는 모두 `PerformanceQueryService`다(11 → 16, #126의 남은 좌석 세기). 모두 죽었다. 다른 26개 클래스는 #120 뒤 코드가 바뀌지 않았고 변이 수도 같다.
+- 남은 17개는 #16~#32와 하나하나 같다(같은 메서드·연산자. 운영 코드에 줄이 더해져 줄 번호만 옮겨졌다: `PaymentService.pay` 람다 101 → 108, `Seat.getPerformance` 102 → 116,
+  `SecurityConfig` 51·60·65 → 52·61·66). 새로 살아남거나 덮이지 않은 변이가 없어 다섯 갈래로 새로 나눌 것도, 더할 테스트도 없었다.
+- 시간 초과 4개는 #120과 같은 변이다: `HoldService.create`·`HoldService.release`·`PaymentService.process`·`ReservationCancelService.cancel`의 NOTIFY 호출(`SeatChangeNotifier.seatsChanged`)을 지운 것.
+  좌석 알림 통합 테스트가 오지 않는 알림을 기다리다 PIT의 시간 제한에 걸렸다(감지로 센다).
+- #120의 실행 오류 1개(만료 예약 조건을 늘 참으로)는 이번에는 죽음으로 잡혔다(실행 오류 0). 어느 쪽이든 감지로 세므로 감지 수는 같다.
+- 실행 시간이 #120보다 175초 길다. 변이당 돌린 테스트가 늘었고(5.72 → 5.93), 같은 Mac에서 다른 Issue 세션이 함께 돌 수 있어 시간은 흔들린다. 판정에는 영향이 없다.
+
+### 클래스별(7단계 재측정, 이 Mac)
+
+'#120'은 #120 측정 때의 변이 수다. #120 뒤 바뀐 대상 클래스는 `PerformanceQueryService`뿐이라, 그 밖의 클래스는 그때와 변이·판정이 같다(#126 진행 기록의 측정도 같은 17개).
+
+| 클래스 | 변이(#120 → 지금) | 살아남음 | 덮이지 않음 | 점수 | 남은 변이 |
+|---|---|---|---|---|---|
+| `auth.api.CurrentUserIds` | 5 | 1 | 0 | 80% | #16 |
+| `auth.application.SignupService` | 11 | 1 | 1 | 82% | #30, #31 |
+| `auth.domain.NewAccount` | 16 | 0 | 0 | 100% | |
+| `auth.domain.Nickname` | 4 | 0 | 0 | 100% | |
+| `auth.infra.AuthRequiredEntryPoint` | 3 | 0 | 0 | 100% | |
+| `auth.infra.JwtConfig` | 21 | 0 | 0 | 100% | |
+| `auth.infra.SecurityConfig` | 4 | 4 | 0 | 0% | #26~#29(PIT 측정 한계) |
+| `hold.application.HoldService` | 27 | 0 | 0 | 100% | (시간 초과 2) |
+| `hold.application.OwnedSeats` | 1 | 0 | 0 | 100% | |
+| `hold.domain.Hold` | 33 | 0 | 0 | 100% | |
+| `hold.domain.HoldLimit` | 11 | 0 | 0 | 100% | |
+| `hold.domain.HoldRepository` | 3 | 1 | 0 | 67% | #17 |
+| `hold.domain.SeatAvailability` | 17 | 0 | 0 | 100% | |
+| `payment.api.IdempotencyKeyHeader` | 21 | 2 | 0 | 90% | #24, #25 |
+| `payment.api.StoredPaymentResponses` | 7 | 0 | 0 | 100% | |
+| `payment.application.PaymentService` | 29 | 0 | 1 | 97% | #22(시간 초과 1) |
+| `payment.domain.IdempotencyRecord` | 10 | 2 | 0 | 80% | #18, #19 |
+| `performance.application.PerformanceQueryService` | 11 → 16 | 0 | 0 | 100% | |
+| `performance.domain.Performance` | 10 | 0 | 0 | 100% | |
+| `performance.domain.Seat` | 18 | 2 | 1 | 83% | #20, #21, #23 |
+| `reservation.application.ReservationCancelService` | 13 | 0 | 1 | 92% | #32(시간 초과 1) |
+| `reservation.application.ReservationGiftService` | 33 | 0 | 0 | 100% | |
+| `reservation.domain.Cancellation` | 6 | 0 | 0 | 100% | |
+| `reservation.domain.Reservation` | 34 | 0 | 0 | 100% | |
+| `seatevent.application.SeatEventHub`(안쪽 클래스 포함) | 98 | 0 | 0 | 100% | |
+| `seatevent.application.SeatEventService` | 4 | 0 | 0 | 100% | |
+| `seatevent.domain.SeatEventTiming` | 10 | 0 | 0 | 100% | |
+| 합계 | 460 → 465 | 13 | 4 | 96.3% | 17개(#16~#32) |
+
+남은 17개의 갈래(결정 0204): 동등 변이 7개(#16~#21, #30), 죽은 코드 4개(#22, #23, #31, #32), 검증할 가치가 낮음 2개(#24, #25), PIT 측정 한계 4개(#26~#29).
+
+### 스프링 시작 코드의 손 변이(S1~S4, J1~J6)
+
+위 'PIT 측정 한계'의 10개를 같은 자리에 하나씩 손으로 넣고, 인증 통합 테스트(`AuthenticationTest`, `E2eProfileAuthTest`, `TestDataReset*`, `LoginApiTest`)와
+`JwtConfigTest`(단위)를 돌린 뒤 되돌렸다. 10개 모두 통합 테스트가 실패했다. J1~J6은 #69에서 더한 단위 테스트도 실패했다. 끝난 뒤 운영 코드에 남은 변경은 없다.
+
+| | 손으로 넣은 변이 | 실패한 통합 테스트 | 실패한 `JwtConfigTest` | 실패한 테스트(일부) |
+|---|---|---|---|---|
+| S1 | e2e 분기를 늘 참 | 1 | 0 | `AuthenticationTest` 'e2e가 아닌 프로필에서 POST /api/test-support/reset은 토큰 없이 401' |
+| S2 | e2e 분기를 늘 거짓 | 11 | 0 | `TestDataResetApiTest` '초기화를 두 번 연달아 불러도 같은 상태다' 등 |
+| S3 | `securityFilterChain`이 null | 57 | 0 | `AuthenticationTest` R6 로그인 흐름, 서명 변조 등 |
+| S4 | `passwordEncoder`가 null | 60 | 0 | `AuthenticationTest` R6 로그인 흐름 등 |
+| J1 | `setJwtValidator` 호출 삭제 | 9 | 1 | `AuthenticationTest` R6 'exp 없음', 'sub 없음' 등 |
+| J2 | `jwtDecoder`가 null | 60 | 1 | `AuthenticationTest` R6 여러 개 |
+| J3 | `jwtEncoder`가 null | 60 | 1 | `AuthenticationTest` R6 여러 개 |
+| J4 | `setClock` 호출 삭제 | 3 | 2 | `AuthenticationTest` R6 'exp 1초 전과 exp와 같은 시각의 토큰은 허용하고, exp 1초 뒤 토큰은 401' 등 |
+| J5 | `setAllowEmptyExpiryClaim` 호출 삭제 | 1 | 1 | `AuthenticationTest` 'exp 없음' |
+| J6 | `validator`가 null | 60 | 3 | `AuthenticationTest` R6 여러 개 |
+
+컨텍스트를 만들지 못하는 변이(S3, S4, J2, J3, J6)는 그 컨텍스트를 쓰는 테스트가 모두 실패해 수가 크다.
+
 ## 다시 잴 때(7단계)
 
 1. `main`에서 수동 실행 워크플로 `Mutation`을 돌린다(Actions 화면, 또는 `gh workflow run mutation.yml --ref main`). 로컬에서는 `./scripts/verify.sh mutation`.
