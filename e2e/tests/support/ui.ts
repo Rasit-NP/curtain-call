@@ -115,6 +115,30 @@ export function won(amount: number): string {
   return `${amount.toLocaleString('ko-KR')}원`;
 }
 
+/**
+ * 작품 화면 시간 버튼의 남은 좌석 수 글자(spec 7.11, #127): `76/100석`, 남은 좌석이 0이면 `매진`.
+ * 접근성 이름에는 남은 좌석과 전체 좌석을 구별한 `76/100석(남은 좌석 76석, 전체 100석)`이 들어간다(결정 0490).
+ */
+export function seatCount(remainingSeats: number, totalSeats: number): { text: string; label: string } {
+  if (remainingSeats === 0) return { text: '매진', label: '매진' };
+  const text = `${remainingSeats}/${totalSeats}석`;
+  return { text, label: `${text}(남은 좌석 ${remainingSeats}석, 전체 ${totalSeats}석)` };
+}
+
+/**
+ * 시간 버튼(time)이 남은 좌석 수를 보여 준다: 그 글자가 버튼 안에 따로 보이고, 접근성 이름에 들어 있다.
+ * 이름은 '날짜 시간 좌석 수[ 장소 가격]'이므로 앞뒤의 띄어쓰기로 다른 숫자(예: 74와 4)와 구별한다.
+ */
+export async function expectSeatCount(time: Locator, remainingSeats: number, totalSeats: number): Promise<void> {
+  const { text, label } = seatCount(remainingSeats, totalSeats);
+  await expect(time.getByText(text, { exact: true })).toBeVisible();
+  await expect(time).toHaveAccessibleName(new RegExp(` ${escapeRegExp(label)}( |$)`));
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /** 앱 안의 창(role="dialog", 이름은 창 제목, 결정 0380). 화면 영역 밖(body 끝)에 그려지므로 화면 전체에서 찾는다. */
 export function appDialog(page: Page, title: string): Locator {
   return page.getByRole('dialog', { name: title, exact: true });

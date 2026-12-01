@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { USER } from './support/accounts';
-import { koreaDayKey, listWorks, performanceDays, resetData, type ListedWork } from './support/api';
-import { dateButtons, logIn, logInOnLoginScreen, screenRegion, timeLinks, workCard, workStrip, workStripLink } from './support/ui';
+import { OTHER_USER, USER } from './support/accounts';
+import { availableSeatsOf, holdSeats, koreaDayKey, listWorks, performanceDays, resetData, type ListedWork } from './support/api';
+import { dateButtons, expectSeatCount, logIn, logInOnLoginScreen, screenRegion, timeLinks, workCard, workStrip, workStripLink } from './support/ui';
 
 // 시나리오 8(대응표 'E2E 시나리오 대응'): 작품별 공연 목록과 작품 화면(Issue #97). 실제 백엔드의 작품 목록 API(#96)로
 // 공연 목록의 작품 카드 → 작품 화면의 날짜 → 시간을 고르면 그 회차의 좌석 선택 화면이 열린다.
+// 시간 버튼마다 그 회차의 남은 좌석 수가 작품 목록 API 값 그대로 보이고, 다른 사용자가 2석을 선점한 뒤 작품 화면을 다시 열면 2 줄어든다(Issue #127).
 // 시나리오 9: 작품 화면 위쪽의 포스터 줄에서 다른 작품 고르기(Issue #100). 작품을 바꿔도 같은 날짜가 골라져 있고, 뒤로가기는 이전 작품과 그 날짜로 간다.
 
 test.beforeEach(async ({ request }) => {
@@ -44,9 +45,19 @@ test('R6: 작품 카드 → 날짜 → 시간을 고르면 로그인 화면을 �
   await expect(times).toHaveCount(lastDay.length);
   for (const [order, performance] of lastDay.entries()) {
     await expect(times.nth(order)).toHaveAttribute('href', `/performances/${performance.id}`);
+    // 남은 좌석 수(#127): 작품 목록 API가 준 값 그대로다('76/100석', 0이면 '매진').
+    await expectSeatCount(times.nth(order), performance.remainingSeats, performance.totalSeats);
   }
   const target = lastDay[lastDay.length - 1];
-  await times.last().click();
+
+  // 다른 사용자가 마지막 회차의 빈 좌석 2석을 선점한다. 작품 화면의 숫자는 실시간으로 바뀌지 않고, 다시 열면(고른 날짜는 주소에 있다) 2 줄어든다(spec 7.11).
+  const before = target.remainingSeats;
+  expect(before, '마지막 회차의 남은 좌석').toBeGreaterThanOrEqual(2);
+  await holdSeats(request, OTHER_USER, target.id, (await availableSeatsOf(request, target.id)).slice(0, 2).map((seat) => seat.id));
+  await page.reload();
+  await expect(dateButtons(page).last()).toHaveAttribute('aria-pressed', 'true');
+  await expectSeatCount(timeLinks(page).last(), before - 2, target.totalSeats);
+  await timeLinks(page).last().click();
 
   // R6: 로그인하지 않았으면 로그인 화면으로 가고, 로그인하면 그 회차의 좌석 선택 화면으로 돌아온다(spec 7.1).
   await expect(page).toHaveURL(/\/login$/);

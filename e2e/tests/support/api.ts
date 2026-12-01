@@ -89,7 +89,8 @@ export interface ListedWork {
   title: string;
   /** 작품 포스터의 같은 출처 경로이거나 null(spec 5) */
   posterUrl: string | null;
-  performances: { id: number; startsAt: string; venue: string; price: number }[];
+  /** 회차(spec 5 WorkPerformance). remainingSeats는 요청 때 서버가 센 남은 좌석 수, totalSeats는 전체 좌석 수다(#126). */
+  performances: { id: number; startsAt: string; venue: string; price: number; remainingSeats: number; totalSeats: number }[];
 }
 
 /** 작품 목록 API(GET /api/works)의 작품을 API 순서대로 준다. 공연 목록 화면은 이 순서대로 작품 카드를 보여 준다(spec 7.7). */
@@ -117,6 +118,12 @@ export async function listPerformances(request: APIRequestContext): Promise<List
     listed.push({ ...performance, availableSeats: detail.seats.filter((seat) => seat.status === 'AVAILABLE') });
   }
   return listed;
+}
+
+/** 공연 상세 API로 본 그 공연의 빈 좌석(AVAILABLE). 좌석 순서(row, number)다. */
+export async function availableSeatsOf(request: APIRequestContext, performanceId: number): Promise<Seat[]> {
+  const detail = await getJson<{ seats: Seat[] }>(request, `/api/performances/${performanceId}`);
+  return detail.seats.filter((seat) => seat.status === 'AVAILABLE');
 }
 
 /** 공연 상세 API로 본 좌석 하나의 상태 */
