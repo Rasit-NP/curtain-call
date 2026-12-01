@@ -1,7 +1,7 @@
 # #126 작품 화면의 남은 좌석 수(백엔드): GET /api/works 회차마다 남은 좌석 수와 전체 좌석 수
 
 - 기간: 2026-12-01 ~
-- Issue: [#126](https://github.com/Rasit-NP/curtain-call/issues/126), PR: (작성 중)
+- Issue: [#126](https://github.com/Rasit-NP/curtain-call/issues/126), PR: [#128](https://github.com/Rasit-NP/curtain-call/pull/128)
 - 짝 Issue: [#127](https://github.com/Rasit-NP/curtain-call/issues/127)(작품 화면의 남은 좌석 수 표시, 다른 워크트리 세션에서 동시에 진행. 이 Issue의 PR이 먼저 병합된다)
 - 관련 결정: [0480](../decisions/0480-remaining-seats-adopted.md)(사람), [0481](../decisions/0481-remaining-seats-impl.md)(에이전트). 기존 [0330](../decisions/0330-works-adopted.md)·[0332](../decisions/0332-works-api-impl.md)(작품 API),
   [0453](../decisions/0453-pit-targets-r11.md)(뮤테이션 측정 대상), [0440](../decisions/0440-realtime-seats-adopted.md)(작품 화면은 실시간 반영 안 함)을 따른다
@@ -31,3 +31,5 @@
 6. `./scripts/verify.sh mutation`: 465개 중 448개를 감지해 96.3%(기준 93% 통과). 측정 대상(27개)은 바꾸지 않았다.
    `PerformanceQueryService`의 변이는 16개(#120 측정보다 5개 늘어남)이고 모두 죽었다. 남은 17개(살아남음 13, 덮이지 않음 4)는 #120 측정(`docs/mutation-testing.md` 'R11 대상 추가')과 같은 클래스·분류다.
 7. 문서: 명세 5장(`WorkPerformance`)·6.12(두 필드의 정의와 예시), 대응표(R3·R9 행과 '규칙 밖 명세 동작'의 작품별 공연 목록 행), 결정 0480·0481.
+8. `origin/main`에 새 커밋이 없었다. 로컬 `./scripts/verify.sh` 전체(하네스 → 백엔드 → 프론트엔드 → E2E → 부하 검사)가 통과했다.
+9. PR [#128](https://github.com/Rasit-NP/curtain-call/pull/128)을 열었다. 구현 결함은 찾지 않아 `docs/agent-log.md`는 고치지 않았다.
