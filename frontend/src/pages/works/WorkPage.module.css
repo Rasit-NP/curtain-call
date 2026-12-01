@@ -140,6 +140,28 @@
   white-space: nowrap;
 }
 
+/* 남은 좌석 수('76/100석'). 시간 바로 아래에 장소·가격보다 한 단계 큰 글자로 쓰고, '/100석'은 회색이다(결정 0492). */
+.timeSeats {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-300);
+  font-weight: var(--font-weight-regular);
+  white-space: nowrap;
+}
+
+/* 남은 좌석 숫자('76')만 진하고 굵게. 회색인 장소·가격과 구별되고, 회차마다 같은 모양이다(매진 임박 강조 없음, 결정 0490·0492). */
+.timeSeatsRemaining {
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
+}
+
+/* 남은 좌석이 0이면 숫자 대신 '매진'. 같은 자리·크기에 강조색 글자로 쓰고, 버튼은 흐리게 하지 않는다(누를 수 있다, 결정 0490). */
+.timeSoldOut {
+  color: var(--color-text-accent);
+  font-size: var(--font-size-300);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
 /* 회차마다 장소·가격이 다른 작품만 시간 버튼 안에 쓴다. */
 .timeDetail {
   color: var(--color-text-muted);
@@ -163,7 +185,9 @@
     color: var(--color-text-accent);
   }
 
-  .time:hover .timeDetail {
+  .time:hover .timeDetail,
+  .time:hover .timeSeats,
+  .time:hover .timeSeatsRemaining {
     color: var(--color-text-accent);
   }
 }

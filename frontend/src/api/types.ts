@@ -25,6 +25,13 @@ export interface WorkPerformance {
   venue: string;
   /** 1석 가격(원) */
   price: number;
+  /**
+   * 남은 좌석 수(0 이상). 요청 때의 서버 시계로 센, 좌석 선택 화면에서 '선택 가능'으로 보일(API 상태 AVAILABLE) 좌석 수다(R3·R9).
+   * 화면은 이 값을 그대로 보여 주고 기기 시계로 다시 세지 않는다(spec 6.12, 7.11).
+   */
+  remainingSeats: number;
+  /** 좌석 상태와 관계없이 그 회차의 전체 좌석 수 */
+  totalSeats: number;
 }
 
 /**

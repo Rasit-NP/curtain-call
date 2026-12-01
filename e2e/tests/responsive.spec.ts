@@ -112,6 +112,8 @@ test('360px 폭: 모든 화면(공연장마다의 좌석 배치도 포함)에 �
     await expect(strip.getByRole('link').last()).toBeInViewport({ ratio: 1 });
     await expectNoHorizontalScroll(page, `회차 선택(${work.title}, 포스터 줄을 끝까지 넘김)`, strip);
     expect(await overflowing(dateButtons(page)), `회차 선택(${work.title}): 넘친 날짜 버튼`).toEqual([]);
+    // 시간 버튼에는 남은 좌석 수('76/100석' 또는 '매진', #127)가 붙어 있고, 그 글자까지 버튼 안에 든다.
+    await expect(timeLinks(page).first()).toHaveAccessibleName(/ (\d+\/\d+석\(남은 좌석 \d+석, 전체 \d+석\)|매진)( |$)/);
     expect(await overflowing(timeLinks(page)), `회차 선택(${work.title}): 넘친 시간 버튼`).toEqual([]);
   }
 
