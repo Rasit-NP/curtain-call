@@ -213,7 +213,7 @@
 | [0403](0403-r10-test-matrix.md) | R10 대응표 구성: 백엔드 단위·통합·동시성(선물·취소, 선물·선물, 받는 사람의 선점·결제·다른 선물), 프론트(선물 창·응답별 처리·받은 예매), E2E(흐름 하나), k6(두 라운드) | 에이전트 결정 |
 | [0410](0410-gift-schema-migration.md) | 예매 선물 스키마(V11): 보낸 사람(gifted_by_user_id, 사용자 외래 키)·선물한 시각(gifted_at) 열, 둘이 함께 있거나 함께 없음, 보낸 사람 ≠ 지금 주인 | 에이전트 결정 |
 | [0411](0411-r10-gift-impl.md) | R10 구현: 선물은 ReservationGiftService, 닉네임 규칙은 Nickname 한 곳, 보유 좌석 수 읽기는 OwnedSeats 한 곳, 환불은 결제의 사용자로, 동시성은 반복과 래치, k6는 두 라운드 | 에이전트 결정 |
-| [0412](0412-strict-string-body-field.md) | 요청 본문의 문자열 항목은 JSON 문자열만 받는다(StrictStringDeserializer): 예매 선물의 recipientNickname에 적용, 회원가입·로그인은 바꾸지 않음 | 에이전트 결정 |
+| [0412](0412-strict-string-body-field.md) | 요청 본문의 문자열 항목은 JSON 문자열만 받는다(StrictStringDeserializer): 예매 선물의 recipientNickname에 적용, 회원가입·로그인은 바꾸지 않음 | 대체됨(→0541) |
 | [0413](0413-pit-targets-r10.md) | 뮤테이션 측정 대상(개정): R1~R10을 판정하거나 규칙의 오류 코드를 내는 24개 클래스. R10의 ReservationGiftService와 함께 쓰는 Nickname·OwnedSeats를 더하고 기준 93%는 그대로 | 대체됨(→0453) |
 | [0420](0420-gift-screen-impl.md) | 선물 화면 구현: 선물 창은 앱 안의 창 하나를 두 단계로(GiftDialog), 닉네임 검사는 회원가입 규칙을 함께 쓰기, 버튼 아래 안내는 한 alert 안의 여러 줄, 내 예매 안내는 기록 state의 한 값(취소·선물), 꼬리표 모양 | 에이전트 결정 |
 | [0430](0430-e2e-gift.md) | E2E 예매 선물하기: 흐름은 시나리오 11 테스트 하나(보낸 사람은 시드 E2E 계정, 받는 사람은 회원가입 API), 360px은 시나리오 5에 10자 닉네임 두 계정과 공연장마다 화면으로 선물 | 에이전트 결정 |
@@ -240,3 +240,5 @@
 | [0511](0511-readme-screenshots-131.md) | README 스크린샷(개정): 데스크톱 4장(작품 화면·좌석 선택·예매 상세·선물 창)과 휴대폰 2장(작품 화면·예매 상세), 임시 DB와 빈 포트의 앱에서 Playwright로(0173·0175 대체) | 에이전트 결정 |
 | [0512](0512-readme-content-131.md) | README 구성(개정): 소개 → 스크린샷 → 주요 기능 → 바로 써 보기(혼자서 확인해 보기) → 로컬 실행 → 검증 → 개발 과정, 사례는 R5 멱등 키·좌석 알림 압축·bash 3.2(0174 대체) | 에이전트 결정 |
 | [0520](0520-wait-for-seat-events-close-in-tests.md) | 좌석 알림 연결이 닫혔는지 보는 테스트는 바뀐 화면을 기다린 뒤에도 닫힐 때까지 waitFor로 기다린다(act 밖에서 바뀐 화면은 DOM을 그린 다음 작업에서 effect 정리로 닫음, 결제 화면은 제목을 기다림). 간헐 실패는 같은 테스트 300번 반복과 4 CPU 리눅스 컨테이너 전체 실행 반복으로 재현 | 에이전트 결정 |
+| [0540](0540-auth-non-string-input-adopted.md) | 회원가입·로그인 요청의 항목이 JSON 문자열이 아니면(숫자, 불리언, 배열, 객체) 400 INVALID_INPUT. 문자열로 바꿔 받지 않는다(이미 있는 값을 숫자로 보내도 409가 아니라 400) | 채택 |
+| [0541](0541-strict-strings-on-all-request-bodies.md) | 요청 본문의 모든 문자열 항목에 StrictStringDeserializer를 항목마다 붙이고(전역 설정은 바꾸지 않음), 빠진 항목은 RequestBodyStringFieldsTest가 찾는다(0412 대체) | 에이전트 결정 |

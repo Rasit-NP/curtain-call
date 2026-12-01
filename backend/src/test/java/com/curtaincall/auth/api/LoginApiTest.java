@@ -106,6 +106,27 @@ class LoginApiTest extends IntegrationTest {
         expectProblem(login(body), 400, "INVALID_INPUT");
     }
 
+    // 아이디 "true"(비밀번호는 alice와 같다)와 비밀번호가 "12345678"인 bobby가 있어, 숫자·불리언을 문자열로 바꿔 받으면 로그인에 성공하는 값이다(결정 0540).
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "{\"username\":true,\"password\":\"" + PASSWORD + "\"}",
+            "{\"username\":\"bobby\",\"password\":12345678}",
+            "{\"username\":\"nobody\",\"password\":12345678}",
+            "{\"username\":12345678,\"password\":\"" + PASSWORD + "\"}",
+            "{\"username\":\"alice\",\"password\":true}",
+            "{\"username\":[\"alice\"],\"password\":\"" + PASSWORD + "\"}",
+            "{\"username\":\"bobby\",\"password\":[\"12345678\"]}",
+            "{\"username\":{\"value\":\"alice\"},\"password\":\"" + PASSWORD + "\"}",
+            "{\"username\":\"bobby\",\"password\":{\"value\":\"12345678\"}}",
+    })
+    @DisplayName("아이디나 비밀번호가 JSON 문자열이 아니면(숫자, 불리언, 배열, 객체) 아이디가 있든 없든 문자열로 바꿔 비교하지 않고 400 INVALID_INPUT이다")
+    void nonStringFieldsAreInvalidInput(String body) throws Exception {
+        testUsers.create("true", PASSWORD);
+        testUsers.create("bobby", "12345678");
+
+        expectProblem(login(body), 400, "INVALID_INPUT");
+    }
+
     @Test
     @DisplayName("본문이 없거나 올바른 JSON이 아니면 400 INVALID_INPUT이다")
     void malformedBody() throws Exception {

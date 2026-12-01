@@ -381,7 +381,7 @@ SeatStatus         { id, status }                status: AVAILABLE | HELD | SOLD
 
 | 순서 | 상태 | code | 상황 |
 |---|---|---|---|
-| 1 | 400 | `INVALID_INPUT` | `username`이나 `password`가 없거나, 비었거나, 공백뿐임 |
+| 1 | 400 | `INVALID_INPUT` | `username`이나 `password`가 없거나, 비었거나, 공백뿐이거나, 문자열이 아님(숫자·불리언·배열·객체. 문자열로 바꿔 비교하지 않는다, [결정 0540](decisions/0540-auth-non-string-input-adopted.md)) |
 | 2 | 401 | `INVALID_CREDENTIALS` | 없는 아이디이거나 비밀번호가 틀림. 둘을 구분하지 않는다. |
 
 ### 6.2 `GET /api/performances` 공연 목록
@@ -655,6 +655,8 @@ Idempotency-Key: 6f1c2e7a-0b5d-4c1e-9a7f-2d3b4c5e6f70
 | 3 | 409 | `NICKNAME_TAKEN` | 이미 있는 닉네임(R8, 같은 닉네임 판정은 2.2) |
 
 - 오류 응답의 모양(`code` 하나)은 다른 엔드포인트와 같다.
+- 문자열이 아닌 값은 문자열로 바꿔 받지 않는다([결정 0540](decisions/0540-auth-non-string-input-adopted.md)). 예: `{"username":"alice","password":12345678,"nickname":1234}`는 400이고,
+  닉네임 `1234`인 회원이 이미 있어도 409 `NICKNAME_TAKEN`이 아니라 400이다.
 - 아이디 '중복 확인' API는 두지 않는다. 확인한 뒤 가입하기 전에 다른 사람이 같은 아이디를 가져갈 수 있어서, 어차피 가입 요청에서 다시 판정해야 하기 때문이다.
 - 로그인(6.1)은 지금처럼 아이디가 있는지 숨긴다(`INVALID_CREDENTIALS`). 가입은 중복을 알려 줘야 하므로 아이디나 닉네임이 있는지는 드러나는데, 이것은 받아들인다.
 - 공개 API라 토큰을 붙이지 않는다. 잘못된 토큰을 붙이면 다른 공개 API처럼 `401 AUTH_REQUIRED`다(3.1).
