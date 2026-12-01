@@ -1,7 +1,7 @@
 # #145 명세: 토스 결제(테스트 모드) — 토스 결제창 → 돌아와서 서버 승인, 승인 전 금액 확인, 같은 결제는 한 번만 승인, 예매 취소 환불을 토스 결제 취소로
 
 - 기간: 2026-12-02
-- Issue: [#145](https://github.com/Rasit-NP/curtain-call/issues/145)
+- Issue: [#145](https://github.com/Rasit-NP/curtain-call/issues/145), PR: [#146](https://github.com/Rasit-NP/curtain-call/pull/146)
 - 관련 결정: 사람이 정한 [0555](../decisions/0555-toss-test-mode-scope.md)(토스 범위, #140), [0570](../decisions/0570-toss-payment-adopted.md)(일곱 질문과 용어),
   [0574](../decisions/0574-payment-screen-details-adopted.md)(결제 화면 세부 세 질문), 에이전트 결정 [0571](../decisions/0571-toss-integration-details.md)(토스 연동),
   [0572](../decisions/0572-toss-confirm-flow-and-records.md)(서버 처리), [0573](../decisions/0573-fake-toss.md)(가짜 토스), [0575](../decisions/0575-toss-test-matrix-and-docs.md)(대응표와 문서 자리).
