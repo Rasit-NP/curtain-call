@@ -102,7 +102,7 @@
 
 ## 결과
 
-사람이 PR [#78](https://github.com/Rasit-NP/curtain-call/pull/78)을 PR CI `verify`가 통과한 뒤 2026-11-29 02:15(한국 시간)에 main에 병합했다(병합 커밋 `619837b`). main push의 CI([실행 46169491390](https://github.com/Rasit-NP/curtain-call/actions/runs/46169491390))가 통과하고, 배포 잡이 처음으로 실제 서버에 배포했다(백엔드·웹 이미지를 새로 올림). 배포 잡은 2분 45초(서버로 보내기 41초, 서버에서 올리기 30초)였고, 인증서는 컨테이너가 뜬 뒤 13초 만에 받아 HTTPS가 열렸다. 그 뒤 백엔드가 바뀐 배포는 모두 웹도 함께 바뀌어 `/api`와 화면이 14~17초 끊겼다(결정 0241이 로컬에서 잰 '백엔드만 바뀌면 2.5초'와 다른 경우). 자세한 것은 [`docs/deploy.md`](../deploy.md) '배포 기록'에 적었다.
+사람이 PR [#78](https://github.com/Rasit-NP/curtain-call/pull/78)을 PR CI `verify`가 통과한 뒤 2026-11-29 02:15(한국 시간)에 main에 병합했다(병합 커밋 `619837b`). main push의 CI([실행 46169491390](https://github.com/Rasit-NP/curtain-call/actions/runs/46169491390))가 통과하고, 배포 잡이 처음으로 실제 서버에 배포했다(백엔드·웹 이미지를 새로 올림). 배포 잡은 2분 45초(서버로 보내기 41초, 서버에서 올리기 30초)였고, 인증서는 컨테이너가 뜬 뒤 13초 만에 받아 HTTPS가 열렸다. 그 뒤 백엔드가 바뀐 배포 8번 가운데 7번은 웹도 함께 바뀌어 `/api`와 화면이 14~17초 끊겼고, 백엔드만 바뀐 한 번(#137)은 `/api`만 15초 끊겼다(결정 0241이 로컬에서 잰 2.5초보다 길다). 자세한 것은 [`docs/deploy.md`](../deploy.md) '배포 기록'에 적었다.
 병합한 내용: chore: 배포 파이프라인 — verify 통과한 main 커밋을 Lightsail에 SSH로 배포, 상태 확인·자동 되돌리기, 서버 준비 스크립트.
 
 이 절은 처음에 없었다. 병합 뒤 [#136](https://github.com/Rasit-NP/curtain-call/issues/136)에서 더했다.
