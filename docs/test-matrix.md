@@ -104,6 +104,10 @@ R1~R11(루트 `CLAUDE.md`)마다 정상·실패·경계값 테스트를 어느 �
 | 경계 | R3: 만료 시각 1초 전에는 다른 사용자가 선점할 수 없다(409 SEAT_ALREADY_HELD) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/hold/api/HoldApiTest.java`) |
 | 경계 | R3: 만료 시각과 같은 순간에는 다른 사용자가 선점할 수 있다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/hold/api/HoldApiTest.java`) |
 | 경계 | R3: 공연 상세는 만료 시각 1초 전까지 HELD, 만료 시각부터 AVAILABLE을 보여 준다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/PerformanceApiTest.java`) |
+| 정상 | R3: 작품별 공연 목록의 남은 좌석 수에 빈 좌석과 만료된 선점의 좌석은 들고, 유효한 선점의 좌석과 판매된 좌석은 빠진다. 전체 좌석 수는 상태와 관계없다(#126) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/WorkRemainingSeatsApiTest.java`) |
+| 경계 | R3: 작품별 공연 목록의 남은 좌석 수에서 선점의 좌석은 만료 시각 1초 전에는 빠지고, 만료 시각과 같은 시각부터 든다(#126) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/WorkRemainingSeatsApiTest.java`) |
+| 실패 | R3: 만료된 선점의 좌석을 다른 사용자가 새로 선점하면 남은 좌석 수에서 다시 빠진다(#126) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/WorkRemainingSeatsApiTest.java`) |
+| 경계 | R3: 작품별 공연 목록의 남은 좌석 수는 같은 시각의 공연 상세(6.3)에서 AVAILABLE인 좌석 수와 같고, 전체 좌석 수는 상세의 좌석 수와 같다(만료 1초 전·만료 시각을 두 선점에 대해, #126) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/WorkRemainingSeatsApiTest.java`) |
 | 경계 | R3: 선점 조회는 만료 시각 1초 전까지 status ACTIVE이고, 만료 시각부터 status EXPIRED를 돌려준다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/hold/api/HoldQueryAndReleaseApiTest.java`) |
 | 실패 | R3: 만료된 내 선점을 해제해도 그 좌석을 새로 선점한 다른 사용자의 선점은 유지된다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/hold/api/HoldQueryAndReleaseApiTest.java`) |
 | 경계 | R3: 결제 화면은 시간을 세지 않는다. 기기 시계로 만료 시각이 지나도 선점이 ACTIVE로 왔으면 결제 버튼을 막지 않는다(만료는 서버만 판단, 결정 0130) | 프론트 | 작성(`frontend/src/pages/payment/PaymentPage.test.tsx`) |
@@ -369,6 +373,7 @@ E2E 행(#92)은 실제 서버가 준 409를 화면이 그 칸 아래에 보여 �
 | 경계 | R9: 시작 20분 전과 같은 시각부터 시작 1초 전까지는 ON_SITE, 시작 시각과 그 뒤는 CLOSED로 판정한다 | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/reservation/domain/CancellationTest.java`) |
 | 정상 | R9: 시작 20분 1초 전에 취소하면 204이고, 예매는 내 예매에서 빠지며 좌석은 AVAILABLE, 결제는 REFUNDED이고 모의 환불을 결제 금액 전액으로 한 번 부른다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationCancelApiTest.java`) |
 | 정상 | R9: 취소로 풀린 좌석은 곧바로 다른 사용자가 선점할 수 있다(201) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationCancelApiTest.java`) |
+| 정상 | R9: 취소한 예매의 좌석은 작품별 공연 목록의 남은 좌석 수에 다시 든다(#126) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/WorkRemainingSeatsApiTest.java`) |
 | 경계 | R9: 시작 20분 전과 같은 시각과 시작 1초 전의 취소는 409 CANCEL_DEADLINE_PASSED이고, 모의 환불을 부르지 않으며 예매·좌석·결제는 그대로다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationCancelApiTest.java`) |
 | 실패 | R9: 모의 환불이 거절되면 402 REFUND_FAILED이고 예매·좌석·결제는 그대로이며(내 예매에 남고 좌석은 SOLD), 다시 취소하면 승인될 수 있다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationCancelApiTest.java`) |
 | 실패 | R9: 모의 환불이 예상하지 못한 오류로 끝나면 500이고 되돌려져 예매·좌석·결제는 그대로다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationCancelApiTest.java`) |
@@ -539,9 +544,13 @@ R1~R11에 직접 속하지 않지만 명세에 정한 동작이다. 테스트 �
 | 공연(5, 6.3) | 공연 상세는 PerformanceSummary(posterUrl 포함)에 seats를 더하고, 좌석은 id·row·number·gridRow·gridColumn·status다. 좌석은 row, number 오름차순(number는 숫자 순)이고 그 공연의 좌석만 나온다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/PerformanceApiTest.java`) |
 | 공연(5, 6.2, 6.3) | 포스터가 없는 공연은 공연 목록과 공연 상세에서 posterUrl이 null이다(항목은 빠지지 않는다) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/PerformanceApiTest.java`) |
 | 공연(5, 6.2, 6.3) | 공연 목록·상세의 title·posterUrl은 그 공연이 가리키는 작품의 제목·포스터이고, 같은 작품의 회차는 같은 값이다(#96) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/PerformanceApiTest.java`) |
-| 작품별 공연 목록(5, 6.12) | WorkSummary는 id·title·posterUrl·performances, WorkPerformance는 id·startsAt·venue(공연장 이름)·price이고, 포스터가 없는 작품은 posterUrl이 null이다(항목은 빠지지 않는다) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/WorkApiTest.java`) |
+| 작품별 공연 목록(5, 6.12) | WorkSummary는 id·title·posterUrl·performances, WorkPerformance는 id·startsAt·venue(공연장 이름)·price·remainingSeats·totalSeats이고(#126), 포스터가 없는 작품은 posterUrl이 null이다(항목은 빠지지 않는다) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/WorkApiTest.java`) |
 | 작품별 공연 목록(6.12) | 한 작품의 회차는 공연장·가격이 달라도 한 작품에 모이고 회차마다 그 공연장·가격을 준다. 회차는 시작 시각 오름차순, 같으면 id 오름차순이다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/WorkApiTest.java`) |
 | 작품별 공연 목록(6.12) | 작품은 첫 회차의 시작 시각 오름차순이고, 같으면 작품 id 오름차순이다(먼저 넣은 회차나 회차 id 순서가 아니다). 회차가 없으면 빈 목록이다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/WorkApiTest.java`) |
+| 작품별 공연 목록(5, 6.12) | WorkPerformance에 remainingSeats(남은 좌석 수)·totalSeats(전체 좌석 수)가 있다(#126) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/WorkRemainingSeatsApiTest.java`) |
+| 작품별 공연 목록(6.12) | 해제한 선점의 좌석은 남은 좌석 수에 다시 든다(#126) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/WorkRemainingSeatsApiTest.java`) |
+| 작품별 공연 목록(6.12) | 남은·전체 좌석 수는 회차마다 그 회차의 좌석만 센다(같은 작품의 다른 회차, 다른 작품의 회차). 좌석이 없는 회차는 0/0이다(#126) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/WorkRemainingSeatsApiTest.java`) |
+| 작품별 공연 목록(6.12) | 남은 좌석 수를 더해도 다른 API(공연 목록 6.2, 공연 상세 6.3 등)의 응답 모양은 그대로다(기존 모양 테스트가 항목 수까지 본다, #126) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/PerformanceApiTest.java` 등) |
 | 작품 스키마(2.1) | 작품 제목은 작품마다 다르고 빈 값·공백 문자뿐인 값(탭 포함)은 DB가 막는다. 포스터 주소는 같은 출처의 경로만 받고 없어도 된다. 공연은 있는 작품만 가리키고, 공연이 가리키는 작품은 지울 수 없다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/domain/WorkSchemaTest.java`) |
 | 공연 스키마(2.1, 5) | 포스터 주소는 같은 출처의 경로면 저장되고, 다른 출처(`https://`, `//`, `/\`)·상대 경로·빈 값·공백·쿼리는 DB가 막으며, 없어도(NULL) 저장된다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/domain/PerformanceSchemaTest.java`) |
 | 공연(6.3) | 좌석 status는 API 상태다: AVAILABLE·SOLD는 저장 상태 그대로이고 HELD는 실제 선점으로 만든다. 선점 전 단계(#35)의 저장 상태 테스트를 지우지 않고 R3 행('공연 상세는 만료 시각 1초 전까지 HELD, 만료 시각부터 AVAILABLE')의 테스트로 바꿨다(#41) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/performance/api/PerformanceApiTest.java`) |

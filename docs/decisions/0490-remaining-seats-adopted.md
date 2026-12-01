@@ -3,7 +3,7 @@
 - 상태: 채택
 - 날짜: 2026-12-01
 - 결정한 사람: 사람(2026-12-01 메인 세션, Issue #127 '이미 정한 정책'). 로드맵 2 #64 '4단계 다음(선택)'의 마지막 항목을 CGV 앱의 시간표처럼 정했다.
-- 관련: Issue [#127](https://github.com/Rasit-NP/curtain-call/issues/127)(화면), [#126](https://github.com/Rasit-NP/curtain-call/issues/126)(API), 결정 [0343](0343-works-flow-cgv-adopted.md)(남은 좌석 수를 로드맵 선택 항목으로 미룸),
+- 관련: Issue [#127](https://github.com/Rasit-NP/curtain-call/issues/127)(화면), [#126](https://github.com/Rasit-NP/curtain-call/issues/126)(API), 결정 [0480](0480-remaining-seats-adopted.md)(API 쪽 정책), 결정 [0343](0343-works-flow-cgv-adopted.md)(남은 좌석 수를 로드맵 선택 항목으로 미룸),
   [0350](0350-work-switcher-adopted.md)(작품 화면), [0440](0440-realtime-seats-adopted.md)(좌석 선택 화면의 실시간 반영), [0491](0491-remaining-seats-screen.md)(모양·접근성·구현), spec 7.11·8장
 
 ## 결정

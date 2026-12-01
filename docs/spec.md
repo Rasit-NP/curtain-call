@@ -321,7 +321,7 @@ E2E를 돌릴 수 있게 날짜와 상관없이 최소한 다음을 넣는다.
 ```text
 PerformanceSummary { id, title, venue, startsAt, price, posterUrl }
 WorkSummary        { id, title, posterUrl, performances: WorkPerformance[] }
-WorkPerformance    { id, startsAt, venue, price }
+WorkPerformance    { id, startsAt, venue, price, remainingSeats, totalSeats }
 Seat               { id, row, number, gridRow, gridColumn, status }   status: AVAILABLE | HELD | SOLD
 SeatRef            { id, row, number }
 Hold               { id, status, performance: PerformanceSummary, seats: SeatRef[], amount, expiresAt }
@@ -340,6 +340,7 @@ SeatStatus         { id, status }                status: AVAILABLE | HELD | SOLD
 - `PerformanceSummary`의 `title`·`posterUrl`은 그 공연이 가리키는 작품의 제목·포스터다. 같은 작품의 회차는 같은 값이다([결정 0330](decisions/0330-works-adopted.md)).
 - `WorkSummary`는 작품 하나와 그 작품의 시작하지 않은 회차다. `title`·`posterUrl`은 `PerformanceSummary`와 같은 규칙이다.
   `WorkPerformance`는 그 회차의 `id`(좌석 선택 화면과 6.3의 `performanceId`), `startsAt`, `venue`(공연장 이름), `price`(1석 가격)다. 장소와 가격은 회차마다 다를 수 있다.
+  `remainingSeats`는 그 회차의 남은 좌석 수, `totalSeats`는 전체 좌석 수다(0 이상의 정수, 6.12, [결정 0480](decisions/0480-remaining-seats-adopted.md)).
 - 좌석 목록은 `row`, `number` 오름차순이다. `row`는 문자열 코드 포인트 순서, `number`는 숫자 순서다(`A2`가 `A10`보다 앞).
 - `Seat.gridRow`·`gridColumn`은 2.1 '좌석 위치'의 격자 위치다. 화면은 이 값을 CSS Grid의 `grid-row`·`grid-column`에 넣어 그린다.
 - `Hold.status`는 유효한 선점이면 `ACTIVE`, 만료된 선점이면 `EXPIRED`다. 해제·결제된 선점은 응답으로 나오지 않는다(조회하면 404).
@@ -670,6 +671,12 @@ Idempotency-Key: 6f1c2e7a-0b5d-4c1e-9a7f-2d3b4c5e6f70
 - 작품은 첫 회차의 `startsAt` 오름차순(같으면 작품 `id` 오름차순)이다. 시작하지 않은 회차가 없는 작품은 넣지 않는다. 그래서 `performances`는 비어 있지 않다.
 - 작품이 없거나 모든 회차가 시작했으면 `[]`.
 - 목록 경로 하나만 공개다. 이 아래 경로(`/api/works/1` 등)는 없고, 인증이 필요한 경로로 둔다(3.1의 없는 경로 처리, [결정 0332](decisions/0332-works-api-impl.md)).
+- 회차마다 남은 좌석 수와 전체 좌석 수를 준다. 사람이 정했다(Issue [#126](https://github.com/Rasit-NP/curtain-call/issues/126), [결정 0480](decisions/0480-remaining-seats-adopted.md)).
+  - `remainingSeats`: 그 회차의 좌석 중 좌석의 API 상태(2.2)가 `AVAILABLE`인 좌석 수다. 곧 좌석 선택 화면(6.3)에서 '선택 가능'으로 보일 좌석이다.
+    빈 좌석과 만료된 선점(R3)의 좌석은 들고, 유효한 선점의 좌석과 판매된 좌석은 빠진다. 해제한 선점과 취소한 예매(R9)의 좌석은 다시 든다.
+    요청 때의 서버 시계로 판정하므로, 같은 시각의 공연 상세(6.3)에서 `AVAILABLE`인 좌석 수와 같다. 만료 시각과 같은 시각부터 든다(R3).
+  - `totalSeats`: 좌석 상태와 관계없이 그 회차의 좌석 수다. 화면의 '76/100석'에서 100이다(7.11).
+  - 두 값은 응답할 때의 값이다. 작품 화면의 숫자는 실시간으로 바뀌지 않는다(8장). 다른 API(6.2, 6.3, 6.16 등)와 객체의 모양은 그대로다.
 
 ```json
 [
@@ -678,8 +685,8 @@ Idempotency-Key: 6f1c2e7a-0b5d-4c1e-9a7f-2d3b4c5e6f70
     "title": "작은 방의 햄릿",
     "posterUrl": "/posters/small-room-hamlet.svg",
     "performances": [
-      { "id": 11, "startsAt": "2026-12-20T10:30:00Z", "venue": "대학로 커튼홀", "price": 30000 },
-      { "id": 15, "startsAt": "2026-12-21T10:30:00Z", "venue": "대학로 커튼홀", "price": 30000 }
+      { "id": 11, "startsAt": "2026-12-20T10:30:00Z", "venue": "대학로 커튼홀", "price": 30000, "remainingSeats": 76, "totalSeats": 100 },
+      { "id": 15, "startsAt": "2026-12-21T10:30:00Z", "venue": "대학로 커튼홀", "price": 30000, "remainingSeats": 100, "totalSeats": 100 }
     ]
   },
   {
@@ -687,13 +694,13 @@ Idempotency-Key: 6f1c2e7a-0b5d-4c1e-9a7f-2d3b4c5e6f70
     "title": "다락방의 갈매기",
     "posterUrl": "/posters/attic-seagull.svg",
     "performances": [
-      { "id": 12, "startsAt": "2026-12-20T10:30:00Z", "venue": "혜화 다락극장", "price": 25000 }
+      { "id": 12, "startsAt": "2026-12-20T10:30:00Z", "venue": "혜화 다락극장", "price": 25000, "remainingSeats": 0, "totalSeats": 42 }
     ]
   }
 ]
 ```
 
-예시의 두 작품은 첫 회차의 시작 시각이 같아 작품 `id` 순서다.
+예시의 두 작품은 첫 회차의 시작 시각이 같아 작품 `id` 순서다. 회차 12는 남은 좌석이 없다(유효한 선점과 판매된 좌석뿐).
 
 ### 6.13 `POST /api/reservations/{reservationId}/cancel` 예매 취소
 

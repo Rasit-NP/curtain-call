@@ -35,6 +35,17 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
     @Query("select s from Seat s where s.performance.id = :performanceId and s.id in :ids")
     List<Seat> findByPerformanceIdAndIdIn(long performanceId, Collection<Long> ids);
 
+    /**
+     * 공연들의 좌석 수를 (공연, 저장 상태, 좌석을 잡은 선점)별로 센다(작품별 공연 목록의 남은 좌석 수, spec 6.12). 좌석 엔티티를 읽지 않고 쿼리 하나로 센다.
+     * 좌석의 API 상태는 여기서 정하지 않는다: 부르는 쪽이 묶음마다 {@code SeatAvailability}로 판정한다(만료 판정을 SQL에 두 번 두지 않는다).
+     * 좌석이 없는 공연은 결과에 없다.
+     */
+    @Query("""
+            select new com.curtaincall.performance.domain.SeatGroupCount(s.performance.id, s.status, s.holdId, count(s))
+            from Seat s where s.performance.id in :performanceIds
+            group by s.performance.id, s.status, s.holdId""")
+    List<SeatGroupCount> countByPerformanceIdInGroupByStatusAndHoldId(Collection<Long> performanceIds);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from Seat s where s.performance.id = :performanceId and s.id in :ids order by s.id asc")
     List<Seat> lockByPerformanceIdAndIdInOrderById(long performanceId, Collection<Long> ids);

@@ -70,11 +70,13 @@ class WorkApiTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("WorkSummary는 id·title·posterUrl·performances이고, WorkPerformance는 id·startsAt·venue(공연장 이름)·price다")
+    @DisplayName("WorkSummary는 id·title·posterUrl·performances이고, WorkPerformance는 id·startsAt·venue(공연장 이름)·price·remainingSeats·totalSeats다")
     void shape() throws Exception {
         long venue = performances.createVenue("대학로 시험홀");
         long work = performances.createWork("작은 방의 햄릿", "/posters/small-room-hamlet.svg");
         long performance = performances.createPerformanceOfWork(work, venue, STARTS_AT, 30000);
+        performances.addSeat(performance, "A", 1, 1, 1);
+        performances.addSeat(performance, "A", 2, 1, 2, "SOLD");
 
         mockMvc.perform(get(WORKS))
                 .andExpect(status().isOk())
@@ -84,11 +86,13 @@ class WorkApiTest extends IntegrationTest {
                 .andExpect(jsonPath("$[0].title").value("작은 방의 햄릿"))
                 .andExpect(jsonPath("$[0].posterUrl").value("/posters/small-room-hamlet.svg"))
                 .andExpect(jsonPath("$[0].performances", hasSize(1)))
-                .andExpect(jsonPath("$[0].performances[0].*", hasSize(4)))
+                .andExpect(jsonPath("$[0].performances[0].*", hasSize(6)))
                 .andExpect(jsonPath("$[0].performances[0].id").value(performance))
                 .andExpect(jsonPath("$[0].performances[0].startsAt").value("2026-12-20T10:00:00Z"))
                 .andExpect(jsonPath("$[0].performances[0].venue").value("대학로 시험홀"))
-                .andExpect(jsonPath("$[0].performances[0].price").value(30000));
+                .andExpect(jsonPath("$[0].performances[0].price").value(30000))
+                .andExpect(jsonPath("$[0].performances[0].remainingSeats").value(1))
+                .andExpect(jsonPath("$[0].performances[0].totalSeats").value(2));
     }
 
     @Test
