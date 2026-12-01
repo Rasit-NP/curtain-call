@@ -22,6 +22,12 @@ ALTER TABLE payments ADD COLUMN confirm_amount BIGINT;
 ALTER TABLE payments ADD COLUMN response_status INTEGER;
 ALTER TABLE payments ADD COLUMN response_body TEXT;
 
+-- 토스가 결제 취소를 거절한 횟수(결정 0582). 거절 뒤 다시 취소할 때 새 토스 멱등 키(cancel-{결제 id}-{횟수 + 1})로 보낸다.
+-- 같은 키로 보내면 토스가 처음 거절을 되풀이할 수 있다. 전액 취소는 두 번 되지 않으므로(이미 취소된 결제는 토스가 알려 준다) 키를 바꿔도 두 번 환불되지 않는다.
+-- 이미 있는 행과 되돌린 백엔드가 넣는 행은 0이다.
+ALTER TABLE payments ADD COLUMN cancel_declines INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE payments ADD CONSTRAINT ck_payments_cancel_declines_not_negative CHECK (cancel_declines >= 0);
+
 -- 상태: READY(준비함, 승인 전)와 CLOSED(승인 없이 닫힘)를 더한다.
 ALTER TABLE payments DROP CONSTRAINT ck_payments_status;
 ALTER TABLE payments ADD CONSTRAINT ck_payments_status

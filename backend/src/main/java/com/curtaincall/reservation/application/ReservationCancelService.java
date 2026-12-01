@@ -67,12 +67,12 @@ public class ReservationCancelService {
      * 409는 토스 결제 취소를 부르지 않는다. 승인되면 예매 CANCELED(+취소 시각), 좌석 AVAILABLE, 결제 REFUNDED이고 선점은 PAID 그대로다(spec 2.3).
      */
     @Transactional
-    public void cancel(long userId, long reservationId) {
+    public CancelOutcome cancel(long userId, long reservationId) {
         Reservation reservation = reservationRepository.lockById(reservationId)
                 .filter(found -> found.getUserId() == userId)
                 .orElseThrow(ReservationQueryService::reservationNotFound);
         if (reservation.isCanceled()) {
-            return;
+            return CancelOutcome.CANCELED;
         }
         List<Seat> seats = seatRepository.lockByPerformanceIdAndIdInOrderById(reservation.getPerformanceId(), reservation.getSeatIds());
 
@@ -90,25 +90,39 @@ public class ReservationCancelService {
         // 환불은 그 예매의 결제(결제한 사용자)로 한다. 선물받은 예매(R10)를 받는 사람이 취소해도 결제한 보낸 사람에게 환불한다(spec 6.7.3, 결정 0402).
         Payment payment = paymentRepository.findByReservationId(reservation.getId())
                 .orElseThrow(() -> new IllegalStateException("예매의 승인된 결제가 없다: " + reservation.getId()));
-        refund(payment);
+        if (!refund(payment)) {
+            // 토스가 취소를 거절했다. 예매·좌석·결제는 그대로 두고, 다음 취소가 새 토스 멱등 키로 보내도록 거절 횟수만 남겨 커밋한다(결정 0582).
+            payment.recordCancelDecline();
+            return CancelOutcome.REFUND_DECLINED;
+        }
 
         reservation.cancel(now);
         seats.forEach(Seat::cancelSale);
         payment.refund();
         // 좌석 알림(R11): 같은 트랜잭션 안의 NOTIFY라 취소가 커밋되어야 전해진다(환불 거절·거부는 좌석이 그대로라 보내지 않는다).
         seatChangeNotifier.seatsChanged(reservation.getPerformanceId(), seats.stream().map(Seat::getId).toList());
+        return CancelOutcome.CANCELED;
+    }
+
+    /** 취소 요청의 결과. 컨트롤러가 {@link #REFUND_DECLINED}를 402 REFUND_FAILED로 응답한다. */
+    public enum CancelOutcome {
+        /** 취소함(이미 취소한 예매 포함, 204). */
+        CANCELED,
+        /** 토스가 결제 취소를 거절함(402 REFUND_FAILED). 예매·좌석·결제는 그대로이고 거절 횟수만 커밋했다. */
+        REFUND_DECLINED
     }
 
     /**
      * 결제 금액 전액을 환불한다(spec 6.7.3). 토스 결제(결제 키가 있음)면 토스 결제 취소(전액, 토스 멱등 키 {@code cancel-{결제 id}})를 부르고,
      * 예전 결제(토스로 바꾸기 전의 모의 결제, 결제 키 없음)면 토스를 부르지 않고 곧바로 환불 승인으로 본다(결정 0570의 4번).
      *
-     * @throws ApiException 402 REFUND_FAILED(토스가 취소를 거절함), 502 PAYMENT_GATEWAY_ERROR(결과를 모름). 둘 다 트랜잭션을 되돌려 예매·좌석·결제는 그대로다.
+     * @return 환불이 승인됐으면 true, 토스가 취소를 거절했으면 false
+     * @throws ApiException 502 PAYMENT_GATEWAY_ERROR(결과를 모름). 트랜잭션을 되돌려 예매·좌석·결제는 그대로다.
      */
-    private void refund(Payment payment) {
+    private boolean refund(Payment payment) {
         Optional<String> paymentKey = payment.tossPaymentKey();
         if (paymentKey.isEmpty()) {
-            return;
+            return true;
         }
         TossPayments.CancelResult result;
         try {
@@ -116,8 +130,6 @@ public class ReservationCancelService {
         } catch (PaymentGatewayException e) {
             throw new ApiException(ErrorCode.PAYMENT_GATEWAY_ERROR, e);
         }
-        if (result == TossPayments.CancelResult.DECLINED) {
-            throw new ApiException(ErrorCode.REFUND_FAILED);
-        }
+        return result == TossPayments.CancelResult.CANCELED;
     }
 }

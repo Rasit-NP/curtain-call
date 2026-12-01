@@ -76,6 +76,9 @@ public class Payment {
     @Column(name = "response_body")
     private @Nullable String responseBody;
 
+    @Column(name = "cancel_declines", nullable = false)
+    private int cancelDeclines;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -192,7 +195,9 @@ public class Payment {
     }
 
     /**
-     * 토스 결제 취소의 멱등 키 {@code cancel-{결제 id}}(결정 0571의 4번). 결제 하나는 한 번만 전액 취소되므로(예매 취소 또는 주문 정리) 이 값이 '그 취소'를 가리킨다.
+     * 토스 결제 취소의 멱등 키(결정 0571의 4번, 0582): 처음은 {@code cancel-{결제 id}}, 토스가 거절한 뒤에는 {@code cancel-{결제 id}-2}, {@code -3} …이다.
+     * 결과를 모를 때(502)는 거절 횟수가 그대로라 같은 키로 다시 보내 토스에서 두 번 취소되지 않는다. 거절은 토스가 처리해 답한 결과라 새 키로 다시 보내고,
+     * 전액 취소는 한 번만 되므로(이미 취소된 결제는 토스가 알려 준다) 두 번 환불되지 않는다.
      *
      * @throws IllegalStateException 저장 전(id 없음)
      */
@@ -200,7 +205,12 @@ public class Payment {
         if (id == null) {
             throw new IllegalStateException("저장하지 않은 결제다");
         }
-        return CANCEL_KEY_PREFIX + id;
+        return CANCEL_KEY_PREFIX + id + (cancelDeclines == 0 ? "" : "-" + (cancelDeclines + 1));
+    }
+
+    /** 토스가 이 결제의 취소를 거절했다(결정 0582). 다음 취소는 새 토스 멱등 키로 보낸다. 결제의 상태는 바꾸지 않는다. */
+    public void recordCancelDecline() {
+        cancelDeclines++;
     }
 
     private void requireReady(String action) {

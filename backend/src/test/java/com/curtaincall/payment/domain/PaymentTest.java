@@ -49,6 +49,21 @@ class PaymentTest {
     }
 
     @Test
+    @DisplayName("토스가 결제 취소를 거절하면 다음 취소는 새 토스 멱등 키 cancel-{결제 id}-2, -3 …으로 보낸다(거절이 되풀이되지 않게, 결정 0582)")
+    void cancelKeyChangesAfterDecline() throws Exception {
+        Payment payment = ready();
+        java.lang.reflect.Field id = Payment.class.getDeclaredField("id");
+        id.setAccessible(true);
+        id.set(payment, 9L);
+
+        assertThat(payment.cancelIdempotencyKey()).isEqualTo("cancel-9");
+        payment.recordCancelDecline();
+        assertThat(payment.cancelIdempotencyKey()).isEqualTo("cancel-9-2");
+        payment.recordCancelDecline();
+        assertThat(payment.cancelIdempotencyKey()).isEqualTo("cancel-9-3");
+    }
+
+    @Test
     @DisplayName("승인되면 SUCCEEDED와 토스 결제 키·승인 시각·예매가 남는다")
     void approve() {
         Payment payment = ready();

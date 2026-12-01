@@ -154,7 +154,7 @@ class ReservationCancelApiTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("R9: 토스가 결제 취소를 거절하면 402 REFUND_FAILED이고 예매·좌석·결제는 그대로이며(내 예매에 남고 좌석은 SOLD), 다시 취소하면 승인될 수 있다")
+    @DisplayName("R9: 토스가 결제 취소를 거절하면 402 REFUND_FAILED이고 예매·좌석·결제는 그대로이며(내 예매에 남고 좌석은 SOLD), 다시 취소하면 새 토스 멱등 키로 보내 승인될 수 있다")
     void declinedRefundKeepsReservationAndCanBeRetried() throws Exception {
         long reservation = reserve(alice, a1, a2);
         toss.cancels().declineNext();
@@ -167,6 +167,11 @@ class ReservationCancelApiTest extends IntegrationTest {
         mockMvc.perform(cancel(alice, reservation)).andExpect(status().isNoContent());
 
         assertThat(toss.cancels().callCount()).isEqualTo(2);
+        // 거절 뒤에는 새 토스 멱등 키로 보낸다. 같은 키면 토스가 처음 거절을 되풀이할 수 있다(결정 0582).
+        Object paymentId = payments.paymentRowOfReservation(reservation).get("id");
+        assertThat(toss.cancels().requests()).extracting(CancelRequest::idempotencyKey)
+                .containsExactly("cancel-" + paymentId, "cancel-" + paymentId + "-2");
+        assertThat(toss.cancels().processedCount()).isEqualTo(2);
         assertThat(payments.reservationStatus(reservation)).isEqualTo("CANCELED");
         assertThat(payments.paymentStatusOfReservation(reservation)).isEqualTo("REFUNDED");
         assertThat(holds.seatStatus(a1)).isEqualTo("AVAILABLE");
