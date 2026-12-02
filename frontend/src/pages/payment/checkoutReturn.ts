@@ -22,7 +22,7 @@ const AMOUNT = /^[1-9][0-9]*$/;
 
 /** 주소의 쿼리(location.search)에서 결제창 결과를 읽는다. */
 export function checkoutReturnOf(search: string): CheckoutReturn | null {
-  const params = new URLSearchParams(search);
+  const params = new URLSearchParams(joinAppendedQuery(search));
   const result = params.get(PAYMENT_RESULT_PARAM);
   if (result === 'fail') return { kind: 'fail', code: params.get('code') };
   if (result !== 'success') return null;
@@ -32,6 +32,16 @@ export function checkoutReturnOf(search: string): CheckoutReturn | null {
   // 결제창은 언제나 세 값을 붙인다. 없거나 금액이 숫자가 아니면 주소를 손으로 고친 것이라 승인을 보내지 않는다.
   if (!orderId || !paymentKey || amount === null || !AMOUNT.test(amount)) return { kind: 'success', confirm: null };
   return { kind: 'success', confirm: { orderId, paymentKey, amount: Number(amount) } };
+}
+
+/**
+ * 돌아올 주소에는 이미 쿼리(?payment=…)가 있다. 결제창이 결과 값을 '&'가 아니라 '?'로 이어 붙여도(…?payment=success?paymentKey=…) 읽도록
+ * 첫 '?' 뒤의 '?'를 '&'로 바꾼다. 토스 문서는 쿼리가 있는 주소에 어떻게 붙이는지 적지 않았다(결정 0592).
+ * 값 안의 '?'는 인코딩돼(%3F) 오므로 바뀌지 않는다.
+ */
+function joinAppendedQuery(search: string): string {
+  const query = search.startsWith('?') ? search.slice(1) : search;
+  return query.replaceAll('?', '&');
 }
 
 /** 결제창에 넘기는 돌아올 주소(이 사이트의 절대 주소). 결제창이 그 뒤에 결과 값을 붙인다. */

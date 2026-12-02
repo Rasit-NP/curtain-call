@@ -32,6 +32,7 @@ import {
 } from '../../test/handlers';
 import { expectDecorativePoster, posterIn } from '../../test/poster';
 import { renderApp } from '../../test/renderApp';
+import { TOSS_LOAD_TIMEOUT_MS } from './tossCheckout';
 import { server } from '../../test/server';
 
 // 토스 결제창 SDK(npm @tosspayments/tosspayments-sdk)는 흉내 낸다. 실제 토스 스크립트를 불러오지 않는다(결정 0573).
@@ -666,6 +667,34 @@ describe('결제 화면: 토스 결제창', () => {
     expect(payButton()).toBeEnabled();
   });
 
+  it('SDK를 불러오는 것이 10초 안에 끝나지 않으면 결제 서비스 응답 없음 문구를 보여 주고, "결제하기"를 다시 누를 수 있으며 떠날 수 있다(늦게 불러와도 결제창을 열지 않는다)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    let finishLoading!: () => void;
+    toss.loadTossPayments.mockImplementation(
+      () => new Promise((resolve) => (finishLoading = () => resolve({ payment: toss.payment }))),
+    );
+    server.use(reservationsHandler([]));
+    const released = releases();
+    const { user } = await openPage(PAGE_PATH, hold(), { advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+    prepares(prepared(tossPrepared));
+
+    await user.click(payButton());
+    await waitFor(() => expect(toss.loadTossPayments).toHaveBeenCalledTimes(1));
+    await act(() => vi.advanceTimersByTimeAsync(TOSS_LOAD_TIMEOUT_MS));
+
+    expect(page().getByRole('alert')).toHaveTextContent(MESSAGE.PAYMENT_GATEWAY_ERROR);
+    expect(page().queryByText(PROCESSING)).not.toBeInTheDocument();
+    expect(payButton()).toBeEnabled();
+
+    await act(async () => finishLoading());
+    expect(toss.requestPayment).not.toHaveBeenCalled();
+
+    await user.click(header().getByRole('link', { name: '내 예매' }));
+
+    await screen.findByRole('heading', { level: 1, name: '내 예매' });
+    expect(released).toEqual(['31']);
+  });
+
   it.each(['USER_CANCEL', 'PAY_PROCESS_CANCELED'])(
     '결제창을 여는 호출이 구매자 취소(%s)로 끝나면 오류가 아니라 "결제를 취소했습니다."를 보여 준다',
     async (code) => {
@@ -731,6 +760,15 @@ describe('결제 화면: 결제창에서 돌아옴(성공 주소)', () => {
 
     await page().findByRole('heading', { level: 1, name: '예매 완료' });
     expectDecorativePoster(screen.getByRole('main'), DEFAULT_POSTER_URL);
+  });
+
+  it('결제창이 이미 쿼리가 있는 돌아올 주소에 값을 "?"로 이어 붙여도(…?payment=success?paymentKey=…) 세 값을 읽어 승인을 보낸다', async () => {
+    const requests = confirms(() => HttpResponse.json(approved, { status: 201 }));
+    const { router } = await openPage(`${PAGE_PATH}?payment=success?paymentKey=${PAYMENT_KEY}&orderId=${ORDER_ID}&amount=60000`);
+
+    expect(await page().findByRole('heading', { level: 1, name: '예매 완료' })).toBeInTheDocument();
+    expect(requests.map((request) => request.body)).toEqual([CONFIRM_BODY]);
+    await waitFor(() => expect(router.state.location.search).toBe(''));
   });
 
   it('승인 요청 중에는 "결제하기"와 "뒤로 가기"를 누를 수 없고 "결제를 처리하는 중입니다."를 보여 준다', async () => {
@@ -913,6 +951,13 @@ describe('결제 화면: 결제창에서 돌아옴(실패 주소)', () => {
     expect(payButton()).toBeEnabled();
     await waitFor(() => expect(router.state.location.search).toBe(''));
     expect(router.state.historyAction).toBe('REPLACE');
+  });
+
+  it('결제창이 실패 주소에 값을 "?"로 이어 붙여도(…?payment=fail?code=PAY_PROCESS_CANCELED…) 결제 취소로 읽는다', async () => {
+    await openPage(`${PAGE_PATH}?payment=fail?code=PAY_PROCESS_CANCELED&message=x`);
+
+    expect(page().getByRole('status')).toHaveTextContent(CANCELED);
+    expect(page().queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it.each([

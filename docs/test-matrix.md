@@ -881,6 +881,8 @@ R1~R11에 직접 속하지 않지만 명세에 정한 동작이다. 테스트 �
 | 결제 화면(7.3, 결정 0574) | gateway가 FAKE면 토스 SDK를 불러오지 않고 가짜 결제창(제목 '가짜 결제창', 안내, 주문 이름, 금액, '승인'·'카드 거절'·'결제 취소')을 열고, 세 버튼과 Esc가 정한 값을 붙여 돌아올 주소로 간다 | 프론트 | 작성(`frontend/src/pages/payment/PaymentPage.test.tsx`) |
 | 결제 화면(7.3, 결정 0574) | 토스 SDK를 불러오지 못하거나 결제창 열기가 오류로 끝나면 PAYMENT_GATEWAY_ERROR 문구를 보여 주고 '결제하기'를 다시 누를 수 있다 | 프론트 | 작성(`frontend/src/pages/payment/PaymentPage.test.tsx`) |
 | 결제 화면(7.3, 결정 0590) | 토스 결제창을 여는 호출이 구매자 취소(USER_CANCEL, PAY_PROCESS_CANCELED)로 끝나면 결제창을 열지 못한 것이 아니라 '결제를 취소했습니다.'이고, TOSS인데 clientKey가 없으면 SDK를 부르지 않고 PAYMENT_GATEWAY_ERROR 문구다 | 프론트 | 작성(`frontend/src/pages/payment/PaymentPage.test.tsx`) |
+| 결제 화면(7.3, 결정 0592) | 토스 SDK를 10초 안에 불러오지 못하면 PAYMENT_GATEWAY_ERROR 문구를 보여 주고 '결제하기'를 다시 누를 수 있으며 떠날 수 있고, 늦게 불러와도 결제창을 열지 않는다 | 프론트 | 작성(`frontend/src/pages/payment/PaymentPage.test.tsx`) |
+| 결제 화면(7.3, 결정 0592) | 결제창이 이미 쿼리가 있는 돌아올 주소에 결과를 '?'로 이어 붙여도(성공·실패) 결과를 읽는다 | 프론트 | 작성(`frontend/src/pages/payment/PaymentPage.test.tsx`) |
 | 결제 화면(7.3, #145) | 결제 준비 응답 409 HOLD_EXPIRED·409 PERFORMANCE_STARTED·404·그 밖의 오류와 응답 없음을 지금 결제 응답과 같게 처리한다 | 프론트 | 작성(`frontend/src/pages/payment/PaymentPage.test.tsx`) |
 | 결제 화면(7.3, #145) | 성공으로 돌아오면 버튼을 누르지 않아도 승인을 한 번만 보내고(StrictMode에서도), 201이면 예매 완료를 보여 주며(선점 조회가 404여도), 처리 뒤 주소에서 결과를 지운다(replace, 해제 요청 없음). 세 값 중 하나라도 없으면 승인을 보내지 않는다 | 프론트 | 작성(`frontend/src/pages/payment/PaymentPage.test.tsx`) |
 | 결제 화면(7.3, #145) | 승인 응답 402면 PAYMENT_FAILED 문구, 404·409 PERFORMANCE_STARTED는 결제 준비와 같게, 400이면 code 문구이고 '결제하기'로 새 주문을 준비할 수 있다 | 프론트 | 작성(`frontend/src/pages/payment/PaymentPage.test.tsx`) |
