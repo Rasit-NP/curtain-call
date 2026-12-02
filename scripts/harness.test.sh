@@ -1301,14 +1301,14 @@ EOF
 test_prod_compose_waits_for_db_and_opens_only_web() {
   local svc block deps
   [ -f "$COMPOSE_PROD" ] || fail "deploy/compose.prod.yaml이 없음" || return 1
-  for svc in db backend web; do
+  for svc in db redis backend web; do
     block="$(yaml_block "$COMPOSE_PROD" 2 "$svc")"
     [ -n "$block" ] || fail "서비스 ${svc}가 없음" || return 1
     # 시작에 실패하거나 메모리가 모자라 끝나도 다시 띄운다(결정 0214).
     printf '%s\n' "$block" | grep -qE '^    restart:[[:space:]]*(unless-stopped|always)[[:space:]]*$' ||
       fail "${svc}에 재시작 정책(unless-stopped 또는 always)이 없음" || return 1
     if [ "$svc" != web ] && printf '%s\n' "$block" | grep -qE '^    (ports|network_mode):'; then
-      fail "${svc}가 바깥에 포트를 연다(백엔드·DB는 열지 않는다, 결정 0210)"
+      fail "${svc}가 바깥에 포트를 연다(백엔드·DB·Redis는 열지 않는다, 결정 0210·0612)"
       return 1
     fi
   done
@@ -1332,6 +1332,34 @@ test_prod_compose_waits_for_db_and_opens_only_web() {
     fail "CURTAINCALL_ENVIRONMENT를 web 밖에서도 씀"
     return 1
   fi
+}
+
+test_prod_compose_runs_redis_for_queue() {
+  local block deps cmd
+  [ -f "$COMPOSE_PROD" ] || fail "deploy/compose.prod.yaml이 없음" || return 1
+  block="$(yaml_block "$COMPOSE_PROD" 2 redis | grep -vE '^[[:space:]]*#')"
+  [ -n "$block" ] || fail "서비스 redis가 없음(대기열 저장소, 결정 0612)" || return 1
+  # 판과 다이제스트로 고정한다(DB 이미지와 같은 방식). 서버가 Docker Hub에서 받는다.
+  printf '%s\n' "$block" | grep -qE '^    image:[[:space:]]*redis:[0-9]+\.[0-9]+\.[0-9]+[^@[:space:]]*@sha256:[0-9a-f]{64}[[:space:]]*$' ||
+    fail "redis 이미지가 판과 다이제스트로 고정돼 있지 않음" || return 1
+  # 다시 시작해도 줄과 입장을 남긴다(AOF, 1초마다 기록, 데이터 폴더는 볼륨). 메모리 64MB, 넘치면 내보내지 않고 쓰기를 거절한다(결정 0610의 6번·0612).
+  cmd="$(printf '%s\n' "$block" | grep -E '^    command:')"
+  for want in '--appendonly yes' '--appendfsync everysec' '--maxmemory 64mb' '--maxmemory-policy noeviction'; do
+    printf '%s\n' "$cmd" | tr -d '[]",' | tr -s ' ' | grep -qF -- "$want" || fail "redis command에 '${want}'가 없음" || return 1
+  done
+  printf '%s\n' "$block" | grep -qE '^      - redis-data:/data[[:space:]]*$' || fail "redis의 데이터 폴더(/data)가 볼륨 redis-data에 있지 않음" || return 1
+  grep -qE '^  redis-data:' "$COMPOSE_PROD" || fail "볼륨 redis-data가 정의돼 있지 않음" || return 1
+  # 비밀번호를 두지 않는다(사람이 정함, 결정 0610의 10번). 내부 망에만 있고 포트를 열지 않는다(위 시험).
+  if printf '%s\n' "$block" | grep -qiE 'requirepass|REDIS_PASSWORD'; then
+    fail "redis에 비밀번호를 둔다(두지 않기로 했다, 결정 0610의 10번)"
+    return 1
+  fi
+  printf '%s\n' "$block" | grep -qE 'redis-cli.*ping' || fail "redis의 상태 확인이 redis-cli ping이 아님" || return 1
+  printf '%s\n' "$block" | grep -qE '^    logging:[[:space:]]*\*logging[[:space:]]*$' || fail "redis 로그가 10MB × 3개 설정(*logging)을 쓰지 않음" || return 1
+  # 백엔드는 Redis 상태 확인이 통과한 뒤 시작한다.
+  deps="$(yaml_block "$COMPOSE_PROD" 2 backend | awk '/^    depends_on:/ { d = 1; next } d && /^    [^ ]/ { exit } d')"
+  printf '%s\n' "$deps" | grep -A2 -E '^      redis:' | grep -qE 'condition:[[:space:]]*service_healthy' ||
+    fail "backend가 redis의 service_healthy를 기다리지 않음" || return 1
 }
 
 test_prod_compose_passes_toss_keys_only_to_backend() {
@@ -1926,6 +1954,7 @@ run_test "배포 잡: CD에서 verify가 통과한 뒤 운영(deploy)은 main pu
 run_test "배포 잡: 운영과 스테이징 배포 잡은 대상(DEPLOY_TARGET) 한 줄 말고 단계가 같다" test_deploy_jobs_same_steps
 run_test "배포 잡: 비밀값과 환경 변수는 CD 워크플로의 두 배포 잡에서만 쓴다(검증 잡과 다른 워크플로는 쓰지 않는다)" test_secrets_only_in_deploy_job
 run_test "운영 Compose: 백엔드는 DB 상태 확인(pg_isready)을 기다리고, 모두 재시작 정책이 있으며, 바깥에는 웹(80·443)만 열고, 서버 종류(없으면 production)는 웹만 받는다" test_prod_compose_waits_for_db_and_opens_only_web
+run_test "운영 Compose: 대기열 Redis는 판·다이제스트 고정, AOF(1초마다)·64MB·쓰기 거절, 데이터 볼륨, 비밀번호 없음, 상태 확인과 로그 제한이 있고, 백엔드는 그 상태 확인을 기다린다" test_prod_compose_runs_redis_for_queue
 run_test "운영 Compose: 토스 테스트 키 둘은 백엔드에만 서버 .env에서 넘기고(기본값 없음), 없으면 문서 위치를 알리며 멈춘다" test_prod_compose_passes_toss_keys_only_to_backend
 run_test "서버 준비 스크립트: 새 .env에는 도메인·서버 종류·무작위 비밀값만 쓰고(토스 키 줄 없음, 600) 값은 출력하지 않으며, 토스 키 두 이름을 알린다. 다시 실행해도 그대로다" test_setup_server_creates_env_without_toss_keys
 run_test "서버 준비 스크립트: 다시 실행하면 도메인만 제자리에서 바꾸고 비밀값·사람이 더한 토스 키는 한 바이트도 바꾸지 않으며, 키가 다 있으면 알리지 않는다" test_setup_server_rerun_keeps_secrets_and_toss_keys

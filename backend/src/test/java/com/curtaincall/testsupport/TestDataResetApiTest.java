@@ -32,6 +32,7 @@ import com.curtaincall.seatevent.application.SeatEventSink;
 import com.curtaincall.support.HoldRequests;
 import com.curtaincall.support.IntegrationTest;
 import com.curtaincall.support.PaymentRequests;
+import com.curtaincall.support.QueueRequests;
 import com.curtaincall.support.SeedFiles;
 import com.curtaincall.support.TestPerformances;
 import com.jayway.jsonpath.JsonPath;
@@ -140,6 +141,26 @@ class TestDataResetApiTest extends IntegrationTest {
             assertThat(count(table)).as("초기화 뒤 %s", table).isZero();
         }
         assertThat(seedContents()).isEqualTo(initialSeed);
+    }
+
+    @Test
+    @DisplayName("초기화하면 Redis의 대기열 키도 지워진다(초기화 전의 줄과 입장이 남지 않는다, spec 6.9)")
+    void resetClearsQueue() throws Exception {
+        List<Number> ids = JsonPath.read(mockMvc.perform(get("/api/performances")).andReturn().getResponse().getContentAsString(), "$[*].id");
+        long first = ids.getFirst().longValue();
+        long second = ids.getLast().longValue();
+        long user = jdbcTemplate.queryForObject("SELECT min(id) FROM users", Long.class);
+        mockMvc.perform(QueueRequests.enter(user, first)).andExpect(status().isOk());
+        testQueues.admit(second, user);
+        assertThat(testQueues.countKeys()).isPositive();
+
+        mockMvc.perform(post(RESET)).andExpect(status().isNoContent());
+
+        assertThat(testQueues.countKeys()).isZero();
+        long reseeded = JsonPath.<List<Number>>read(mockMvc.perform(get("/api/performances")).andReturn().getResponse().getContentAsString(),
+                "$[*].id").getFirst().longValue();
+        long reseededUser = jdbcTemplate.queryForObject("SELECT min(id) FROM users", Long.class);
+        mockMvc.perform(QueueRequests.check(reseededUser, reseeded)).andExpect(status().isNotFound());
     }
 
     @Test

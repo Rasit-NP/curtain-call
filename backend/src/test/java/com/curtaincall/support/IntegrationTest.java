@@ -73,6 +73,10 @@ public abstract class IntegrationTest {
     @Autowired
     protected TestQueues testQueues;
 
+    /** 대기열 저장소. 선점의 입장 확인을 멈출 수 있다({@link ControllableQueueStore#pauseNextAdmission()}). */
+    @Autowired
+    protected ControllableQueueStore queueStore;
+
     /** 가짜 토스(spec 6.7.2). 승인({@code toss.confirms()}), 결제 취소({@code toss.cancels()}), 조회({@code toss.lookups()})의 조작과 기록. */
     @Autowired
     protected FakeTossPayments toss;
@@ -108,6 +112,7 @@ public abstract class IntegrationTest {
         clock.reset();
         toss.reset();
         databaseCleaner.truncateAllTables();
+        queueStore.reset();
         testQueues.clear();
         HoldRequests.useAdmission(testQueues::admit);
     }
