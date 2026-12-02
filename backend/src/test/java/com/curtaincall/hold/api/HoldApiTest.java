@@ -296,6 +296,7 @@ class HoldApiTest extends IntegrationTest {
                 .content(body(performance, a1))), 401, "AUTH_REQUIRED");
         assertThat(holds.countHolds()).isZero();
 
+        admit(alice, performance);
         MvcResult created = mockMvc.perform(post("/api/holds")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -315,6 +316,7 @@ class HoldApiTest extends IntegrationTest {
                 .andReturn();
         String token = JsonPath.read(login.getResponse().getContentAsString(), "$.accessToken");
 
+        admit(alice, performance);
         MvcResult created = mockMvc.perform(post("/api/holds")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)

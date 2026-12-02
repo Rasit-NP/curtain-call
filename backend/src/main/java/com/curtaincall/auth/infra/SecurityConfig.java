@@ -19,7 +19,7 @@ import jakarta.servlet.DispatcherType;
  * 보안 설정(spec 3.1, 4, 6.9, R6). 인증 필터를 직접 만들지 않고 OAuth2 Resource Server의 JWT 지원을 쓴다.
  *
  * <ul>
- *   <li>인증 없이 열리는 경로: POST /api/auth/login, POST /api/auth/signup, GET /api/performances/**, GET /api/works, GET /actuator/health.
+ *   <li>인증 없이 열리는 경로: POST /api/auth/login, POST /api/auth/signup, GET /api/performances/**(대기열 /api/performances/{id}/queue는 빼고), GET /api/works, GET /actuator/health.
  *       GET /api/works는 목록 경로 하나만 연다(그 아래 경로는 없고, 열지 않는다. 결정 0332).
  *       e2e 프로필에서만 POST /api/test-support/reset도 연다. 나머지는 모두 인증이 필요하다.</li>
  *   <li>토큰이 없거나 잘못되면(공개 경로에 잘못된 토큰을 붙인 경우 포함) {@link AuthRequiredEntryPoint}가 401 AUTH_REQUIRED.</li>
@@ -34,6 +34,7 @@ import jakarta.servlet.DispatcherType;
 public class SecurityConfig {
 
     static final String E2E_RESET_PATH = "/api/test-support/reset";
+    static final String QUEUE_PATH = "/api/performances/*/queue";
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, AuthRequiredEntryPoint entryPoint, Environment environment)
@@ -48,6 +49,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> {
                     auth.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll();
                     auth.requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/signup").permitAll();
+                    // 대기열(spec 6.17, R6)은 GET도 로그인이 필요하다. 아래 공개 경로 GET /api/performances/**보다 먼저 둔다.
+                    auth.requestMatchers(QUEUE_PATH).authenticated();
                     auth.requestMatchers(HttpMethod.GET, "/api/performances/**", "/api/works", "/actuator/health").permitAll();
                     if (e2e) {
                         auth.requestMatchers(HttpMethod.POST, E2E_RESET_PATH).permitAll();
