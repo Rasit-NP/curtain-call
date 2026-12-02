@@ -623,7 +623,7 @@ SeatStatus         { id, status }                status: AVAILABLE | HELD | SOLD
 - 승인되면 좌석은 `SOLD`, 선점은 `PAID`, 결제는 `SUCCEEDED`가 되고 예매가 생긴다(2.3). 토스 응답이 `DONE`이고 금액·주문 번호가 저장한 값과 같을 때만 승인으로 본다.
 - 토스 응답을 우리 응답으로 바꾸는 규칙(키 문제는 `500 INTERNAL_ERROR` 등)은 [결정 0571](decisions/0571-toss-integration-details.md)의 5번이다. 같은 요청이 토스에서 아직 처리 중이라는 응답과
   승인이 아닌 2xx(상태가 다르거나 주문 번호·금액이 다름)는 결과를 모름(`502`)으로 본다([결정 0581](decisions/0581-toss-integration-impl.md)). 거절로 저장하면 토스가 끝내 승인한 결제를 놓친다.
-- 새 오류 코드 `502 PAYMENT_GATEWAY_ERROR`는 이 명세(Issue #145)에서 정했다. 루트 `CLAUDE.md` 'API 오류 코드' 표, 백엔드 `ErrorCode`, 프론트엔드 문구 파일(7.6)에는 백엔드 Issue가 함께 더한다.
+- 새 오류 코드 `502 PAYMENT_GATEWAY_ERROR`는 이 명세(Issue #145)에서 정했다. 루트 `CLAUDE.md` 'API 오류 코드' 표, 백엔드 `ErrorCode`, 프론트엔드 문구 파일(7.6)에는 백엔드 Issue #147이 함께 더했다.
   본문에 `code`가 있는 502이므로 화면은 '응답 없음'(7.5)이 아니라 이 코드의 문구로 처리한다.
 
 #### 6.7.1 멱등 키: 주문 번호(R5)
@@ -832,7 +832,7 @@ SeatStatus         { id, status }                status: AVAILABLE | HELD | SOLD
 | 8 | 502 | `PAYMENT_GATEWAY_ERROR` | 토스가 응답하지 않거나 토스 쪽 오류라 취소 결과를 모름(6.7.3). 예매와 좌석은 그대로다. 다시 취소하면 같은 토스 취소로 맞춰진다 |
 
 4~8번의 현재 시각은 같은 값이고, 잠금(2.4)을 모두 건 뒤에 읽는다(결제 6.7과 같다). 환불이 승인되면 예매는 `CANCELED`, 좌석은 `AVAILABLE`, 결제는 `REFUNDED`가 된다(2.3).
-8번의 새 오류 코드는 결제 승인(6.7)과 같은 코드이고, 백엔드 Issue가 오류 코드 표에 더한다.
+8번의 새 오류 코드는 결제 승인(6.7)과 같은 코드이고, 백엔드 Issue #147이 오류 코드 표에 더했다.
 
 - 오류 응답의 모양은 다른 엔드포인트와 같다(3.1). 예: `{ "status": 409, "code": "CANCEL_DEADLINE_PASSED", "detail": "공연 시작 20분 전부터는 현장에서만 취소할 수 있습니다." }`
 - 새 오류 코드 두 개(`402 REFUND_FAILED`, `409 CANCEL_DEADLINE_PASSED`)는 이 명세(Issue #102)에서 정하고, 루트 `CLAUDE.md` 'API 오류 코드' 표,
@@ -1257,7 +1257,7 @@ data: {}
 | `INVALID_CREDENTIALS` | 아이디 또는 비밀번호가 올바르지 않습니다. |
 | `AUTH_REQUIRED` | 로그인이 필요합니다. (로그인 화면으로 보내면서 로그인 화면에만 보여 준다. 요청한 화면에는 그리지 않는다) |
 | `PAYMENT_FAILED` | 결제가 승인되지 않았습니다. 다시 시도해 주세요. |
-| `PAYMENT_GATEWAY_ERROR` | 결제 서비스에서 응답을 받지 못했습니다. 잠시 후 다시 시도해 주세요. (Issue #145에서 정함. 오류 코드 표와 문구 파일에는 2단계 백엔드 Issue가 더한다) |
+| `PAYMENT_GATEWAY_ERROR` | 결제 서비스에서 응답을 받지 못했습니다. 잠시 후 다시 시도해 주세요. (Issue #145에서 정함. 오류 코드 표와 문구 파일에는 백엔드 Issue #147이 더했다) |
 | `REFUND_FAILED` | 환불이 처리되지 않아 예매를 취소하지 못했습니다. 다시 시도해 주세요. |
 | `NOT_FOUND` | 요청한 정보를 찾을 수 없습니다. |
 | `SEAT_ALREADY_HELD` | 이미 다른 고객이 선택한 좌석입니다. 다른 좌석을 선택해 주세요. |
