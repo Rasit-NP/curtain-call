@@ -72,6 +72,7 @@ const MESSAGE = {
   PERFORMANCE_STARTED: '이미 시작된 공연이라 예매할 수 없습니다.',
   NOT_FOUND: '요청한 정보를 찾을 수 없습니다.',
   REFUND_FAILED: '환불이 처리되지 않아 예매를 취소하지 못했습니다. 다시 시도해 주세요.',
+  PAYMENT_GATEWAY_ERROR: '결제 서비스에서 응답을 받지 못했습니다. 잠시 후 다시 시도해 주세요.',
   INVALID_INPUT: '입력한 내용을 확인해 주세요.',
   INTERNAL_ERROR: '일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.',
   NO_RESPONSE: '서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.',
@@ -610,6 +611,26 @@ describe('예매 상세 화면: 취소 응답별 처리', () => {
 
     expect(await page().findByRole('heading', { level: 1, name: '내 예매' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/reservations');
+    expect(requests).toHaveLength(2);
+  });
+
+  it('R9: 취소 응답이 502 PAYMENT_GATEWAY_ERROR(토스 결제 취소의 결과 모름)면 확인 창을 닫고 그 문구를 보여 주며, 예매 상세에 머물러 다시 취소할 수 있다', async () => {
+    const { router, user } = await openPage();
+    const requests = cancels(() => problem(502, 'PAYMENT_GATEWAY_ERROR'), noContent);
+    server.use(reservationsHandler([]));
+    let dialog = await openConfirm(user);
+
+    await user.click(dialog.getByRole('button', { name: '예매 취소' }));
+
+    expect(await page().findByRole('alert')).toHaveTextContent(MESSAGE.PAYMENT_GATEWAY_ERROR);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(PAGE_PATH);
+    expect(cancelButton()).toBeEnabled();
+
+    dialog = await openConfirm(user);
+    await user.click(dialog.getByRole('button', { name: '예매 취소' }));
+
+    expect(await page().findByRole('heading', { level: 1, name: '내 예매' })).toBeInTheDocument();
     expect(requests).toHaveLength(2);
   });
 

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { NewAccount } from './support/accounts';
 import { findPerformance, resetData, signUp, tryLogIn } from './support/api';
-import { headerUserName, logIn, mainMenu, screenRegion, seatButton, seatList, signUpOnSignupScreen } from './support/ui';
+import { approveFakeCheckout, headerUserName, logIn, mainMenu, screenRegion, seatButton, seatList, signUpOnSignupScreen } from './support/ui';
 
 // 시나리오 7(대응표 'E2E 시나리오 대응'): 회원가입(Issue #92). 화면으로 가입해 예매까지(R6), 아이디·닉네임 중복(R8)을 실제 서버로 본다.
 // 같은 아이디·닉네임의 동시 가입(R8 동시성)은 백엔드 테스트가 맡는다.
@@ -65,6 +65,7 @@ test('R6: 로그인하지 않고 좌석 선택 화면에 들어가 로그인 화
   const paymentScreen = screenRegion(page, '결제');
   await expect(paymentScreen.getByText(seatsText, { exact: true })).toBeVisible();
   await paymentScreen.getByRole('button', { name: '결제하기' }).click();
+  await approveFakeCheckout(page);
 
   const doneScreen = screenRegion(page, '예매 완료');
   await expect(doneScreen.getByRole('status')).toHaveText('예매가 완료되었습니다.');

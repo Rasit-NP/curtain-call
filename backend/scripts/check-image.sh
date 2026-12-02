@@ -5,7 +5,8 @@
 #   1. 이미지를 만든다(docker build backend). 태그는 CHECK_IMAGE(기본 curtain-call-backend:check).
 #      이미 만든 이미지를 확인하려면 SKIP_BUILD=1 CHECK_IMAGE=<이미지>로 부른다.
 #   2. 이 실행만 쓰는 Docker 네트워크에 PostgreSQL 17과 그 이미지를 띄운다. 앱에는 운영과 같은 이름의 환경변수
-#      (DB_URL, DB_USERNAME, DB_PASSWORD, JWT_SECRET, 루트 .env.example)로 이 실행에서 만든 임시 값을 준다.
+#      (DB_URL, DB_USERNAME, DB_PASSWORD, JWT_SECRET, TOSS_CLIENT_KEY, TOSS_SECRET_KEY, 루트 .env.example)로 이 실행에서 만든 임시 값을 준다.
+#      토스 키는 형식(test_ck_·test_sk_로 시작)만 맞춘 가짜다(Issue #147). 아래 확인 요청은 결제 API를 부르지 않는다.
 #      DB는 바깥에 열지 않고, 앱은 127.0.0.1의 빈 포트(Docker가 고른다)에만 연다. 사람의 8080·5432 서버와 개발 DB는 쓰지 않는다.
 #   3. 확인: 루트가 아닌 사용자로 돈다, GET /actuator/health가 {"status":"UP"}, 이미지의 HEALTHCHECK가 healthy가 된다,
 #      시연 계정 demo1 로그인 200, POST /api/test-support/reset은 토큰 없이 401,
@@ -63,6 +64,9 @@ log "확인: 루트가 아닌 사용자로 돈다(USER ${user})"
 
 db_password="$(random_hex)"
 jwt_secret="$(random_hex)"
+# prod 프로필은 토스 테스트 키(test_ck_·test_sk_)가 없으면 시작하지 않는다(결정 0571 7번). 실제 키가 아닌 이 실행만의 가짜 값이다.
+toss_client_key="test_ck_checkimage$(random_hex)"
+toss_secret_key="test_sk_checkimage$(random_hex)"
 
 docker network create "$NETWORK" >/dev/null
 log "PostgreSQL 17을 띄운다: $DB_CONTAINER"
@@ -83,6 +87,7 @@ log "이미지를 prod 프로필로 띄운다: $APP_CONTAINER"
 docker run --detach --name "$APP_CONTAINER" --network "$NETWORK" --publish 127.0.0.1::8080 \
   --env DB_URL=jdbc:postgresql://db:5432/curtaincall --env DB_USERNAME=curtaincall \
   --env "DB_PASSWORD=${db_password}" --env "JWT_SECRET=${jwt_secret}" \
+  --env "TOSS_CLIENT_KEY=${toss_client_key}" --env "TOSS_SECRET_KEY=${toss_secret_key}" \
   "$IMAGE" >/dev/null
 port="$(docker port "$APP_CONTAINER" 8080/tcp 2>/dev/null | head -n 1 | sed 's/.*://' || true)"
 [ -n "$port" ] || fail "앱 포트를 찾지 못했다."

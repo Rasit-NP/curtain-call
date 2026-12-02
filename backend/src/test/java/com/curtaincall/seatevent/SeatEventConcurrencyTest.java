@@ -3,7 +3,7 @@ package com.curtaincall.seatevent;
 import static com.curtaincall.support.HoldRequests.hold;
 import static com.curtaincall.support.HoldRequests.holdId;
 import static com.curtaincall.support.HoldRequests.release;
-import static com.curtaincall.support.PaymentRequests.pay;
+import static com.curtaincall.support.PaymentRequests.confirm;
 import static com.curtaincall.support.PaymentRequests.reservationId;
 import static com.curtaincall.support.ReservationRequests.cancel;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,7 +32,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.RequestBuilder;
 
-import com.curtaincall.payment.infra.FakeGateway;
+import com.curtaincall.payment.infra.FakeTossPayments;
 import com.curtaincall.support.DatabaseLocks;
 import com.curtaincall.support.DatabaseLocks.Observed;
 import com.curtaincall.support.SeatEventIntegrationTest;
@@ -43,7 +43,7 @@ import com.jayway.jsonpath.JsonPath;
 /**
  * 좌석 알림의 동시성(R11, spec 2.4): 커밋된 변경만 알리고, 여러 사용자가 동시에 좌석을 바꿔도 받은 알림을 차례로 반영하면 서버의 좌석 상태와 같아진다.
  *
- * <p>커밋 전후는 모의 결제·모의 환불을 멈추거나(결정 0143의 래치) 예매 테이블을 잠가 결제를 커밋 직전에 세워 만든다. 동시 변경은 CountDownLatch로 함께 출발시키고 여러 번 반복한다.
+ * <p>커밋 전후는 가짜 토스의 승인·결제 취소을 멈추거나(결정 0143의 래치) 예매 테이블을 잠가 결제를 커밋 직전에 세워 만든다. 동시 변경은 CountDownLatch로 함께 출발시키고 여러 번 반복한다.
  */
 class SeatEventConcurrencyTest extends SeatEventIntegrationTest {
 
@@ -82,22 +82,21 @@ class SeatEventConcurrencyTest extends SeatEventIntegrationTest {
     @AfterEach
     void tearDown() {
         // 실패한 테스트가 멈춘 결제·환불을 남기지 않게 푼다.
-        paymentGateway.reset();
-        refundGateway.reset();
+        toss.reset();
         executor.shutdownNow();
     }
 
     @Test
-    @DisplayName("R11: 결제가 모의 결제를 기다리는 동안(커밋 전)에는 그 좌석의 알림이 없고(뒤의 선점 알림만 온다), 커밋되면 SOLD가 온다(래치로 멈춤)")
+    @DisplayName("R11: 결제가 토스 승인을 기다리는 동안(커밋 전)에는 그 좌석의 알림이 없고(뒤의 선점 알림만 온다), 커밋되면 SOLD가 온다(래치로 멈춤)")
     void noEventWhilePaymentIsPending() throws Exception {
         SseClient client = subscribe(performance);
         long aliceHold = holdId(mockMvc.perform(hold(alice, performance, a1)).andExpect(status().isCreated()).andReturn());
         assertThat(client.nextSeats()).isEqualTo(Map.of(a1, "HELD"));
 
         clock.advance(ONE_SECOND);
-        FakeGateway.Pause pause = paymentGateway.pauseNext();
-        Future<MvcResult> payment = submit(pay(alice, aliceHold));
-        assertThat(pause.awaitEntered(WAIT)).as("결제가 판정을 통과해 모의 결제에서 멈춤").isTrue();
+        FakeTossPayments.Pause pause = toss.confirms().pauseNext();
+        Future<MvcResult> payment = submit(confirm(prepareOrder(alice, aliceHold)));
+        assertThat(pause.awaitEntered(WAIT)).as("결제가 판정을 통과해 토스 승인에서 멈춤").isTrue();
         mockMvc.perform(hold(bob, performance, a2)).andExpect(status().isCreated());
         assertThat(client.nextSeats()).isEqualTo(Map.of(a2, "HELD"));
 
@@ -108,19 +107,19 @@ class SeatEventConcurrencyTest extends SeatEventIntegrationTest {
     }
 
     @Test
-    @DisplayName("R11: 예매 취소가 모의 환불을 기다리는 동안(커밋 전)에는 그 좌석의 알림이 없고(뒤의 선점 알림만 온다), 커밋되면 AVAILABLE이 온다(래치로 멈춤)")
+    @DisplayName("R11: 예매 취소가 토스 결제 취소를 기다리는 동안(커밋 전)에는 그 좌석의 알림이 없고(뒤의 선점 알림만 온다), 커밋되면 AVAILABLE이 온다(래치로 멈춤)")
     void noEventWhileRefundIsPending() throws Exception {
         SseClient client = subscribe(performance);
         long aliceHold = holdId(mockMvc.perform(hold(alice, performance, a1, a2)).andExpect(status().isCreated()).andReturn());
         assertThat(client.nextSeats()).isEqualTo(Map.of(a1, "HELD", a2, "HELD"));
         clock.advance(ONE_SECOND);
-        long reservation = reservationId(mockMvc.perform(pay(alice, aliceHold)).andExpect(status().isCreated()).andReturn());
+        long reservation = reservationId(prepareAndConfirm(alice, aliceHold).andExpect(status().isCreated()).andReturn());
         assertThat(client.nextSeats()).isEqualTo(Map.of(a1, "SOLD", a2, "SOLD"));
 
         clock.advance(ONE_SECOND);
-        FakeGateway.Pause pause = refundGateway.pauseNext();
+        FakeTossPayments.Pause pause = toss.cancels().pauseNext();
         Future<MvcResult> cancellation = submit(cancel(alice, reservation));
-        assertThat(pause.awaitEntered(WAIT)).as("취소가 판정을 통과해 모의 환불에서 멈춤").isTrue();
+        assertThat(pause.awaitEntered(WAIT)).as("취소가 판정을 통과해 토스 결제 취소에서 멈춤").isTrue();
         mockMvc.perform(hold(bob, performance, a5)).andExpect(status().isCreated());
         assertThat(client.nextSeats()).isEqualTo(Map.of(a5, "HELD"));
 
@@ -148,7 +147,7 @@ class SeatEventConcurrencyTest extends SeatEventIntegrationTest {
             try (Statement statement = blocker.createStatement()) {
                 statement.execute("LOCK TABLE reservations IN SHARE MODE");
             }
-            payment = submit(pay(alice, aliceHold));
+            payment = submit(confirm(prepareOrder(alice, aliceHold)));
             Observed observed = locks.awaitLockWaitersOrDone(1, WAIT, payment);
             assertThat(observed).as("결제가 예매를 넣다가 테이블 잠금을 기다린다").isEqualTo(Observed.WAITING_FOR_LOCK);
 
@@ -185,7 +184,7 @@ class SeatEventConcurrencyTest extends SeatEventIntegrationTest {
 
             List<RequestBuilder> requests = List.of(
                     release(users[0], releasing),
-                    pay(users[1], paying),
+                    confirm(prepareOrder(users[1], paying)),
                     hold(users[2], roundPerformance, seats[0], seats[3]),
                     hold(users[3], roundPerformance, seats[3], seats[4]),
                     hold(users[4], roundPerformance, seats[0]),

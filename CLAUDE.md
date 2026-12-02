@@ -103,6 +103,7 @@
 | 409 | `USERNAME_TAKEN` | 이미 있는 아이디로 회원가입 (R8) |
 | 409 | `NICKNAME_TAKEN` | 이미 있는 닉네임으로 회원가입 (R8) |
 | 500 | `INTERNAL_ERROR` | 예상하지 못한 오류 |
+| 502 | `PAYMENT_GATEWAY_ERROR` | 토스가 응답하지 않거나 토스 쪽 오류라 결제 승인·예매 취소의 토스 결제 취소 결과를 모름 |
 | 503 | `CONNECTION_LIMIT_EXCEEDED` | 이 서버의 좌석 알림 연결 수가 한도에 닿음 (R11) |
 
 새 코드가 필요하면 이 표에 먼저 추가하고 PR 본문에 적는다.

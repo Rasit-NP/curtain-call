@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 하네스 테스트: scripts/verify.sh, Stop 훅(.claude/hooks/stop-verify.sh),
 # 메인 체크아웃 수정 차단 훅(.claude/hooks/guard-main-checkout.sh), .gitignore, 문서 목차(scripts/check-docs-index.sh),
-# CI·CD 워크플로(ci.yml, cd.yml), 운영 Compose(deploy/compose.prod.yaml), 배포 스크립트(deploy/deploy.sh, deploy/server-deploy.sh, 운영·스테이징)가
+# CI·CD 워크플로(ci.yml, cd.yml), 운영 Compose(deploy/compose.prod.yaml), 서버 준비 스크립트의 .env 부분(deploy/setup-server.sh),
+# 배포 스크립트(deploy/deploy.sh, deploy/server-deploy.sh, 운영·스테이징)가
 # 문서대로 동작하는지 확인한다. 저장소의 모든 셸 스크립트(*.sh)가 macOS bash 3.2에서 깨지는 변수 표기를 쓰지 않는지도 본다.
 #
 # 사용법: bash scripts/harness.test.sh   (./scripts/verify.sh harness 와 전체 검증에서도 실행된다)
@@ -1333,6 +1334,164 @@ test_prod_compose_waits_for_db_and_opens_only_web() {
   fi
 }
 
+test_prod_compose_passes_toss_keys_only_to_backend() {
+  local block name in_backend total
+  [ -f "$COMPOSE_PROD" ] || fail "deploy/compose.prod.yaml이 없음" || return 1
+  block="$(yaml_block "$COMPOSE_PROD" 2 backend | grep -vE '^[[:space:]]*#')"
+  # 토스 테스트 키는 서버 .env에서만 읽는다. 기본값이 없고, 없거나 비어 있으면 Compose가 문서 위치('토스페이먼츠 테스트 키')를 알리며 멈춘다(Issue #147).
+  for name in TOSS_CLIENT_KEY TOSS_SECRET_KEY; do
+    [ "$(printf '%s\n' "$block" | grep -cE '^      '"$name"':[[:space:]]*\$\{'"$name"':\?[^}]*토스페이먼츠 테스트 키[^}]*\}[[:space:]]*$')" -eq 1 ] ||
+      fail "backend가 ${name}를 '\${${name}:?…토스페이먼츠 테스트 키…}' 한 줄로 받지 않음" || return 1
+  done
+  # 백엔드에만 넘긴다(결정 0571 7번). DB와 웹(Caddy)은 토스 키를 받지 않는다. 화면용 키는 결제 준비 응답으로 화면에 간다.
+  in_backend="$(printf '%s\n' "$block" | grep -c 'TOSS_')"
+  total="$(grep -vE '^[[:space:]]*#' "$COMPOSE_PROD" | grep -c 'TOSS_')"
+  [ "$in_backend" -eq 2 ] && [ "$total" -eq 2 ] ||
+    fail "TOSS_는 backend의 두 줄에만 있어야 함(backend ${in_backend}줄, 파일 전체 ${total}줄, 주석 제외)"
+}
+
+# ---------- 서버 준비 스크립트(.env) ----------
+
+SETUP_SERVER="$REPO/deploy/setup-server.sh"
+
+# setup_env_functions: deploy/setup-server.sh에서 .env를 만들고 고치는 함수(표식 줄 '# >>> env-file'과 '# <<< env-file' 사이)를 꺼낸다.
+# 서버 준비 스크립트는 root·apt·systemd가 있어야 해 통째로 돌리지 않고, 이 부분만 이 기계에서 시험한다.
+setup_env_functions() {
+  awk '/^# <<< env-file/ { exit } s; /^# >>> env-file/ { s = 1 }' "$SETUP_SERVER"
+}
+
+# run_prepare_env <.env 경로> <도메인> <서버 종류>: 꺼낸 함수를 서버 준비 스크립트처럼(set -euo pipefail, UTF-8 로캘) 실행한다.
+# .env 준비(prepare_env_file) 뒤 스크립트 끝의 토스 키 알림(remind_toss_keys)까지 부른다. log·die는 스크립트와 같은 형식의 가짜다.
+run_prepare_env() {
+  local functions
+  functions="$(setup_env_functions)"
+  [ -n "$functions" ] || { echo "deploy/setup-server.sh에서 .env 함수(표식 줄 사이)를 찾지 못함"; return 1; }
+  env LC_ALL=C.UTF-8 bash -c 'set -euo pipefail
+log() { printf "[setup] %s\n" "$*"; }
+die() { printf "[setup] 실패: %s\n" "$*" >&2; exit 1; }
+eval "$1"
+shift
+prepare_env_file "$@"
+remind_toss_keys "$1"' harness "$functions" "$@" 2>&1
+}
+
+# assert_values_not_printed <출력> <.env> <이름...>: 출력에 .env의 그 이름들 값이 없는지 본다. 실패해도 값은 적지 않는다.
+assert_values_not_printed() {
+  local out="$1" file="$2" name value
+  shift 2
+  for name in "$@"; do
+    value="$(sed -n "s/^${name}=//p" "$file" | head -n 1)"
+    [ -n "$value" ] || continue
+    case "$out" in
+      *"$value"*) echo "출력에 ${name}의 값이 있음(값은 여기 적지 않는다)"; return 1 ;;
+    esac
+  done
+}
+
+# file_mode <파일>: ls -l의 권한 칸(예: -rw-------). macOS와 Linux의 stat 옵션이 달라 ls로 본다.
+file_mode() {
+  ls -l "$1" | cut -c1-10
+}
+
+test_setup_server_creates_env_without_toss_keys() {
+  local dir="$WORK/setup-env-new" env out code outside
+  mkdir -p "$dir"
+  env="$dir/.env"
+  # 시험하는 함수가 실제로 쓰인다: 표식 밖(스크립트 본문)에서 .env 준비와 토스 키 알림을 한 번씩 부르고, 토스 키 줄은 쓰지 않는다.
+  outside="$(awk '/^# >>> env-file/ { s = 1; next } /^# <<< env-file/ { s = 0; next } !s' "$SETUP_SERVER" | grep -vE '^[[:space:]]*#')"
+  [ "$(printf '%s\n' "$outside" | grep -cE '^[[:space:]]*prepare_env_file "\$env_file" "\$domain" "\$environment"[[:space:]]*$')" -eq 1 ] ||
+    fail "setup-server.sh 본문이 prepare_env_file \"\$env_file\" \"\$domain\" \"\$environment\"를 한 번 부르지 않음" || return 1
+  [ "$(printf '%s\n' "$outside" | grep -cE '^[[:space:]]*remind_toss_keys "\$env_file"[[:space:]]*$')" -eq 1 ] ||
+    fail "setup-server.sh 본문이 remind_toss_keys \"\$env_file\"를 한 번 부르지 않음" || return 1
+  if printf '%s\n' "$outside" | grep -q 'TOSS_'; then
+    fail "setup-server.sh 본문(표식 밖)에서 TOSS_를 씀"
+    return 1
+  fi
+
+  out="$(run_prepare_env "$env" staging.example.test staging)"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  [ -f "$env" ] || fail ".env를 만들지 않음" || return 1
+  assert_values_not_printed "$out" "$env" DB_PASSWORD JWT_SECRET || return 1
+  grep -qx 'CURTAINCALL_DOMAIN=staging.example.test' "$env" || fail "새 .env에 도메인이 없음" || return 1
+  grep -qx 'CURTAINCALL_ENVIRONMENT=staging' "$env" || fail "새 .env에 서버 종류가 없음" || return 1
+  grep -qE '^DB_PASSWORD=[0-9a-f]{48}$' "$env" || fail "새 .env에 무작위 DB_PASSWORD(16진수 48자)가 없음" || return 1
+  grep -qE '^JWT_SECRET=[0-9a-f]{64}$' "$env" || fail "새 .env에 무작위 JWT_SECRET(16진수 64자)이 없음" || return 1
+  # 토스 테스트 키는 스크립트가 만들 수 없다. 빈 줄이나 자리 표시를 넣지 않는다(사람이 맨 아래에 더하면 같은 이름이 둘이 된다).
+  if grep -vE '^[[:space:]]*#' "$env" | grep -q 'TOSS_'; then
+    fail "새 .env에 TOSS_ 줄이 있음"
+    return 1
+  fi
+  [ "$(file_mode "$env")" = "-rw-------" ] || fail "새 .env의 권한이 600이 아님: $(file_mode "$env")" || return 1
+  # 끝에 두 키 이름과 문서 위치를 알린다.
+  assert_contains "$out" "TOSS_CLIENT_KEY" && assert_contains "$out" "TOSS_SECRET_KEY" &&
+    assert_contains "$out" "docs/deploy.md '토스페이먼츠 테스트 키'" || return 1
+
+  # 같은 값으로 다시 실행하면 한 바이트도 바뀌지 않고(비밀값을 새로 만들지 않는다), 키가 여전히 없으므로 다시 알린다.
+  cp "$env" "$dir/first"
+  out="$(run_prepare_env "$env" staging.example.test staging)"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  cmp -s "$dir/first" "$env" || fail "같은 값으로 다시 실행했는데 .env가 바뀜" || return 1
+  assert_values_not_printed "$out" "$env" DB_PASSWORD JWT_SECRET || return 1
+  assert_contains "$out" "TOSS_SECRET_KEY" || return 1
+  [ "$(ls -A "$dir" | LC_ALL=C sort | tr '\n' ' ')" = ".env first " ] || fail "임시 파일이 남음: $(ls -A "$dir" | tr '\n' ' ')"
+}
+
+test_setup_server_rerun_keeps_secrets_and_toss_keys() {
+  local dir="$WORK/setup-env-rerun" env out code
+  mkdir -p "$dir"
+  env="$dir/.env"
+  # 서버 준비 스크립트가 만든 .env 맨 아래에 사람이 토스 테스트 키 두 줄을 더한 상태(docs/deploy.md '토스페이먼츠 테스트 키' 4번)
+  printf '%s\n' '# 운영 Compose가 읽는 값' CURTAINCALL_DOMAIN=old.example.test CURTAINCALL_ENVIRONMENT=production \
+    DB_PASSWORD=harness-db JWT_SECRET=harness-jwt TOSS_CLIENT_KEY=test_ck_harness TOSS_SECRET_KEY=test_sk_harness > "$env"
+  chmod 600 "$env"
+  cp "$env" "$dir/before"
+
+  # 도메인을 바꿔 다시 실행한다(docs/deploy.md '운영'의 도메인 바꾸기).
+  out="$(run_prepare_env "$env" new.example.test production)"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  assert_values_not_printed "$out" "$env" DB_PASSWORD JWT_SECRET TOSS_CLIENT_KEY TOSS_SECRET_KEY || return 1
+  [ "$(sed -n 2p "$env")" = "CURTAINCALL_DOMAIN=new.example.test" ] || fail "도메인 줄이 제자리에서 바뀌지 않음" || return 1
+  # 도메인 줄 말고는 한 바이트도 바뀌지 않는다(비밀값, 토스 키, 주석, 줄 순서). 비교 결과만 보고 내용은 출력하지 않는다.
+  cmp -s <(grep -v '^CURTAINCALL_DOMAIN=' "$dir/before") <(grep -v '^CURTAINCALL_DOMAIN=' "$env") ||
+    fail "도메인 줄 밖(비밀값·토스 키)이 바뀜" || return 1
+  [ "$(file_mode "$env")" = "-rw-------" ] || fail ".env의 권한이 바뀜: $(file_mode "$env")" || return 1
+  # 두 키가 다 있으면 알리지 않는다.
+  case "$out" in
+    *TOSS_* | *"토스페이먼츠 테스트 키"*) fail "토스 키가 있는데 알림을 냄:
+$out"; return 1 ;;
+  esac
+
+  # 같은 값으로 다시 실행하면 그대로다.
+  cp "$env" "$dir/second"
+  out="$(run_prepare_env "$env" new.example.test production)"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  cmp -s "$dir/second" "$env" || fail "같은 값으로 다시 실행했는데 .env가 바뀜" || return 1
+  assert_contains "$out" "그대로 둔다" || return 1
+  [ "$(ls -A "$dir" | LC_ALL=C sort | tr '\n' ' ')" = ".env before second " ] || fail "임시 파일이 남음: $(ls -A "$dir" | tr '\n' ' ')"
+}
+
+test_setup_server_reminds_missing_toss_key() {
+  local dir="$WORK/setup-env-partial" env out code
+  mkdir -p "$dir"
+  env="$dir/.env"
+  # 서버 종류 줄이 없는(#143 전에 준비한) 운영 서버에서, 사람이 화면용 키만 넣고 서버용 키는 비워 둔 상태
+  printf '%s\n' CURTAINCALL_DOMAIN=example.test DB_PASSWORD=harness-db JWT_SECRET=harness-jwt \
+    TOSS_CLIENT_KEY=test_ck_harness TOSS_SECRET_KEY= > "$env"
+  chmod 600 "$env"
+  cp "$env" "$dir/before"
+  out="$(run_prepare_env "$env" example.test production)"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  assert_values_not_printed "$out" "$env" DB_PASSWORD JWT_SECRET TOSS_CLIENT_KEY || return 1
+  # 기존 줄은 그대로 두고 서버 종류만 맨 아래에 더한다.
+  cmp -s <(cat "$dir/before"; echo CURTAINCALL_ENVIRONMENT=production) "$env" || fail "기존 줄이 바뀌었거나 서버 종류 한 줄만 더해지지 않음" || return 1
+  # 비어 있는 키는 없는 것으로 보고 그 이름만 알린다.
+  assert_contains "$out" "TOSS_SECRET_KEY" && assert_contains "$out" "docs/deploy.md '토스페이먼츠 테스트 키'" || return 1
+  case "$out" in
+    *TOSS_CLIENT_KEY*) fail "있는 키(TOSS_CLIENT_KEY)까지 없다고 알림:
+$out"; return 1 ;;
+  esac
+}
+
 # new_deploy_repo <이름>: 배포 스크립트를 시험할 임시 저장소, 가짜 도구, '서버' 폴더를 만든다.
 # - repo/: backend/, frontend/, docs/, deploy/(실제 배포 스크립트와 운영 Compose)를 커밋한 git 저장소.
 #   backend/scripts/check-image.sh는 부른 것을 남기는 가짜다(FAKE_CHECK_EXIT로 실패시킨다).
@@ -1767,6 +1926,10 @@ run_test "배포 잡: CD에서 verify가 통과한 뒤 운영(deploy)은 main pu
 run_test "배포 잡: 운영과 스테이징 배포 잡은 대상(DEPLOY_TARGET) 한 줄 말고 단계가 같다" test_deploy_jobs_same_steps
 run_test "배포 잡: 비밀값과 환경 변수는 CD 워크플로의 두 배포 잡에서만 쓴다(검증 잡과 다른 워크플로는 쓰지 않는다)" test_secrets_only_in_deploy_job
 run_test "운영 Compose: 백엔드는 DB 상태 확인(pg_isready)을 기다리고, 모두 재시작 정책이 있으며, 바깥에는 웹(80·443)만 열고, 서버 종류(없으면 production)는 웹만 받는다" test_prod_compose_waits_for_db_and_opens_only_web
+run_test "운영 Compose: 토스 테스트 키 둘은 백엔드에만 서버 .env에서 넘기고(기본값 없음), 없으면 문서 위치를 알리며 멈춘다" test_prod_compose_passes_toss_keys_only_to_backend
+run_test "서버 준비 스크립트: 새 .env에는 도메인·서버 종류·무작위 비밀값만 쓰고(토스 키 줄 없음, 600) 값은 출력하지 않으며, 토스 키 두 이름을 알린다. 다시 실행해도 그대로다" test_setup_server_creates_env_without_toss_keys
+run_test "서버 준비 스크립트: 다시 실행하면 도메인만 제자리에서 바꾸고 비밀값·사람이 더한 토스 키는 한 바이트도 바꾸지 않으며, 키가 다 있으면 알리지 않는다" test_setup_server_rerun_keeps_secrets_and_toss_keys
+run_test "서버 준비 스크립트: 토스 키가 없거나 비어 있으면 그 이름만 알리고, 서버 종류가 없던 .env에는 그 한 줄만 더한다" test_setup_server_reminds_missing_toss_key
 run_test "배포 스크립트: 첫 배포는 두 이미지를 만들어(백엔드는 확인 뒤) 서버로 보내고, compose를 올리고 기록한 뒤 공개 주소로 화면과 API를 확인한다" test_deploy_first_release
 run_test "배포 스크립트: 바뀐 폴더의 이미지만 만들어 보내고, 문서만 바뀌면 보내지 않으며, 직전 배포를 되돌리기용으로 남긴다" test_deploy_sends_only_changed_images
 run_test "배포 스크립트: 서버에 더 새 커밋이 배포돼 있으면 옛 커밋은 건너뛴다" test_deploy_skips_older_commit

@@ -5,7 +5,8 @@
 //
 // 0. warmup(0~20초): 막 뜬 JVM은 클래스 로딩·JIT 전이라 느리다. churn과 같은 일을 초당 50회 해 데운다. 이 구간은 보고서의 지연 시간에 넣지 않는다.
 // 1. rush(매진 경쟁, 25초~): 가상 사용자 200명이 한꺼번에 들어와 가장 이른 공연 3개의 좌석을 노린다. 사용자마다 1~2석을 한 번 예매하면 끝이고,
-//    좌석이 다 팔리면 포기한다. 선점 → 결제 정보를 입력하는 1~2초 → 결제 → 내 예매 확인. 결제의 30%는 같은 멱등 키로 한 번 더 보내 같은 응답인지 본다(R5).
+//    좌석이 다 팔리면 포기한다. 선점 → 결제 정보를 입력하는 1~2초 → 결제 준비 → 결제 승인(가짜 토스) → 내 예매 확인. 승인의 30%는 같은 주문 번호로
+//    한 번 더 보내 같은 응답인지 본다(R5). 스테이징에서는 결제하지 않는다(아래 '대상').
 // 2. churn(선점·해제 반복, 60초~): 나머지 공연에서 도착률을 30초마다 올린다(초당 50 → 100 → 200 → 400회, 마지막 30초는 400회 유지).
 //    한 회는 공연 목록 → 상세 → 선점 → 선점 조회 → 해제다. 좌석을 소모하지 않아 끝까지 같은 조건으로 쓰기 경로(사용자 행·좌석 행 잠금)에 부하를 건다.
 //    단계(stage 태그)마다 지연 시간을 따로 모아 어디서 늘어나는지 본다.
@@ -18,15 +19,16 @@
 // 대상(TARGET, 실행기가 넘긴다): local은 이 체크아웃의 백엔드와 임시 DB, staging은 스테이징 서버다(Issue #143, 결정 0565).
 // 스테이징에는 측정 밖의 데이터(시연하며 판 좌석, 앞선 측정이 판 좌석)가 있다. 그래서 staging이면 setup에서 이미 팔린 좌석을 적어 두고,
 // 끝난 뒤 확인에서 그 좌석은 빼며, 측정 중에 다른 사람이 판 좌석(이 측정의 예매에 없는 새 SOLD)은 정합성 위반이 아니라 기록으로만 센다.
-// 측정 장면은 local과 같다(매진, 결제 포함). 남은 가상 사용자와 매진된 공연은 지우지 않는다(결정 0561, 초기화는 docs/deploy.md).
+// 스테이징의 결제는 언제나 토스 테스트 모드라 측정 도구가 토스 결제창에서 인증할 수 없다. 그래서 staging의 rush는 선점 → 1~2초 → 해제까지만 하고
+// 결제하지 않는다(결정 0570의 6번, Issue #147). 결제 부하는 local(가짜 토스)에서 잰다. 남은 가상 사용자는 지우지 않는다(결정 0561, 초기화는 docs/deploy.md).
 
 import { check, sleep } from 'k6';
 import exec from 'k6/execution';
 import { Counter, Trend } from 'k6/metrics';
 
 import {
-  availableSeatIds, body, code, getHold, holdRequest, idempotencyKey, listPerformances, myReservations, paymentRequest,
-  performanceDetail, release, send, sendBatch, signUpAll,
+  availableSeatIds, body, code, confirmRequest, fakePaymentKey, getHold, holdRequest, listPerformances, myReservations,
+  performanceDetail, prepareRequest, release, send, sendBatch, signUpAll,
 } from './lib/api.js';
 
 const RUSH_USERS = 200;
@@ -44,6 +46,7 @@ const integrityViolations = new Counter('integrity_violations');
 const r5Mismatches = new Counter('r5_retry_mismatches');
 const rushBooked = new Counter('rush_booked');
 const rushSoldOut = new Counter('rush_sold_out');
+const rushHeldOnly = new Counter('rush_held_only'); // 스테이징: 결제하지 않고 선점·해제까지만 한 사용자
 const rushAttempts = new Trend('rush_attempts');
 const rushBookedAt = new Trend('rush_booked_at', true);
 const leftoverHolds = new Counter('leftover_held_seats');
@@ -57,7 +60,7 @@ const SHARED = __ENV.TARGET === 'staging';
 // 측정 구간(phase:measure, rush·churn)만 모은다. 데우기와 setup·teardown은 넣지 않는다. 가입은 setup에서만 하므로 따로 모은다.
 const ENDPOINTS = [
   'GET /api/performances', 'GET /api/performances/{id}', 'POST /api/holds', 'GET /api/holds/{id}',
-  'DELETE /api/holds/{id}', 'POST /api/payments', 'GET /api/reservations',
+  'DELETE /api/holds/{id}', 'POST /api/payments', 'POST /api/payments/confirm', 'GET /api/reservations',
 ];
 const recordOnly = {};
 function recordSubmetric(selector) {
@@ -100,8 +103,7 @@ export const options = {
     unexpected_responses: ['count==0'],
     integrity_violations: ['count==0'],
     r5_retry_mismatches: ['count==0'],
-    'checks{rule:R5}': ['rate==1'],
-  }, recordOnly),
+  }, SHARED ? {} : { 'checks{rule:R5}': ['rate==1'] }, recordOnly), // 스테이징은 결제하지 않아 R5 검사가 없다
   summaryTrendStats: ['avg', 'min', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
 };
 
@@ -208,13 +210,22 @@ export function rush(data) {
     }
     sleep(between(1, 2)); // 결제 정보를 입력하는 시간. 그동안 좌석은 HELD다
     const holdId = body(hold).id;
-    const key = idempotencyKey(`rush-${exec.vu.idInTest}`);
-    const paid = sendBatch([paymentRequest(token, holdId, key)])[0];
-    if (!expect(paid, 'POST /api/payments', ['201'])) return;
+    if (SHARED) {
+      // 스테이징은 토스 테스트 모드라 결제창을 거칠 수 없다. 선점까지만 재고 해제한다(결정 0570의 6번).
+      expect(release(token, holdId), 'DELETE /api/holds/{id}', ['204']);
+      rushHeldOnly.add(1);
+      rushAttempts.add(attempt);
+      return;
+    }
+    const prepared = sendBatch([prepareRequest(token, holdId)])[0];
+    if (!expect(prepared, 'POST /api/payments', ['201'])) return;
+    const order = body(prepared);
+    const paid = sendBatch([confirmRequest(token, order, fakePaymentKey(order))])[0];
+    if (!expect(paid, 'POST /api/payments/confirm', ['201'])) return;
     if (Math.random() < 0.3) {
-      // 응답을 받지 못했다고 여긴 클라이언트가 같은 키로 다시 보낸다(R5): 같은 201이어야 한다.
-      const again = sendBatch([paymentRequest(token, holdId, key)])[0];
-      const same = check(again, { 'R5: 같은 멱등 키로 다시 보낸 결제는 처음과 같은 201이다': (r) => r.status === 201 && r.body === paid.body }, { rule: 'R5' });
+      // 응답을 받지 못했다고 여긴 클라이언트가 같은 주문 번호로 다시 보낸다(R5): 같은 201이어야 한다.
+      const again = sendBatch([confirmRequest(token, order, fakePaymentKey(order))])[0];
+      const same = check(again, { 'R5: 같은 주문 번호로 다시 보낸 결제 승인은 처음과 같은 201이다': (r) => r.status === 201 && r.body === paid.body }, { rule: 'R5' });
       if (!same) r5Mismatches.add(1);
     }
     const mine = myReservations(token);
@@ -354,7 +365,7 @@ function report(data) {
   lines.push(`| 5xx·연결 실패 | ${count(data, 'server_errors')} | 0 |`);
   lines.push(`| 정해지지 않은 응답 | ${count(data, 'unexpected_responses')} | 0 |`);
   lines.push(`| 끝난 뒤 불일치(중복 판매, SOLD·예매 불일치, 4석 초과) | ${count(data, 'integrity_violations')} | 0 |`);
-  lines.push(`| 같은 키 재결제의 응답 불일치(R5) | ${count(data, 'r5_retry_mismatches')} | 0 |`);
+  lines.push(`| 같은 주문 번호 재승인의 응답 불일치(R5) | ${count(data, 'r5_retry_mismatches')} | 0 |`);
   lines.push(`| 확인한 SOLD 좌석 | ${count(data, 'audited_sold_seats')} | - |`);
   if (SHARED) {
     lines.push(`| 측정 전부터 SOLD였던 좌석(확인에서 뺌) | ${count(data, 'sold_before_run')} | 기록만 |`);
@@ -366,7 +377,9 @@ function report(data) {
   lines.push('');
   const at = metric(data, 'rush_booked_at');
   const attempts = metric(data, 'rush_attempts');
-  lines.push(`- 사용자 ${RUSH_USERS}명, 인기 공연 ${HOT_PERFORMANCES}개. 예매 성공 ${count(data, 'rush_booked')}명, 매진으로 포기 ${count(data, 'rush_sold_out')}명`);
+  lines.push(SHARED
+    ? `- 사용자 ${RUSH_USERS}명, 인기 공연 ${HOT_PERFORMANCES}개. 결제하지 않고 선점·해제까지 ${count(data, 'rush_held_only')}명(스테이징은 토스 테스트 모드라 결제창을 거칠 수 없다, 결정 0570의 6번)`
+    : `- 사용자 ${RUSH_USERS}명, 인기 공연 ${HOT_PERFORMANCES}개. 예매 성공 ${count(data, 'rush_booked')}명, 매진으로 포기 ${count(data, 'rush_sold_out')}명`);
   lines.push(`- 예매가 끝난 시각(시작부터): 중앙값 ${at ? (at.med / 1000).toFixed(1) : '-'}초, 마지막 ${at ? (at.max / 1000).toFixed(1) : '-'}초`);
   lines.push(`- 사용자당 시도: 평균 ${attempts ? attempts.avg.toFixed(1) : '-'}회, 최대 ${attempts ? attempts.max : '-'}회`);
   lines.push('');

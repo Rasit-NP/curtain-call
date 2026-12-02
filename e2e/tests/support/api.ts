@@ -160,7 +160,7 @@ export async function releaseHold(request: APIRequestContext, account: Account, 
 }
 
 /**
- * account로 좌석 묶음을 선점하고 결제해(spec 6.4, 6.7) 예매 id를 준다. 화면으로 예매하는 것이 시나리오가 아닌 테스트의 준비에 쓴다
+ * account로 좌석 묶음을 선점하고 결제 준비 → 승인해(spec 6.4, 6.7) 예매 id를 준다. 화면으로 예매하는 것이 시나리오가 아닌 테스트의 준비에 쓴다
  * (예: 360px 검사에서 공연장마다 예매 상세를 열 예매).
  */
 export async function reserveSeats(
@@ -171,12 +171,17 @@ export async function reserveSeats(
 ): Promise<number> {
   const token = await logIn(request, account);
   const holdId = await hold(request, account, token, performanceId, seatIds);
-  const response = await request.post('/api/payments', {
-    headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': randomUUID() },
-    data: { holdId },
+  const headers = { Authorization: `Bearer ${token}` };
+  // 결제 준비 → 결제 승인(spec 6.7). E2E의 백엔드는 가짜 토스라 결제 키를 검사하지 않으므로 결제창을 거치지 않고 아무 키로 승인한다(spec 6.7.2).
+  const prepared = await request.post('/api/payments', { headers, data: { holdId } });
+  expect(prepared.status(), `${account.username}의 결제 준비 POST /api/payments`).toBe(201);
+  const { orderId, amount } = (await prepared.json()) as { orderId: string; amount: number };
+  const confirmed = await request.post('/api/payments/confirm', {
+    headers,
+    data: { orderId, paymentKey: `fake_${randomUUID()}`, amount },
   });
-  expect(response.status(), `${account.username}의 POST /api/payments`).toBe(201);
-  const body = (await response.json()) as { reservation: { id: number } };
+  expect(confirmed.status(), `${account.username}의 결제 승인 POST /api/payments/confirm`).toBe(201);
+  const body = (await confirmed.json()) as { reservation: { id: number } };
   return body.reservation.id;
 }
 

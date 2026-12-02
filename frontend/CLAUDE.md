@@ -26,9 +26,11 @@
 - `src/auth/`: 로그인 상태와 토큰·닉네임 저장, 로그인·회원가입 화면의 돌아갈 화면(`loginRedirect.ts`)
 - `src/pages/`: 라우트 단위 화면(로그인, 회원가입, 공연 목록, 작품 화면(회차 선택), 좌석 선택, 결제·예매 확인, 내 예매, 예매 상세). 회원가입 칸 검사 규칙은 `src/pages/signup/signupRules.ts`이고,
   닉네임 규칙(`isValidNickname`, `NICKNAME_HINT`)은 예매 상세의 선물 창(`src/pages/reservations/GiftDialog.tsx`)도 함께 쓴다(결정 0420)
+  결제 화면(`src/pages/payment/`)은 결제 준비 → 결제창 → 돌아와서 승인이다(`docs/spec.md` 7.3, 결정 0590). 토스 결제창 SDK(npm `@tosspayments/tosspayments-sdk`)는 `tossCheckout.ts`에서만 쓰고
+  준비 응답의 `gateway`가 `TOSS`일 때 동적 import한다. `FAKE`면 가짜 결제창(`FakeCheckoutDialog.tsx`)이고, 둘 다 같은 돌아올 주소(`/holds/{holdId}?payment=success|fail`, `checkoutReturn.ts`)로 돌아온다.
 - `src/components/`: 여러 화면에서 쓰는 컴포넌트. 라우터 밖 틀(`AppShell`, 시연 안내 배너)도 여기 있다.
   공통 컴포넌트는 `Button`(primary·secondary, md·lg), `TextField`(라벨·도움말·오류), `Poster`(포스터, 없거나 못 불러오면 기본 이미지)다(결정 0284). `Button`·`TextField`는 초점을 옮길 때 쓰는 `ref`를 받는다.
-  `SeatMap`(무대·좌석 격자·범례, 좌석 요소는 화면이 그림)은 좌석 선택과 예매 상세의 '좌석 보기'가, `Dialog`(앱 안의 창)는 예매 상세의 확인 창·좌석 보기 창·선물 창이 쓴다(결정 0380·0382·0420).
+  `SeatMap`(무대·좌석 격자·범례, 좌석 요소는 화면이 그림)은 좌석 선택과 예매 상세의 '좌석 보기'가, `Dialog`(앱 안의 창)는 예매 상세의 확인 창·좌석 보기 창·선물 창과 결제 화면의 가짜 결제창이 쓴다(결정 0380·0382·0420·0590).
 - `src/styles/`: 디자인 토큰(`tokens.css`), 전역 기본 스타일(`global.css`), 대비 계산(`contrast.ts`)과 토큰 검사(`tokens.test.ts`)
 - `public/posters/`: 작품 포스터 SVG와 기본 이미지(`default.svg`). 빌드 결과 `/posters/...`에 그대로 나간다(결정 0286). 작품과 포스터 경로는 백엔드가 정하고,
   백엔드 `PosterFilesTest`와 `src/components/posterFiles.test.ts`가 파일이 있는지 본다(결정 0333).
@@ -120,6 +122,7 @@
 - 사용자 관점에서 검증한다. `getByRole`, `getByLabelText`로 요소를 찾고 `user-event`로 조작한다.
   상태 변수나 CSS 클래스 같은 구현 세부는 검사하지 않는다.
 - API는 MSW로 흉내 낸다. 실패 응답(401, 409, 500)과 느린 응답도 핸들러로 만들어 검증한다.
+- 토스 결제창 SDK는 `vi.mock('@tosspayments/tosspayments-sdk')`로 흉내 내고 부른 값을 비교한다. 실제 토스 스크립트는 불러오지 않는다. 결제 준비·승인 핸들러는 `preparePaymentHandler`·`confirmPaymentHandler`다(결정 0591).
 - 좌석 알림은 흉내 EventSource(`src/test/eventSource.ts`, `setup.ts`가 전역으로 둔다)로 본다. 연결은 저절로 열리지 않고 테스트가 `open()`·`emit()`·`fail()`로 서버 쪽 일을 일으킨다.
   테스트가 끝날 때 닫히지 않은 연결이 있으면 실패한다. 시간 경계(끊김 안내 5초, 다시 연결 간격)는 `vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })`와
   `act(() => vi.advanceTimersByTimeAsync(ms))`로 보고, 그동안은 user-event 대신 `fireEvent`를 쓴다(React Testing Library의 `setTimeout(0)` 대기가 멈춘다, 결정 0461).

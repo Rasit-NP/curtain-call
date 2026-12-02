@@ -2,7 +2,6 @@ package com.curtaincall.reservation.api;
 
 import static com.curtaincall.support.HoldRequests.hold;
 import static com.curtaincall.support.HoldRequests.holdId;
-import static com.curtaincall.support.PaymentRequests.pay;
 import static com.curtaincall.support.PaymentRequests.reservationId;
 import static com.curtaincall.support.PaymentRequests.reservations;
 import static com.curtaincall.support.ReservationRequests.cancel;
@@ -95,11 +94,13 @@ class ReservationGiftApiTest extends IntegrationTest {
 
     @Test
     @DisplayName("R10: 시작 1시간 전에 다른 사용자의 닉네임으로 선물하면 204이고, 받는 사람의 내 예매에 giftedBy(보낸 사람 닉네임)와 함께 나오고 보낸 사람의 내 예매에서 빠지며, "
-            + "좌석은 SOLD·결제는 SUCCEEDED·선점은 PAID 그대로다")
+            + "좌석은 SOLD·결제는 SUCCEEDED·선점은 PAID 그대로이며, 토스를 부르지 않고 결제와 저장한 승인 응답을 바꾸지 않는다")
     void giftOneHourBeforeStart() throws Exception {
         long reservation = reserve(alice, performance, seat[1], seat[2]);
         long hold = holdOf(reservation);
         Map<String, Object> before = payments.reservation(reservation);
+        Map<String, Object> paymentBefore = payments.paymentRowOfReservation(reservation);
+        int tossCallsBefore = toss.confirms().callCount() + toss.cancels().callCount() + toss.lookups().callCount();
         Instant giftedAt = STARTS_AT.minus(Duration.ofHours(1));
         clock.setInstant(giftedAt);
 
@@ -122,7 +123,9 @@ class ReservationGiftApiTest extends IntegrationTest {
         assertThat(holds.userIdOf(hold)).isEqualTo(alice);
         assertThat(payments.paymentStatusOfReservation(reservation)).isEqualTo("SUCCEEDED");
         assertThat(payments.paymentUserOfReservation(reservation)).isEqualTo(alice);
-        assertThat(refundGateway.callCount()).isZero();
+        // 선물은 토스를 부르지 않고 결제(토스 결제 키, 저장한 승인 응답 포함)를 바꾸지 않는다(spec 2.3).
+        assertThat(toss.confirms().callCount() + toss.cancels().callCount() + toss.lookups().callCount()).isEqualTo(tossCallsBefore);
+        assertThat(payments.paymentRowOfReservation(reservation)).isEqualTo(paymentBefore);
 
         mockMvc.perform(reservations(bob))
                 .andExpect(status().isOk())
@@ -345,7 +348,7 @@ class ReservationGiftApiTest extends IntegrationTest {
         assertThat(payments.reservationGiftedBy(reservation)).isEqualTo(alice);
         assertThat(payments.reservationGiftedAt(reservation).toInstant()).isEqualTo(giftedAt);
         assertThat(payments.reservationStatus(reservation)).isEqualTo("CANCELED");
-        assertThat(refundGateway.callCount()).as("받는 사람의 취소 한 번").isEqualTo(1);
+        assertThat(toss.cancels().callCount()).as("받는 사람의 취소 한 번").isEqualTo(1);
     }
 
     @Test
@@ -390,7 +393,7 @@ class ReservationGiftApiTest extends IntegrationTest {
         assertNotGifted(bobs, bob);
         assertThat(payments.reservationOwner(receivedByAlice)).isEqualTo(alice);
         assertThat(payments.reservationGiftedBy(receivedByAlice)).isEqualTo(carol);
-        assertThat(refundGateway.callCount()).as("준비 단계의 취소 두 번").isEqualTo(2);
+        assertThat(toss.cancels().callCount()).as("준비 단계의 취소 두 번").isEqualTo(2);
     }
 
     @Test
@@ -446,7 +449,7 @@ class ReservationGiftApiTest extends IntegrationTest {
     /** 선점하고 결제해 예매를 만들고 예매 id를 돌려준다. */
     private long reserve(long userId, long performanceId, long... seatIds) throws Exception {
         long holdId = createHold(userId, performanceId, seatIds);
-        return reservationId(mockMvc.perform(pay(userId, holdId)).andExpect(status().isCreated()).andReturn());
+        return reservationId(prepareAndConfirm(userId, holdId).andExpect(status().isCreated()).andReturn());
     }
 
     private long createHold(long userId, long performanceId, long... seatIds) throws Exception {

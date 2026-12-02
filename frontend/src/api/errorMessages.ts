@@ -6,6 +6,7 @@ export const ERROR_MESSAGES: Record<ApiErrorCode, string> = {
   INVALID_CREDENTIALS: '아이디 또는 비밀번호가 올바르지 않습니다.',
   AUTH_REQUIRED: '로그인이 필요합니다.',
   PAYMENT_FAILED: '결제가 승인되지 않았습니다. 다시 시도해 주세요.',
+  PAYMENT_GATEWAY_ERROR: '결제 서비스에서 응답을 받지 못했습니다. 잠시 후 다시 시도해 주세요.',
   REFUND_FAILED: '환불이 처리되지 않아 예매를 취소하지 못했습니다. 다시 시도해 주세요.',
   NOT_FOUND: '요청한 정보를 찾을 수 없습니다.',
   SEAT_ALREADY_HELD: '이미 다른 고객이 선택한 좌석입니다. 다른 좌석을 선택해 주세요.',

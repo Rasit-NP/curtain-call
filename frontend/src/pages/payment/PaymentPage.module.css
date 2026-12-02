@@ -47,9 +47,18 @@
   font-weight: var(--font-weight-bold);
 }
 
-.limit {
+.guide {
   color: var(--color-text-muted);
   font-size: var(--font-size-300);
+}
+
+/* 오류가 아닌 안내('결제를 취소했습니다.') */
+.notice {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  font-size: var(--font-size-400);
 }
 
 .done {
