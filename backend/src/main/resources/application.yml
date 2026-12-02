@@ -11,6 +11,12 @@ spring:
   flyway:
     # 스키마 마이그레이션만 쓴다. 시드는 local·e2e, 운영 시연 데이터는 prod에서만 더한다.
     locations: classpath:db/migration
+  data:
+    redis:
+      # 대기열 저장소(R12·R13, spec 2.6, 결정 0611·0612). 연결·명령 시간 제한은 1초이고, 넘거나 연결하지 못하면 대기열 동작과 선점은
+      # 503 QUEUE_UNAVAILABLE이다. 끊긴 동안의 명령은 쌓아 두었다 보내지 않고 바로 거절한다(RedisConfig). 주소는 프로필마다 정한다.
+      connect-timeout: 1s
+      timeout: 1s
   jackson:
     # 요청 본문의 숫자 필드는 JSON 숫자 그대로만 받는다(결정 0072). 끄지 않으면 정수 필드(id)에 온 1.5·1e3을 잘라 1·1000으로,
     # 문자열 "1"을 1로 받는다. 정수가 아닌 값은 본문을 읽지 못해 400 INVALID_INPUT이다(spec 3, 3.1).
@@ -23,6 +29,10 @@ curtaincall:
     # 좌석 알림(SSE, spec 6.16) 연결 수 한도. 백엔드 하나마다 세고, 닿으면 새 연결은 503 CONNECTION_LIMIT_EXCEEDED다(결정 0441).
     max-connections: 1000
 management:
+  health:
+    redis:
+      # 상태 확인(spec 6.10)에 Redis를 넣지 않는다. Redis만 멈췄을 때 배포가 되돌려지거나 웹이 백엔드를 막지 않게 한다(결정 0611의 10번).
+      enabled: false
   endpoint:
     health:
       # spec 6.10: 응답을 {"status":"UP"}로 둔다. Boot 4는 liveness·readiness 그룹을 기본으로 켜서 "groups"가 붙는다.
@@ -39,6 +49,11 @@ spring:
     url: jdbc:postgresql://localhost:5432/curtaincall
     username: curtaincall
     password: curtaincall-dev
+  data:
+    redis:
+      # 루트 compose.yaml의 redis 서비스(결정 0612).
+      host: localhost
+      port: 6379
 
 ---
 # local·e2e: 시드를 넣는다. e2e는 여기에 E2E 지원 엔드포인트(초기화)가 켜진다.
@@ -84,6 +99,11 @@ spring:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+  data:
+    redis:
+      # 운영 Compose(deploy/compose.prod.yaml)의 redis 서비스. 내부 망에만 있고 비밀번호가 없다(결정 0610의 10번, 0612).
+      host: redis
+      port: 6379
   flyway:
     # 스키마 마이그레이션과 운영 시연 데이터(시연 계정 demo1~demo5, 공연장·배치. Issue #71, 결정 0211·0213).
     # local·e2e 시드(db/seed: E2E 계정, 공연)는 쓰지 않는다. 시연 데이터는 반복 마이그레이션(R__)이라 버전 순서에 끼지 않으므로,
