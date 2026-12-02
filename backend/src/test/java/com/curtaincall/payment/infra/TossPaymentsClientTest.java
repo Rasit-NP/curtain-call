@@ -16,7 +16,6 @@ import java.util.Base64;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -243,6 +242,64 @@ class TossPaymentsClientTest {
     }
 
     @Test
+    @DisplayName("승인의 '이미 처리된 결제'는 조회한 결제의 결제 키가 요청과 다르면 거절이다(다른 결제창의 승인으로 예매를 만들지 않는다)")
+    void alreadyProcessedWithOtherPaymentKeyIsDeclined() {
+        respond(400, error("ALREADY_PROCESSED_PAYMENT"));
+        respond(200, payment("DONE", ORDER_ID, 60000).replace("tgen_key/1?#", "tgen_other"));
+
+        assertThat(client.confirm(CONFIRM)).isEqualTo(ConfirmResult.DECLINED);
+    }
+
+    @Test
+    @DisplayName("조회가 결제 키나 금액이 없는 DONE을 주거나, 없음(404) 밖의 4xx를 주면 결과를 모른다(정리가 승인된 결제를 닫지 않게)")
+    void lookupUnknowns() {
+        respond(200, "{\"orderId\":\"" + ORDER_ID + "\",\"status\":\"DONE\",\"totalAmount\":60000}");
+        respond(200, "{\"paymentKey\":\"tgen_key\",\"orderId\":\"" + ORDER_ID + "\",\"status\":\"DONE\"}");
+        respond(400, error("INVALID_REQUEST"));
+        respond(403, error("FORBIDDEN_REQUEST"));
+
+        for (int i = 0; i < 4; i++) {
+            assertThatThrownBy(() -> client.findApproval(ORDER_ID)).as("응답 %d", i).isInstanceOf(PaymentGatewayException.class);
+        }
+    }
+
+    @ParameterizedTest(name = "HTTP {0}")
+    @ValueSource(ints = {300, 302, 304, 399})
+    @DisplayName("3xx(리다이렉트는 따르지 않는다)는 본문이 승인처럼 보여도 결과를 모른다")
+    void redirectIsUnknown(int status) {
+        respond(status, payment("DONE", ORDER_ID, 60000));
+        respond(status, error("REJECT_CARD_COMPANY"));
+
+        assertThatThrownBy(() -> client.confirm(CONFIRM)).isInstanceOf(PaymentGatewayException.class);
+        assertThatThrownBy(() -> client.confirm(CONFIRM)).isInstanceOf(PaymentGatewayException.class);
+    }
+
+    @Test
+    @DisplayName("오류 코드가 없는 JSON 4xx와 본문이 JSON null인 2xx는 결과를 모른다(예상하지 못한 오류로 끝나지 않는다)")
+    void codelessErrorAndNullBodyAreUnknown() {
+        respond(400, "{\"message\":\"코드 없음\"}");
+        respond(200, "null");
+        respond(400, "null");
+
+        assertThatThrownBy(() -> client.confirm(CONFIRM)).isInstanceOf(PaymentGatewayException.class);
+        assertThatThrownBy(() -> client.confirm(CONFIRM)).isInstanceOf(PaymentGatewayException.class);
+        assertThatThrownBy(() -> client.cancel(CANCEL)).isInstanceOf(PaymentGatewayException.class);
+    }
+
+    @Test
+    @DisplayName("기다리던 스레드가 중단되면 결과를 모르고, 스레드의 중단 표시를 되살린다")
+    void interruptedIsUnknownAndKeepsInterruptFlag() {
+        responses.add(new Response(200, payment("DONE", ORDER_ID, 60000), 1000));
+        Thread.currentThread().interrupt();
+        try {
+            assertThatThrownBy(() -> client.confirm(CONFIRM)).isInstanceOf(PaymentGatewayException.class);
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
     @DisplayName("승인 응답이 DONE이 아니거나 주문 번호·금액이 요청과 다르면 결과를 모른다(502, 주문은 READY로 남아 정리가 조회한다)")
     void unexpectedApprovalIsUnknown() {
         respond(200, payment("IN_PROGRESS", ORDER_ID, 60000));
@@ -364,11 +421,6 @@ class TossPaymentsClientTest {
                 .doesNotContain(SECRET_KEY)
                 .doesNotContain(encoded);
         assertThat(TossKeys.of(CLIENT_KEY, SECRET_KEY).toString()).doesNotContain(SECRET_KEY);
-        assertThat(client.toString()).doesNotContain(SECRET_KEY).doesNotContain(encoded);
-    }
-
-    @SuppressWarnings("unused")
-    private static Optional<Approval> none() {
-        return Optional.empty();
+        assertThat(client.toString()).startsWith("TossPaymentsClient[http://127.0.0.1:").doesNotContain(SECRET_KEY).doesNotContain(encoded);
     }
 }

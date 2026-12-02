@@ -3,6 +3,7 @@ package com.curtaincall.payment.application;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -197,10 +198,8 @@ public class PaymentService {
 
     /** 토스 승인을 부른다. 결과를 모르면 502 PAYMENT_GATEWAY_ERROR(트랜잭션을 되돌린다). */
     private TossPayments.ConfirmResult confirmInToss(Payment payment, String paymentKey) {
-        String orderId = payment.getOrderId();
-        if (orderId == null) {
-            throw new IllegalStateException("주문 번호가 없는 결제다: " + payment.getId());
-        }
+        // READY인 결제는 늘 주문 번호가 있다(DB 제약 ck_payments_order_for_toss_states).
+        String orderId = Objects.requireNonNull(payment.getOrderId());
         try {
             return tossPayments.confirm(new TossPayments.ConfirmRequest(orderId, paymentKey, payment.getAmount(), payment.confirmIdempotencyKey()));
         } catch (PaymentGatewayException e) {

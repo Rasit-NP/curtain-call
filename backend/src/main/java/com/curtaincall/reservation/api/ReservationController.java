@@ -60,8 +60,11 @@ public class ReservationController {
     @PostMapping("/{reservationId}/cancel")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void cancel(@CurrentUserId long userId, @PathVariable long reservationId) {
-        if (reservationCancelService.cancel(userId, reservationId) == ReservationCancelService.CancelOutcome.REFUND_DECLINED) {
-            throw new ApiException(ErrorCode.REFUND_FAILED);
+        switch (reservationCancelService.cancel(userId, reservationId)) {
+            case CANCELED -> {
+                // 204
+            }
+            case REFUND_DECLINED -> throw new ApiException(ErrorCode.REFUND_FAILED);
         }
     }
 

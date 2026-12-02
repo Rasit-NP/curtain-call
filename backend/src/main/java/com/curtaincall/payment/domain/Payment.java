@@ -151,10 +151,11 @@ public class Payment {
 
     /** 저장한 승인 응답. 처리한 승인이 없으면 없다. */
     public Optional<StoredResponse> storedResponse() {
-        if (responseStatus == null || responseBody == null) {
+        // 상태와 본문은 함께 저장한다(storeResponse, DB 제약 ck_payments_response_together).
+        if (responseStatus == null) {
             return Optional.empty();
         }
-        return Optional.of(new StoredResponse(responseStatus, responseBody));
+        return Optional.of(new StoredResponse(responseStatus, Objects.requireNonNull(responseBody)));
     }
 
     /**
@@ -163,10 +164,11 @@ public class Payment {
      * @throws IllegalStateException 저장한 응답이 없으면
      */
     public boolean isSameConfirm(String paymentKey, long amount) {
-        if (confirmPaymentKey == null || confirmAmount == null) {
+        // 요청의 결제 키와 금액은 응답과 함께 저장한다(storeResponse, DB 제약 ck_payments_response_together).
+        if (confirmAmount == null) {
             throw new IllegalStateException("저장한 승인 응답이 없는 주문이다: " + orderId);
         }
-        return confirmPaymentKey.equals(paymentKey) && confirmAmount == amount;
+        return paymentKey.equals(confirmPaymentKey) && confirmAmount == amount;
     }
 
     /**
