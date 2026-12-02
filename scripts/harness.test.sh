@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 하네스 테스트: scripts/verify.sh, Stop 훅(.claude/hooks/stop-verify.sh),
 # 메인 체크아웃 수정 차단 훅(.claude/hooks/guard-main-checkout.sh), .gitignore, 문서 목차(scripts/check-docs-index.sh),
-# CI·CD 워크플로(ci.yml, cd.yml), 운영 Compose(deploy/compose.prod.yaml), 배포 스크립트(deploy/deploy.sh, deploy/server-deploy.sh)가
+# CI·CD 워크플로(ci.yml, cd.yml), 운영 Compose(deploy/compose.prod.yaml), 서버 준비 스크립트의 .env 부분(deploy/setup-server.sh),
+# 배포 스크립트(deploy/deploy.sh, deploy/server-deploy.sh, 운영·스테이징)가
 # 문서대로 동작하는지 확인한다. 저장소의 모든 셸 스크립트(*.sh)가 macOS bash 3.2에서 깨지는 변수 표기를 쓰지 않는지도 본다.
 #
 # 사용법: bash scripts/harness.test.sh   (./scripts/verify.sh harness 와 전체 검증에서도 실행된다)
@@ -69,9 +70,11 @@ EOF
   echo "$dir"
 }
 
-# run_verify <저장소> <모드>: 가짜 도구를 PATH 앞에 두고 verify.sh를 실행한다.
+# run_verify <저장소> <모드> [환경변수=값 ...]: 가짜 도구를 PATH 앞에 두고 verify.sh를 실행한다.
 run_verify() {
-  (cd "$1" && PATH="$1/bin:$PATH" bash scripts/verify.sh "$2" 2>&1)
+  local dir="$1" mode="$2"
+  shift 2
+  (cd "$dir" && env PATH="$dir/bin:$PATH" "$@" bash scripts/verify.sh "$mode" 2>&1)
 }
 
 # new_hook_repo <이름> <가짜 verify.sh의 종료 코드>
@@ -255,7 +258,8 @@ EOF
 }
 
 # new_load_verify_repo <이름>: verify.sh와 가짜 load/run.sh·backend/gradlew·docker를 둔 임시 저장소를 만든다.
-# 가짜 run.sh는 받은 모드를 load/run.calls에 적고 FAKE_LOAD_EXIT(기본 0)로 끝난다. 가짜 gradlew는 늘 통과한다.
+# 가짜 run.sh는 받은 모드를 load/run.calls에, 받은 측정 대상(LOAD_TARGET, 없으면 -)을 load/run.targets에 적고 FAKE_LOAD_EXIT(기본 0)로 끝난다.
+# 가짜 gradlew는 늘 통과한다. 가짜 docker는 부른 것을 작업 폴더(verify.sh는 저장소 루트에서 부른다)의 docker.calls에 적는다.
 new_load_verify_repo() {
   local dir
   dir="$(new_repo "$1")"
@@ -263,12 +267,14 @@ new_load_verify_repo() {
   cat > "$dir/load/run.sh" <<'EOF'
 #!/usr/bin/env bash
 echo "$1" >> "$(dirname "$0")/run.calls"
+echo "${LOAD_TARGET:--}" >> "$(dirname "$0")/run.targets"
 echo "fake load $1"
 exit "${FAKE_LOAD_EXIT:-0}"
 EOF
   printf '#!/usr/bin/env bash\necho "fake gradle $*"\n' > "$dir/backend/gradlew"
   cat > "$dir/bin/docker" <<'EOF'
 #!/usr/bin/env bash
+echo "$*" >> "$(pwd)/docker.calls"
 [ "$1" = info ] && { echo "fake docker info"; exit 0; }
 echo "unexpected call: docker $*" >&2
 exit 99
@@ -324,6 +330,34 @@ test_load_runs_k6_after_docker() {
   assert_exit "$code" 0 "$out" && assert_contains "$out" "SKIP  load (backend/gradlew 없음)"
 }
 
+test_load_full_staging_target() {
+  local dir out code
+  dir="$(new_load_verify_repo load-staging)"
+  # load-full의 대상을 스테이징으로 고르면(LOAD_TARGET=staging, 워크플로 Load) 백엔드·임시 DB를 띄우지 않으므로 Docker를 확인하지 않고
+  # run.sh full에 대상을 그대로 넘긴다(Issue #143). 운영 주소를 받지 않는 것은 run.sh가 판단한다(부하 실행기 테스트).
+  out="$(run_verify "$dir" load-full LOAD_TARGET=staging)"; code=$?
+  assert_exit "$code" 0 "$out" && assert_contains "$out" "PASS  load-full" || return 1
+  [ ! -f "$dir/docker.calls" ] || fail "스테이징 측정인데 Docker를 확인함: $(cat "$dir/docker.calls")" || return 1
+  [ "$(cat "$dir/load/run.calls")" = full ] && [ "$(cat "$dir/load/run.targets")" = staging ] ||
+    fail "run.sh 호출이 full·staging이 아님: $(cat "$dir/load/run.calls") / $(cat "$dir/load/run.targets")" || return 1
+
+  # PR마다 도는 정확성 검사(load, all)는 LOAD_TARGET이 있어도 늘 이 체크아웃의 임시 환경에서 돈다. 공유 서버에 걸지 않는다.
+  rm -f "$dir/load/run.calls" "$dir/load/run.targets"
+  out="$(run_verify "$dir" load LOAD_TARGET=staging)"; code=$?
+  assert_exit "$code" 0 "$out" && assert_contains "$out" "PASS  load-docker" || return 1
+  [ "$(cat "$dir/load/run.calls")" = check ] && [ "$(cat "$dir/load/run.targets")" = - ] ||
+    fail "정확성 검사에 측정 대상이 넘어감: $(cat "$dir/load/run.calls") / $(cat "$dir/load/run.targets")" || return 1
+  rm -f "$dir/load/run.calls" "$dir/load/run.targets"
+  out="$(run_verify "$dir" all LOAD_TARGET=staging)"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  [ "$(cat "$dir/load/run.targets")" = - ] || fail "전체 검증의 정확성 검사에 측정 대상이 넘어감: $(cat "$dir/load/run.targets")" || return 1
+
+  # 임시 환경(local)을 고르면 지금처럼 Docker를 확인한 뒤 run.sh full을 부른다.
+  rm -f "$dir/load/run.calls" "$dir/load/run.targets" "$dir/docker.calls"
+  out="$(run_verify "$dir" load-full LOAD_TARGET=local)"; code=$?
+  assert_exit "$code" 0 "$out" && assert_contains "$out" "PASS  load-docker" && assert_contains "$out" "PASS  load-full"
+}
+
 test_all_runs_harness_tests() {
   local dir out code
   dir="$(new_repo harness)"
@@ -338,7 +372,8 @@ test_all_runs_harness_tests() {
 # new_load_repo <이름>: load/run.sh와 가짜 backend/gradlew·curl·k6를 둔 임시 저장소를 만든다.
 # - gradlew: 받은 인자를 backend/gradlew.args에 적고 backend/up을 만든 뒤 SIGTERM을 받을 때까지 '서버'로 떠 있다(받으면 up을 지운다).
 #   FAKE_GRADLE_FAIL=1이면 뜨지 못하고 곧바로 실패한다.
-# - curl: /actuator/health는 backend/up이 있을 때만 성공한다. k6 릴리스 주소는 체크섬이 맞지 않는 파일을 받는다.
+# - curl: 받은 주소를 curl.log에 적는다. /actuator/health는 backend/up이 있을 때만 성공한다. k6 릴리스 주소는 체크섬이 맞지 않는 파일을 받는다.
+#   스테이징 API(https://staging.curtain-call.cloud/api/performances)는 FAKE_STAGING_DOWN=1이 아니면 성공한다.
 # - k6(K6로 넘긴다): 받은 인자를 k6.args에 적고 FAKE_K6_EXIT(기본 0)로 끝난다.
 new_load_repo() {
   local dir="$WORK/$1"
@@ -367,8 +402,10 @@ while [ \$# -gt 0 ]; do
     *) url="\$1"; shift ;;
   esac
 done
+echo "\$url" >> "$dir/curl.log"
 case "\$url" in
   */actuator/health) [ -f "$dir/backend/up" ] && exit 0; exit 7 ;;
+  https://staging.curtain-call.cloud/api/performances) [ "\${FAKE_STAGING_DOWN:-0}" = 1 ] && exit 22; exit 0 ;;
   https://github.com/grafana/k6/releases/*) echo "not a k6 release" > "\$out"; exit 0 ;;
 esac
 echo "unexpected curl: \$url" >&2
@@ -456,6 +493,53 @@ test_load_runner_rejects_k6_with_bad_checksum() {
     assert_contains "$out" "체크섬이 맞지 않아 쓰지 않는다" || return 1
   [ -z "$(find "$dir/k6-cache" -type f 2>/dev/null)" ] || fail "체크섬이 다른 k6가 캐시에 남음: $(find "$dir/k6-cache" -type f)" || return 1
   [ ! -f "$dir/backend/gradlew.args" ] || fail "k6를 준비하지 못했는데 백엔드를 띄움"
+}
+
+test_load_runner_staging_target() {
+  local dir out code
+  dir="$(new_load_repo load-staging-run)"
+  # 전체 측정의 대상을 스테이징으로 고르면 백엔드를 띄우지 않고, 스테이징 API가 응답하는지 본 뒤 스테이징 주소로 full.js를 돌린다(Issue #143).
+  # k6에는 대상(TARGET=staging)을 넘겨 보고서에 적고, 다른 사람의 데이터가 있는 서버로 보고 끝난 뒤 확인을 이 측정이 만든 것으로 좁힌다.
+  out="$(run_load "$dir" full K6="$dir/bin/k6" LOAD_TARGET=staging)"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  [ ! -f "$dir/backend/gradlew.args" ] || fail "스테이징 측정인데 백엔드를 띄움: $(cat "$dir/backend/gradlew.args")" || return 1
+  grep -qx 'https://staging.curtain-call.cloud/api/performances' "$dir/curl.log" || fail "측정 전에 스테이징 API를 확인하지 않음" || return 1
+  assert_contains "$(cat "$dir/k6.args")" "BASE_URL=https://staging.curtain-call.cloud" &&
+    assert_contains "$(cat "$dir/k6.args")" "TARGET=staging" &&
+    assert_contains "$(cat "$dir/k6.args")" "load/full.js" || return 1
+
+  # 스테이징이 응답하지 않으면 k6를 돌리지 않고 실패한다.
+  rm -f "$dir/k6.args"
+  out="$(run_load "$dir" full K6="$dir/bin/k6" LOAD_TARGET=staging FAKE_STAGING_DOWN=1)"; code=$?
+  assert_exit "$code" 1 "$out" && assert_contains "$out" "staging.curtain-call.cloud" || return 1
+  [ ! -f "$dir/k6.args" ] || fail "스테이징이 응답하지 않는데 k6를 돌림" || return 1
+
+  # 임시 환경(local)은 지금처럼 백엔드를 띄우고 대상을 local로 넘긴다.
+  out="$(run_load "$dir" full K6="$dir/bin/k6" LOAD_TARGET=local)"; code=$?
+  assert_exit "$code" 0 "$out" &&
+    assert_contains "$(cat "$dir/backend/gradlew.args")" "bootE2eRun" &&
+    assert_contains "$(cat "$dir/k6.args")" "TARGET=local" || return 1
+  backend_stopped "$dir"
+}
+
+test_load_runner_rejects_other_targets() {
+  local dir out code target
+  dir="$(new_load_repo load-targets)"
+  # 대상은 임시 환경(local)과 스테이징 둘뿐이다. 운영 주소나 그 밖의 값, 주소 직접 입력은 받지 않는다(운영에는 부하를 걸지 않는다, 결정 0554).
+  for target in production prod curtain-call.cloud https://curtain-call.cloud https://staging.curtain-call.cloud http://127.0.0.1:8080 STAGING; do
+    rm -f "$dir/k6.args" "$dir/curl.log"
+    out="$(run_load "$dir" full K6="$dir/bin/k6" LOAD_TARGET="$target")"; code=$?
+    assert_exit "$code" 2 "$out" && assert_contains "$out" "LOAD_TARGET" || return 1
+    [ ! -f "$dir/k6.args" ] && [ ! -f "$dir/backend/gradlew.args" ] && [ ! -s "$dir/curl.log" ] ||
+      fail "받지 않는 대상(${target})인데 백엔드·k6·curl을 부름" || return 1
+  done
+  # PR마다 도는 정확성 검사(check)는 스테이징에 걸지 않는다.
+  out="$(run_load "$dir" check K6="$dir/bin/k6" LOAD_TARGET=staging)"; code=$?
+  assert_exit "$code" 2 "$out" || return 1
+  [ ! -f "$dir/k6.args" ] || fail "정확성 검사를 스테이징에 돌림" || return 1
+  # 실행기에는 운영 주소가 없다. 주소는 스테이징·k6 릴리스·127.0.0.1만 적는다.
+  out="$(grep -oE 'https?://[A-Za-z0-9.:-]+' "$REPO/load/run.sh" | grep -vxE 'https://staging\.curtain-call\.cloud|https://github\.com|http://127\.0\.0\.1(:.*)?' || true)"
+  [ -z "$out" ] || fail "load/run.sh에 스테이징·k6 릴리스·127.0.0.1 밖의 주소가 있음: $out"
 }
 
 # ---------- Stop 훅 ----------
@@ -866,9 +950,10 @@ test_cd_runs_on_main_and_develop_push() {
     'push:branches:[main,develop]' | 'push:branches:[develop,main]' | 'push:branches:-main-develop' | 'push:branches:-develop-main') ;;
     *) fail "cd.yml의 push 트리거가 main·develop 두 브랜치(필터 없음)가 아님: '$push'"; return 1 ;;
   esac
-  # 잡은 전체 검증(verify)과 배포(deploy) 둘이다. 배포가 verify를 기다리고 main에서만 도는지는 배포 잡 테스트가 본다.
+  # 잡은 전체 검증(verify), 운영 배포(deploy), 스테이징 배포(deploy-staging) 셋이다(Issue #143).
+  # 배포가 verify를 기다리고 운영은 main, 스테이징은 develop에서만 도는지는 배포 잡 테스트가 본다.
   jobs="$(top_keys "$CD_WORKFLOW" jobs | LC_ALL=C sort | tr '\n' ' ')"
-  [ "$jobs" = "deploy verify " ] || fail "cd.yml의 잡이 verify와 deploy가 아님: '$jobs'"
+  [ "$jobs" = "deploy deploy-staging verify " ] || fail "cd.yml의 잡이 verify, deploy, deploy-staging이 아님: '$jobs'"
 }
 
 test_ci_cd_verify_jobs_identical() {
@@ -1015,6 +1100,25 @@ test_load_workflow_manual_only() {
   code_lines "$LOAD_WORKFLOW" | grep -qE '^[[:space:]]+load/results/?[[:space:]]*$' || fail "측정 결과(load/results/)를 산출물로 올리지 않음"
 }
 
+test_load_workflow_target_choice() {
+  local inputs options prod
+  [ -f "$LOAD_WORKFLOW" ] || fail ".github/workflows/load.yml이 없음" || return 1
+  # 대상은 고르기(choice)로만 받는다: 임시 환경(local, 기본)과 스테이징(staging) 둘. 주소를 직접 적는 칸은 없다(Issue #143).
+  inputs="$(yaml_block "$LOAD_WORKFLOW" 2 workflow_dispatch | grep -vE '^[[:space:]]*(#|$)' | sed 's/[[:space:]]#.*//')"
+  [ "$(printf '%s\n' "$inputs" | grep -cE '^      [A-Za-z_-]+:')" -eq 1 ] && printf '%s\n' "$inputs" | grep -qE '^      target:' ||
+    fail "load.yml의 입력이 target 하나가 아님: $inputs" || return 1
+  printf '%s\n' "$inputs" | grep -qE '^        type:[[:space:]]*choice[[:space:]]*$' || fail "target이 고르기(choice)가 아님" || return 1
+  printf '%s\n' "$inputs" | grep -qE '^        default:[[:space:]]*local[[:space:]]*$' || fail "target의 기본값이 local이 아님" || return 1
+  options="$(printf '%s\n' "$inputs" | awk '/^        options:/ { o = 1; next } o && /^          - / { sub(/^          - /, ""); gsub(/[[:space:]]/, ""); print; next } o { exit }' | tr '\n' ' ')"
+  [ "$options" = "local staging " ] || fail "target의 선택지가 local·staging이 아님: '$options'" || return 1
+  # 고른 값은 verify.sh에 LOAD_TARGET으로 넘긴다. 받지 않는 값은 실행기(load/run.sh)가 거절한다.
+  yaml_block "$LOAD_WORKFLOW" 2 load | grep -qE '^          LOAD_TARGET:[[:space:]]*\$\{\{[[:space:]]*inputs\.target[[:space:]]*\}\}[[:space:]]*$' ||
+    fail "'verify.sh load-full' 단계가 LOAD_TARGET에 inputs.target을 넘기지 않음" || return 1
+  # 워크플로에 운영 주소가 없다.
+  prod="$(code_lines "$LOAD_WORKFLOW" | grep -E 'curtain-call\.cloud' | grep -vE 'staging\.curtain-call\.cloud' || true)"
+  [ -z "$prod" ] || fail "load.yml에 운영 주소가 있음: $prod"
+}
+
 test_ci_failure_artifacts_include_load_results() {
   local f
   # PR의 부하 검사가 실패하면 백엔드 로그(load/results/check-backend.log)로 원인을 본다. 두 verify 잡이 같으므로 두 파일 모두 본다.
@@ -1108,56 +1212,87 @@ yaml_block() {
   ' "$1"
 }
 
+# check_deploy_job <잡> <브랜치> <환경> <대상>: CD의 배포 잡 하나가 verify를 기다리고, 그 브랜치의 push에서만, 그 GitHub 환경으로,
+# 한 번에 하나씩 ./deploy/deploy.sh를 그 대상(DEPLOY_TARGET)으로 부르는지 본다.
+check_deploy_job() {
+  local job="$1" branch="$2" env="$3" target="$4" block cond
+  block="$(yaml_block "$CD_WORKFLOW" 2 "$job" | grep -vE '^[[:space:]]*(#|$)')"
+  [ -n "$block" ] || fail "cd.yml에 ${job} 잡이 없음" || return 1
+  # verify가 통과한 커밋만 배포한다(Issue #74 '이미 정한 정책', 결정 0240).
+  printf '%s\n' "$block" | grep -qE '^    needs:[[:space:]]*(verify|\[[[:space:]]*verify[[:space:]]*\])[[:space:]]*$' ||
+    fail "${job} 잡에 needs: verify가 없음" || return 1
+  # 그 브랜치의 push에서만 돈다. PR(같은 저장소의 브랜치 PR 포함)에서는 돌지 않는다.
+  # 운영은 main push에서만, 스테이징은 develop push에서만 배포한다(결정 0553, Issue #143). 조건에 다른 브랜치를 더하지 못하게 조건 전체를 본다.
+  cond="$(printf '%s\n' "$block" | grep -E '^    if:' | sed 's/[[:space:]]#.*//; s/[[:space:]]*$//')"
+  [ "$cond" = "    if: github.event_name == 'push' && github.ref == 'refs/heads/$branch'" ] ||
+    fail "${job} 잡의 조건이 ${branch} push 하나가 아님: '$cond'" || return 1
+  # 접속 정보는 그 브랜치에서만 쓸 수 있는 환경에 둔다(결정 0243, Issue #143). 환경 이름을 글자 그대로 적는다(식으로 고르지 않는다).
+  printf '%s\n' "$block" | grep -qE "^      name:[[:space:]]*$env[[:space:]]*$" ||
+    fail "${job} 잡이 ${env} 환경을 쓰지 않음" || return 1
+  [ "$(printf '%s\n' "$block" | grep -cE '^    environment:')" -eq 1 ] || fail "${job} 잡에 environment가 하나가 아님" || return 1
+  # 배포는 대상마다 한 번에 하나씩. 진행 중인 배포를 취소하지 않는다.
+  printf '%s\n' "$block" | grep -qE "^      group:[[:space:]]*deploy-$env[[:space:]]*$" || fail "${job} 잡의 concurrency 그룹이 deploy-${env}가 아님" || return 1
+  printf '%s\n' "$block" | grep -qE '^      cancel-in-progress:[[:space:]]*false[[:space:]]*$' ||
+    fail "${job} 잡의 concurrency가 cancel-in-progress: false가 아님" || return 1
+  # 순서 꼬임 판단(서버의 커밋이 이 커밋의 조상인지)에 이력 전체가 필요하다.
+  printf '%s\n' "$block" | grep -qE '^          fetch-depth:[[:space:]]*0[[:space:]]*$' || fail "${job} 잡의 checkout이 fetch-depth: 0이 아님" || return 1
+  printf '%s\n' "$block" | grep -q '\./deploy/deploy\.sh' || fail "${job} 잡이 ./deploy/deploy.sh를 부르지 않음" || return 1
+  # 배포 스크립트에 대상을 알려 준다. 스크립트는 도메인과 서버가 그 대상인지 확인하고, 배포 요약에 대상을 적는다.
+  printf '%s\n' "$block" | grep -qE "^          DEPLOY_TARGET:[[:space:]]*$target[[:space:]]*$" || fail "${job} 잡이 DEPLOY_TARGET: ${target}을 넘기지 않음"
+}
+
 test_deploy_job_runs_after_verify_on_main_only() {
-  local block cond files f
+  local files f
   [ -f "$CD_WORKFLOW" ] || fail ".github/workflows/cd.yml이 없음" || return 1
-  block="$(yaml_block "$CD_WORKFLOW" 2 deploy | grep -vE '^[[:space:]]*(#|$)')"
-  [ -n "$block" ] || fail "cd.yml에 deploy 잡이 없음" || return 1
   # 배포 명령을 부르는 워크플로는 CD 하나다(결정 0260). CI(PR)나 다른 워크플로에서 배포하지 않는다.
   files="$(workflow_files)" || fail ".github/workflows에 워크플로가 없음" || return 1
   while IFS= read -r f; do
     [ "$f" = "$CD_WORKFLOW" ] && continue
-    if code_lines "$f" | grep -q 'deploy/deploy\.sh'; then
-      fail "${f#"$REPO"/}: CD 밖에서 deploy/deploy.sh를 부름"
+    if code_lines "$f" | grep -qE 'deploy/deploy\.sh|environment:'; then
+      fail "${f#"$REPO"/}: CD 밖에서 deploy/deploy.sh를 부르거나 배포 환경을 씀"
       return 1
     fi
   done <<EOF
 $files
 EOF
-  # verify가 통과한 커밋만 배포한다(Issue #74 '이미 정한 정책', 결정 0240).
-  printf '%s\n' "$block" | grep -qE '^    needs:[[:space:]]*(verify|\[[[:space:]]*verify[[:space:]]*\])[[:space:]]*$' ||
-    fail "deploy 잡에 needs: verify가 없음" || return 1
-  # main push에서만 돈다. PR(같은 저장소의 브랜치 PR 포함)에서는 돌지 않는다.
-  # CD는 develop push에서도 돌지만(결정 0553) 운영 배포는 main push에서만 한다. 조건에 다른 브랜치를 더하지 못하게 조건 전체를 본다.
-  cond="$(printf '%s\n' "$block" | grep -E '^    if:' | sed 's/[[:space:]]#.*//; s/[[:space:]]*$//')"
-  [ "$cond" = "    if: github.event_name == 'push' && github.ref == 'refs/heads/main'" ] ||
-    fail "deploy 잡의 조건이 main push 하나가 아님: '$cond'" || return 1
-  # 비밀값은 main에서만 쓸 수 있는 production 환경에 둔다(결정 0243).
-  printf '%s\n' "$block" | grep -qE '^    environment:[[:space:]]*production[[:space:]]*$|^      name:[[:space:]]*production[[:space:]]*$' ||
-    fail "deploy 잡이 production 환경을 쓰지 않음" || return 1
-  # 배포는 한 번에 하나씩. 진행 중인 배포를 취소하지 않는다.
-  printf '%s\n' "$block" | grep -qE '^      group:[[:space:]]*deploy' || fail "deploy 잡에 배포용 concurrency 그룹이 없음" || return 1
-  printf '%s\n' "$block" | grep -qE '^      cancel-in-progress:[[:space:]]*false[[:space:]]*$' ||
-    fail "deploy 잡의 concurrency가 cancel-in-progress: false가 아님" || return 1
-  # 순서 꼬임 판단(서버의 커밋이 이 커밋의 조상인지)에 이력 전체가 필요하다.
-  printf '%s\n' "$block" | grep -qE '^          fetch-depth:[[:space:]]*0[[:space:]]*$' || fail "deploy 잡의 checkout이 fetch-depth: 0이 아님" || return 1
-  printf '%s\n' "$block" | grep -q '\./deploy/deploy\.sh' || fail "deploy 잡이 ./deploy/deploy.sh를 부르지 않음"
+  check_deploy_job deploy main production production || return 1
+  check_deploy_job deploy-staging develop staging staging || return 1
+  # 환경을 쓰는 잡은 이 둘뿐이다(검증 잡은 환경의 비밀값을 읽지 못한다).
+  [ "$(code_lines "$CD_WORKFLOW" | grep -cE '^    environment:')" -eq 2 ] || fail "cd.yml에 배포 잡 둘 밖의 environment가 있음"
+}
+
+test_deploy_jobs_same_steps() {
+  local prod staging
+  [ -f "$CD_WORKFLOW" ] || fail ".github/workflows/cd.yml이 없음" || return 1
+  # 운영과 스테이징은 같은 단계로 배포한다(이미지 빌드·확인·전송, 서버 교체, 되돌리기, 공개 주소 확인). 다른 것은 대상(DEPLOY_TARGET) 한 줄이다.
+  # 그래야 스테이징 배포의 성공이 릴리스 뒤 운영 배포를 미리 보여 준다(Issue #143).
+  prod="$(yaml_block "$CD_WORKFLOW" 2 deploy | without_trailing_comments | awk '/^    steps:/ { s = 1 } s' | grep -vE '^          DEPLOY_TARGET:')"
+  staging="$(yaml_block "$CD_WORKFLOW" 2 deploy-staging | without_trailing_comments | awk '/^    steps:/ { s = 1 } s' | grep -vE '^          DEPLOY_TARGET:')"
+  [ -n "$prod" ] && [ -n "$staging" ] || fail "cd.yml의 배포 잡에 steps가 없음" || return 1
+  if [ "$prod" != "$staging" ]; then
+    echo "deploy와 deploy-staging 잡의 단계가 DEPLOY_TARGET 밖에서 다름(< deploy, > deploy-staging):"
+    diff <(printf '%s\n' "$prod") <(printf '%s\n' "$staging") | head -n 20
+    return 1
+  fi
 }
 
 test_secrets_only_in_deploy_job() {
-  local files f total inside pattern
+  local files f total inside pattern job
   files="$(workflow_files)" || fail ".github/workflows에 워크플로가 없음" || return 1
-  # secrets.X, toJSON(secrets), secrets: inherit 모두 잡는다.
-  pattern='(^|[^[:alnum:]_])secrets([^[:alnum:]_-]|$)'
+  # secrets.X, toJSON(secrets), secrets: inherit 모두 잡는다. 환경 변수(vars.X, 배포 도메인)도 배포 접속 정보라 같이 본다.
+  pattern='(^|[^[:alnum:]_])(secrets|vars)([^[:alnum:]_-]|$)'
   while IFS= read -r f; do
     total="$(code_lines "$f" | grep -cE "$pattern")"
     inside=0
     if [ "$f" = "$CD_WORKFLOW" ]; then
-      inside="$(yaml_block "$f" 2 deploy | grep -vE '^[[:space:]]*#' | grep -cE "$pattern")"
+      # 운영 배포(deploy, production 환경)와 스테이징 배포(deploy-staging, staging 환경)만 쓴다(Issue #143).
+      for job in deploy deploy-staging; do
+        inside=$((inside + $(yaml_block "$f" 2 "$job" | grep -vE '^[[:space:]]*#' | grep -cE "$pattern")))
+      done
     fi
     # 검증 잡(PR의 코드가 도는 곳)과 다른 워크플로는 비밀값을 쓰지 않는다.
     [ "$total" -eq "$inside" ] ||
-      fail "${f#"$REPO"/}: deploy 잡 밖에서 비밀값을 씀(전체 ${total}곳, deploy 잡 ${inside}곳)" || return 1
+      fail "${f#"$REPO"/}: 배포 잡 밖에서 비밀값·환경 변수를 씀(전체 ${total}곳, 배포 잡 ${inside}곳)" || return 1
   done <<EOF
 $files
 EOF
@@ -1188,7 +1323,173 @@ test_prod_compose_waits_for_db_and_opens_only_web() {
   # 바깥에는 웹만 연다: HTTP(인증서 발급·HTTPS로 보내기)와 HTTPS.
   block="$(yaml_block "$COMPOSE_PROD" 2 web)"
   printf '%s\n' "$block" | grep -qE '"80:80"' || fail "web이 80을 열지 않음" || return 1
-  printf '%s\n' "$block" | grep -qE '"443:443"' || fail "web이 443을 열지 않음"
+  printf '%s\n' "$block" | grep -qE '"443:443"' || fail "web이 443을 열지 않음" || return 1
+  # 웹은 서버 .env의 서버 종류를 받아 스테이징에서만 테스트 서버 표시와 검색 노출 막기를 켠다. 값이 없으면(지금의 운영 서버) production이다(Issue #143).
+  printf '%s\n' "$block" | grep -qE '^      CURTAINCALL_ENVIRONMENT:[[:space:]]*\$\{CURTAINCALL_ENVIRONMENT:-production\}[[:space:]]*$' ||
+    fail "web이 CURTAINCALL_ENVIRONMENT(없으면 production)를 받지 않음" || return 1
+  # 백엔드와 DB는 서버 종류를 모른다. 스테이징과 운영은 같은 이미지·같은 동작이고 화면 표시와 응답 헤더만 다르다.
+  if grep -vE '^[[:space:]]*#' "$COMPOSE_PROD" | grep -c 'CURTAINCALL_ENVIRONMENT' | grep -qvx 1; then
+    fail "CURTAINCALL_ENVIRONMENT를 web 밖에서도 씀"
+    return 1
+  fi
+}
+
+test_prod_compose_passes_toss_keys_only_to_backend() {
+  local block name in_backend total
+  [ -f "$COMPOSE_PROD" ] || fail "deploy/compose.prod.yaml이 없음" || return 1
+  block="$(yaml_block "$COMPOSE_PROD" 2 backend | grep -vE '^[[:space:]]*#')"
+  # 토스 테스트 키는 서버 .env에서만 읽는다. 기본값이 없고, 없거나 비어 있으면 Compose가 문서 위치('토스페이먼츠 테스트 키')를 알리며 멈춘다(Issue #147).
+  for name in TOSS_CLIENT_KEY TOSS_SECRET_KEY; do
+    [ "$(printf '%s\n' "$block" | grep -cE '^      '"$name"':[[:space:]]*\$\{'"$name"':\?[^}]*토스페이먼츠 테스트 키[^}]*\}[[:space:]]*$')" -eq 1 ] ||
+      fail "backend가 ${name}를 '\${${name}:?…토스페이먼츠 테스트 키…}' 한 줄로 받지 않음" || return 1
+  done
+  # 백엔드에만 넘긴다(결정 0571 7번). DB와 웹(Caddy)은 토스 키를 받지 않는다. 화면용 키는 결제 준비 응답으로 화면에 간다.
+  in_backend="$(printf '%s\n' "$block" | grep -c 'TOSS_')"
+  total="$(grep -vE '^[[:space:]]*#' "$COMPOSE_PROD" | grep -c 'TOSS_')"
+  [ "$in_backend" -eq 2 ] && [ "$total" -eq 2 ] ||
+    fail "TOSS_는 backend의 두 줄에만 있어야 함(backend ${in_backend}줄, 파일 전체 ${total}줄, 주석 제외)"
+}
+
+# ---------- 서버 준비 스크립트(.env) ----------
+
+SETUP_SERVER="$REPO/deploy/setup-server.sh"
+
+# setup_env_functions: deploy/setup-server.sh에서 .env를 만들고 고치는 함수(표식 줄 '# >>> env-file'과 '# <<< env-file' 사이)를 꺼낸다.
+# 서버 준비 스크립트는 root·apt·systemd가 있어야 해 통째로 돌리지 않고, 이 부분만 이 기계에서 시험한다.
+setup_env_functions() {
+  awk '/^# <<< env-file/ { exit } s; /^# >>> env-file/ { s = 1 }' "$SETUP_SERVER"
+}
+
+# run_prepare_env <.env 경로> <도메인> <서버 종류>: 꺼낸 함수를 서버 준비 스크립트처럼(set -euo pipefail, UTF-8 로캘) 실행한다.
+# .env 준비(prepare_env_file) 뒤 스크립트 끝의 토스 키 알림(remind_toss_keys)까지 부른다. log·die는 스크립트와 같은 형식의 가짜다.
+run_prepare_env() {
+  local functions
+  functions="$(setup_env_functions)"
+  [ -n "$functions" ] || { echo "deploy/setup-server.sh에서 .env 함수(표식 줄 사이)를 찾지 못함"; return 1; }
+  env LC_ALL=C.UTF-8 bash -c 'set -euo pipefail
+log() { printf "[setup] %s\n" "$*"; }
+die() { printf "[setup] 실패: %s\n" "$*" >&2; exit 1; }
+eval "$1"
+shift
+prepare_env_file "$@"
+remind_toss_keys "$1"' harness "$functions" "$@" 2>&1
+}
+
+# assert_values_not_printed <출력> <.env> <이름...>: 출력에 .env의 그 이름들 값이 없는지 본다. 실패해도 값은 적지 않는다.
+assert_values_not_printed() {
+  local out="$1" file="$2" name value
+  shift 2
+  for name in "$@"; do
+    value="$(sed -n "s/^${name}=//p" "$file" | head -n 1)"
+    [ -n "$value" ] || continue
+    case "$out" in
+      *"$value"*) echo "출력에 ${name}의 값이 있음(값은 여기 적지 않는다)"; return 1 ;;
+    esac
+  done
+}
+
+# file_mode <파일>: ls -l의 권한 칸(예: -rw-------). macOS와 Linux의 stat 옵션이 달라 ls로 본다.
+file_mode() {
+  ls -l "$1" | cut -c1-10
+}
+
+test_setup_server_creates_env_without_toss_keys() {
+  local dir="$WORK/setup-env-new" env out code outside
+  mkdir -p "$dir"
+  env="$dir/.env"
+  # 시험하는 함수가 실제로 쓰인다: 표식 밖(스크립트 본문)에서 .env 준비와 토스 키 알림을 한 번씩 부르고, 토스 키 줄은 쓰지 않는다.
+  outside="$(awk '/^# >>> env-file/ { s = 1; next } /^# <<< env-file/ { s = 0; next } !s' "$SETUP_SERVER" | grep -vE '^[[:space:]]*#')"
+  [ "$(printf '%s\n' "$outside" | grep -cE '^[[:space:]]*prepare_env_file "\$env_file" "\$domain" "\$environment"[[:space:]]*$')" -eq 1 ] ||
+    fail "setup-server.sh 본문이 prepare_env_file \"\$env_file\" \"\$domain\" \"\$environment\"를 한 번 부르지 않음" || return 1
+  [ "$(printf '%s\n' "$outside" | grep -cE '^[[:space:]]*remind_toss_keys "\$env_file"[[:space:]]*$')" -eq 1 ] ||
+    fail "setup-server.sh 본문이 remind_toss_keys \"\$env_file\"를 한 번 부르지 않음" || return 1
+  if printf '%s\n' "$outside" | grep -q 'TOSS_'; then
+    fail "setup-server.sh 본문(표식 밖)에서 TOSS_를 씀"
+    return 1
+  fi
+
+  out="$(run_prepare_env "$env" staging.example.test staging)"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  [ -f "$env" ] || fail ".env를 만들지 않음" || return 1
+  assert_values_not_printed "$out" "$env" DB_PASSWORD JWT_SECRET || return 1
+  grep -qx 'CURTAINCALL_DOMAIN=staging.example.test' "$env" || fail "새 .env에 도메인이 없음" || return 1
+  grep -qx 'CURTAINCALL_ENVIRONMENT=staging' "$env" || fail "새 .env에 서버 종류가 없음" || return 1
+  grep -qE '^DB_PASSWORD=[0-9a-f]{48}$' "$env" || fail "새 .env에 무작위 DB_PASSWORD(16진수 48자)가 없음" || return 1
+  grep -qE '^JWT_SECRET=[0-9a-f]{64}$' "$env" || fail "새 .env에 무작위 JWT_SECRET(16진수 64자)이 없음" || return 1
+  # 토스 테스트 키는 스크립트가 만들 수 없다. 빈 줄이나 자리 표시를 넣지 않는다(사람이 맨 아래에 더하면 같은 이름이 둘이 된다).
+  if grep -vE '^[[:space:]]*#' "$env" | grep -q 'TOSS_'; then
+    fail "새 .env에 TOSS_ 줄이 있음"
+    return 1
+  fi
+  [ "$(file_mode "$env")" = "-rw-------" ] || fail "새 .env의 권한이 600이 아님: $(file_mode "$env")" || return 1
+  # 끝에 두 키 이름과 문서 위치를 알린다.
+  assert_contains "$out" "TOSS_CLIENT_KEY" && assert_contains "$out" "TOSS_SECRET_KEY" &&
+    assert_contains "$out" "docs/deploy.md '토스페이먼츠 테스트 키'" || return 1
+
+  # 같은 값으로 다시 실행하면 한 바이트도 바뀌지 않고(비밀값을 새로 만들지 않는다), 키가 여전히 없으므로 다시 알린다.
+  cp "$env" "$dir/first"
+  out="$(run_prepare_env "$env" staging.example.test staging)"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  cmp -s "$dir/first" "$env" || fail "같은 값으로 다시 실행했는데 .env가 바뀜" || return 1
+  assert_values_not_printed "$out" "$env" DB_PASSWORD JWT_SECRET || return 1
+  assert_contains "$out" "TOSS_SECRET_KEY" || return 1
+  [ "$(ls -A "$dir" | LC_ALL=C sort | tr '\n' ' ')" = ".env first " ] || fail "임시 파일이 남음: $(ls -A "$dir" | tr '\n' ' ')"
+}
+
+test_setup_server_rerun_keeps_secrets_and_toss_keys() {
+  local dir="$WORK/setup-env-rerun" env out code
+  mkdir -p "$dir"
+  env="$dir/.env"
+  # 서버 준비 스크립트가 만든 .env 맨 아래에 사람이 토스 테스트 키 두 줄을 더한 상태(docs/deploy.md '토스페이먼츠 테스트 키' 4번)
+  printf '%s\n' '# 운영 Compose가 읽는 값' CURTAINCALL_DOMAIN=old.example.test CURTAINCALL_ENVIRONMENT=production \
+    DB_PASSWORD=harness-db JWT_SECRET=harness-jwt TOSS_CLIENT_KEY=test_ck_harness TOSS_SECRET_KEY=test_sk_harness > "$env"
+  chmod 600 "$env"
+  cp "$env" "$dir/before"
+
+  # 도메인을 바꿔 다시 실행한다(docs/deploy.md '운영'의 도메인 바꾸기).
+  out="$(run_prepare_env "$env" new.example.test production)"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  assert_values_not_printed "$out" "$env" DB_PASSWORD JWT_SECRET TOSS_CLIENT_KEY TOSS_SECRET_KEY || return 1
+  [ "$(sed -n 2p "$env")" = "CURTAINCALL_DOMAIN=new.example.test" ] || fail "도메인 줄이 제자리에서 바뀌지 않음" || return 1
+  # 도메인 줄 말고는 한 바이트도 바뀌지 않는다(비밀값, 토스 키, 주석, 줄 순서). 비교 결과만 보고 내용은 출력하지 않는다.
+  cmp -s <(grep -v '^CURTAINCALL_DOMAIN=' "$dir/before") <(grep -v '^CURTAINCALL_DOMAIN=' "$env") ||
+    fail "도메인 줄 밖(비밀값·토스 키)이 바뀜" || return 1
+  [ "$(file_mode "$env")" = "-rw-------" ] || fail ".env의 권한이 바뀜: $(file_mode "$env")" || return 1
+  # 두 키가 다 있으면 알리지 않는다.
+  case "$out" in
+    *TOSS_* | *"토스페이먼츠 테스트 키"*) fail "토스 키가 있는데 알림을 냄:
+$out"; return 1 ;;
+  esac
+
+  # 같은 값으로 다시 실행하면 그대로다.
+  cp "$env" "$dir/second"
+  out="$(run_prepare_env "$env" new.example.test production)"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  cmp -s "$dir/second" "$env" || fail "같은 값으로 다시 실행했는데 .env가 바뀜" || return 1
+  assert_contains "$out" "그대로 둔다" || return 1
+  [ "$(ls -A "$dir" | LC_ALL=C sort | tr '\n' ' ')" = ".env before second " ] || fail "임시 파일이 남음: $(ls -A "$dir" | tr '\n' ' ')"
+}
+
+test_setup_server_reminds_missing_toss_key() {
+  local dir="$WORK/setup-env-partial" env out code
+  mkdir -p "$dir"
+  env="$dir/.env"
+  # 서버 종류 줄이 없는(#143 전에 준비한) 운영 서버에서, 사람이 화면용 키만 넣고 서버용 키는 비워 둔 상태
+  printf '%s\n' CURTAINCALL_DOMAIN=example.test DB_PASSWORD=harness-db JWT_SECRET=harness-jwt \
+    TOSS_CLIENT_KEY=test_ck_harness TOSS_SECRET_KEY= > "$env"
+  chmod 600 "$env"
+  cp "$env" "$dir/before"
+  out="$(run_prepare_env "$env" example.test production)"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  assert_values_not_printed "$out" "$env" DB_PASSWORD JWT_SECRET TOSS_CLIENT_KEY || return 1
+  # 기존 줄은 그대로 두고 서버 종류만 맨 아래에 더한다.
+  cmp -s <(cat "$dir/before"; echo CURTAINCALL_ENVIRONMENT=production) "$env" || fail "기존 줄이 바뀌었거나 서버 종류 한 줄만 더해지지 않음" || return 1
+  # 비어 있는 키는 없는 것으로 보고 그 이름만 알린다.
+  assert_contains "$out" "TOSS_SECRET_KEY" && assert_contains "$out" "docs/deploy.md '토스페이먼츠 테스트 키'" || return 1
+  case "$out" in
+    *TOSS_CLIENT_KEY*) fail "있는 키(TOSS_CLIENT_KEY)까지 없다고 알림:
+$out"; return 1 ;;
+  esac
 }
 
 # new_deploy_repo <이름>: 배포 스크립트를 시험할 임시 저장소, 가짜 도구, '서버' 폴더를 만든다.
@@ -1199,6 +1500,9 @@ test_prod_compose_waits_for_db_and_opens_only_web() {
 #   러너와 서버의 Docker는 다르므로, 러너는 runner-state, ssh로 부른 명령은 server-state를 쓴다.
 #   compose up은 서버 폴더에서 compose.yaml·.env가 있어야 하고, 백엔드 :live 이미지 id가 <상태 폴더>/bad에 있으면 실패한다(상태 확인 실패 흉내).
 #   ssh는 옵션과 대상을 ssh.log에 남기고 원격 명령을 이 기계에서 실행한다. curl은 FAKE_CURL_FAIL=1이면 실패한다.
+#   curl의 화면 응답은 웹 서버(Caddy)처럼 서버 종류(server/.env의 CURTAINCALL_ENVIRONMENT, 없으면 production)를 따른다:
+#   staging이면 -D -로 받은 헤더에 X-Robots-Tag: noindex가 있다. 화면의 <meta name="curtaincall-environment">는 서버 종류다.
+#   FAKE_SITE_ENV를 주면 .env 대신 그 값으로 답한다(서버 설정과 다른 웹 이미지 흉내).
 # - server/: 서버의 배포 폴더(DEPLOY_DIR). 서버 준비가 끝난 상태처럼 .env를 둔다.
 new_deploy_repo() {
   local dir="$WORK/$1"
@@ -1276,17 +1580,26 @@ FAKE_DOCKER_STATE="$FAKE_SERVER_STATE" exec bash -c "$*"
 EOF
   cat > "$dir/bin/curl" <<'EOF'
 #!/usr/bin/env bash
-url=""; fmt=""; prev=""
+url=""; fmt=""; dump=""; prev=""
 for a in "$@"; do
   [ "$prev" = "-w" ] && fmt="$a"
+  [ "$prev" = "-D" ] && dump="$a"
   case "$a" in http://*|https://*) url="$a" ;; esac
   prev="$a"
 done
 echo "$url" >> "$FAKE_CURL_LOG"
 if [ "${FAKE_CURL_FAIL:-0}" = 1 ]; then echo "curl: (22) The requested URL returned error: 502" >&2; exit 22; fi
+site="${FAKE_SITE_ENV:-$(sed -n 's/^CURTAINCALL_ENVIRONMENT=//p' "$FAKE_SERVER_DIR/.env" 2>/dev/null)}"
+site="${site:-production}"
+if [ "$dump" = - ]; then
+  printf 'HTTP/2 200\r\ncontent-type: text/html; charset=utf-8\r\n'
+  [ "$site" = staging ] && printf 'x-robots-tag: noindex, nofollow\r\n'
+  printf '\r\n'
+fi
 case "$url" in
   */api/*) if [ -n "$fmt" ]; then printf 'application/json'; else printf '[]'; fi ;;
-  *) if [ -n "$fmt" ]; then printf 'text/html; charset=utf-8'; else printf '<!doctype html><div id="root"></div>'; fi ;;
+  *) if [ -n "$fmt" ]; then printf 'text/html; charset=utf-8'
+     else printf '<!doctype html><meta name="curtaincall-environment" content="%s" /><div id="root"></div>' "$site"; fi ;;
 esac
 EOF
   chmod +x "$dir/bin/"*
@@ -1294,18 +1607,18 @@ EOF
   echo "$dir"
 }
 
-# run_deploy <폴더> [환경변수=값 ...]: 가짜 도구로 deploy/deploy.sh를 실행한다(러너에서 워크플로가 하듯).
+# run_deploy <폴더> [환경변수=값 ...]: 가짜 도구로 deploy/deploy.sh를 실행한다(러너에서 워크플로가 하듯). 기본 대상은 운영(production)이다.
 # 로캘은 C.UTF-8(macOS·Linux 모두 있음)로 둔다. macOS 기본 bash(3.2)는 UTF-8 로캘에서 '$deployed가'의 한글 바이트를
 # 변수 이름의 일부로 읽어 set -u에서 멈춘다(#74에서 겪음, 사람의 터미널은 보통 UTF-8). 한글 앞의 변수는 ${deployed}처럼 감싼다.
 # 이 로캘은 실행한 줄만 본다. 실행하지 않는 줄(실패할 때만 도는 줄 등)까지 모든 *.sh는 test_shell_vars_before_nonascii_wrapped가 본다(#79).
 run_deploy() {
   local dir="$1"
   shift
-  (cd "$dir/repo" && env LC_ALL=C.UTF-8 PATH="$dir/bin:$PATH" DEPLOY_HOST=203.0.113.10 DEPLOY_DOMAIN=example.test \
+  (cd "$dir/repo" && env LC_ALL=C.UTF-8 PATH="$dir/bin:$PATH" DEPLOY_TARGET=production DEPLOY_HOST=203.0.113.10 DEPLOY_DOMAIN=example.test \
     DEPLOY_SSH_KEY_FILE="$dir/key" DEPLOY_KNOWN_HOSTS_FILE="$dir/known_hosts" DEPLOY_DIR="$dir/server" \
     PUBLIC_CHECK_TIMEOUT=1 PUBLIC_CHECK_INTERVAL=1 \
     FAKE_DOCKER_STATE="$dir/runner-state" FAKE_SERVER_STATE="$dir/server-state" \
-    FAKE_SSH_LOG="$dir/ssh.log" FAKE_CURL_LOG="$dir/curl.log" FAKE_CHECK_LOG="$dir/check.log" \
+    FAKE_SSH_LOG="$dir/ssh.log" FAKE_CURL_LOG="$dir/curl.log" FAKE_CHECK_LOG="$dir/check.log" FAKE_SERVER_DIR="$dir/server" \
     "$@" bash deploy/deploy.sh 2>&1)
 }
 
@@ -1349,6 +1662,7 @@ test_deploy_first_release() {
   if grep -v "UserKnownHostsFile=$dir/known_hosts" "$dir/ssh.log" | grep -q .; then fail "등록한 known_hosts 파일 없이 ssh를 부름"; return 1; fi
   if grep -v 'BatchMode=yes' "$dir/ssh.log" | grep -q .; then fail "BatchMode=yes 없이 ssh를 부름"; return 1; fi
   assert_contains "$out" "===== 배포 요약" || return 1
+  assert_contains "$out" "대상: 운영(production)" || return 1
   assert_contains "$out" "결과: 배포함"
 }
 
@@ -1469,6 +1783,75 @@ test_deploy_stops_before_server_on_bad_input() {
   return 0
 }
 
+# staging_env <폴더>: 서버 준비 스크립트를 마지막 값 staging으로 돌린 서버처럼 .env에 서버 종류를 적는다.
+staging_env() {
+  printf 'CURTAINCALL_DOMAIN=staging.example.test\nCURTAINCALL_ENVIRONMENT=staging\nDB_PASSWORD=harness\nJWT_SECRET=harness\n' > "$1/server/.env"
+}
+
+test_deploy_staging_target() {
+  local dir out code bt
+  dir="$(new_deploy_repo deploy-staging)" || return 1
+  staging_env "$dir"
+  bt="$(tree_tag "$dir" backend)"
+  # 스테이징 배포는 운영과 같은 과정(이미지 빌드·확인·전송, 서버 교체, 공개 주소 확인)을 스테이징 서버와 주소로 한다(Issue #143).
+  out="$(run_deploy "$dir" DEPLOY_TARGET=staging DEPLOY_DOMAIN=staging.example.test)"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  grep -q "SKIP_BUILD=1 CHECK_IMAGE=curtain-call-backend:$bt" "$dir/check.log" || fail "백엔드 이미지 확인 스크립트를 부르지 않음" || return 1
+  [ "$(live_id "$dir" curtain-call-backend)" = "id-curtain-call-backend:$bt" ] || fail "서버의 백엔드 :live가 새 이미지가 아님" || return 1
+  cmp -s "$dir/repo/deploy/compose.prod.yaml" "$dir/server/compose.yaml" || fail "스테이징 서버의 Compose가 운영 Compose와 다름" || return 1
+  grep -qx 'https://staging.example.test/' "$dir/curl.log" && grep -qx 'https://staging.example.test/api/performances' "$dir/curl.log" ||
+    fail "스테이징 주소의 화면과 API를 확인하지 않음: $(cat "$dir/curl.log")" || return 1
+  # 배포 요약에 대상이 드러난다(실패해도 운영인지 스테이징인지 보인다).
+  assert_contains "$out" "대상: 스테이징(staging)" && assert_contains "$out" "결과: 배포함" || return 1
+
+  # 스테이징 화면에 테스트 서버 표시와 검색 노출 막기 헤더가 없으면(웹 이미지가 서버 종류를 읽지 못함) 실패로 끝난다.
+  echo a2 > "$dir/repo/frontend/a.ts"
+  scope_commit "$dir/repo" frontend >/dev/null 2>&1 || return 1
+  out="$(run_deploy "$dir" DEPLOY_TARGET=staging DEPLOY_DOMAIN=staging.example.test FAKE_SITE_ENV=production)"; code=$?
+  assert_exit "$code" 1 "$out" &&
+    assert_contains "$out" "X-Robots-Tag" &&
+    assert_contains "$out" "대상: 스테이징(staging)" || return 1
+
+  # 운영 화면에 스테이징 표시나 검색 노출 막기가 있으면(운영 서버를 스테이징으로 준비함 등) 실패로 끝난다. 운영이 검색에서 사라지지 않게 한다.
+  dir="$(new_deploy_repo deploy-prod-markers)" || return 1
+  out="$(run_deploy "$dir" FAKE_SITE_ENV=staging)"; code=$?
+  assert_exit "$code" 1 "$out" &&
+    assert_contains "$out" "X-Robots-Tag" &&
+    assert_contains "$out" "대상: 운영(production)"
+}
+
+test_deploy_target_guards() {
+  local dir out code target
+  dir="$(new_deploy_repo deploy-target)" || return 1
+  # 대상(DEPLOY_TARGET)이 없거나 production·staging이 아니면 서버에 접속하지 않는다.
+  for target in "" prod STAGING; do
+    : > "$dir/ssh.log"
+    out="$(run_deploy "$dir" DEPLOY_TARGET="$target")"; code=$?
+    assert_exit "$code" 1 "$out" && assert_contains "$out" "DEPLOY_TARGET" || return 1
+    [ -s "$dir/ssh.log" ] && { fail "대상이 '${target}'인데 ssh를 부름"; return 1; }
+  done
+
+  # 도메인이 대상과 맞지 않으면(환경의 접속 정보가 엇갈림) 서버에 접속하지 않는다. 스테이징 도메인은 staging.으로 시작한다.
+  out="$(run_deploy "$dir" DEPLOY_TARGET=staging DEPLOY_DOMAIN=example.test)"; code=$?
+  assert_exit "$code" 1 "$out" && assert_contains "$out" "스테이징 주소가 아니다" && assert_contains "$out" "대상: 스테이징(staging)" || return 1
+  [ -s "$dir/ssh.log" ] && { fail "스테이징 대상에 운영 도메인인데 ssh를 부름"; return 1; }
+  out="$(run_deploy "$dir" DEPLOY_TARGET=production DEPLOY_DOMAIN=staging.example.test)"; code=$?
+  assert_exit "$code" 1 "$out" && assert_contains "$out" "운영 주소가 아니다" || return 1
+  [ -s "$dir/ssh.log" ] && { fail "운영 대상에 스테이징 도메인인데 ssh를 부름"; return 1; }
+
+  # 서버가 대상과 다른 종류로 준비됐으면(.env의 CURTAINCALL_ENVIRONMENT) 이미지를 보내거나 compose를 올리지 않는다.
+  # 운영 서버의 접속 정보가 staging 환경에 들어가 스테이징 배포가 운영 서버를 바꾸는 일을 막는다.
+  out="$(run_deploy "$dir" DEPLOY_TARGET=staging DEPLOY_DOMAIN=staging.example.test)"; code=$?
+  assert_exit "$code" 1 "$out" && assert_contains "$out" "스테이징으로 준비되지 않았다" || return 1
+  [ -s "$dir/server-state/compose-up" ] && { fail "스테이징 대상인데 운영으로 준비된 서버에 compose를 올림"; return 1; }
+  if grep -qE '^(load|tag)' "$dir/server-state/calls" 2>/dev/null; then fail "대상과 다른 서버에 이미지를 보냄"; return 1; fi
+  staging_env "$dir"
+  out="$(run_deploy "$dir")"; code=$?
+  assert_exit "$code" 1 "$out" && assert_contains "$out" "스테이징으로 준비된 서버" && assert_contains "$out" "대상: 운영(production)" || return 1
+  [ -s "$dir/server-state/compose-up" ] && fail "운영 대상인데 스테이징으로 준비된 서버에 compose를 올림"
+  return 0
+}
+
 test_server_manual_rollback() {
   local dir out code first_bt second_commit
   dir="$(new_deploy_repo deploy-manual-rollback)" || return 1
@@ -1501,11 +1884,14 @@ run_test "verify.sh: E2E는 개발 DB를 띄우지 않고 Docker 확인·프론�
 run_test "verify.sh: 전체 검증은 하네스 테스트를 실행하고, 실패하면 전체를 실패로 본다" test_all_runs_harness_tests
 run_test "verify.sh: mutation은 Docker 확인 뒤 백엔드 PIT만 돌리고 실패하면 리포트 경로를 보여 주며, all·quick에는 PIT가 없다" test_mutation_runs_pit_only
 run_test "verify.sh: load는 Docker 확인 뒤 k6 정확성 검사(run.sh check)를, load-full은 전체 측정(run.sh full)을 돌리고, all은 E2E 뒤에 정확성 검사만 넣으며(앞 단계 실패면 건너뜀) quick에는 없다" test_load_runs_k6_after_docker
+run_test "verify.sh: load-full의 대상이 스테이징이면 Docker를 확인하지 않고 run.sh full에 대상을 넘기며, 정확성 검사(load, all)에는 대상을 넘기지 않는다" test_load_full_staging_target
 run_test "verify.sh: 색을 켜는 환경(CI, FORCE_COLOR)에서도 단계 명령에 NO_COLOR=1만 넘겨(FORCE_COLOR는 지움) 로그에 색 코드를 남기지 않는다" test_steps_run_without_color
 run_test "부하 실행기: 이 체크아웃의 백엔드를 bootE2eRun으로 127.0.0.1의 빈 포트(또는 준 포트)에 띄우고, 그 주소로 k6(check.js·full.js)를 사용 통계 없이 돌린 뒤 백엔드를 내린다" test_load_runner_starts_backend_and_runs_k6
 run_test "부하 실행기: k6의 종료 코드(임계값 실패 99)를 그대로 돌려주고 백엔드를 내린다" test_load_runner_returns_k6_exit_and_stops_backend
 run_test "부하 실행기: 백엔드가 뜨지 못하면 k6를 돌리지 않고 로그 끝을 보여 주며 실패한다" test_load_runner_fails_fast_when_backend_does_not_start
 run_test "부하 실행기: 받은 k6의 SHA-256이 고정값과 다르면 쓰지 않고 캐시에 넣지 않으며 백엔드도 띄우지 않는다" test_load_runner_rejects_k6_with_bad_checksum
+run_test "부하 실행기: 전체 측정의 대상이 스테이징이면 백엔드를 띄우지 않고 스테이징 API를 확인한 뒤 그 주소로 full.js를 돌리며, 응답이 없으면 k6를 돌리지 않는다" test_load_runner_staging_target
+run_test "부하 실행기: 대상은 임시 환경(local)과 스테이징만 받는다. 운영 주소·그 밖의 값과 정확성 검사의 스테이징 대상은 거절하고, 실행기에 운영 주소가 없다" test_load_runner_rejects_other_targets
 run_test "Stop 훅: settings.json에 등록돼 있고 훅 스크립트를 실행할 수 있다" test_hook_registered
 run_test "Stop 훅: verify.sh가 통과하면 아무것도 출력하지 않고 멈춤을 허용한다" test_hook_passes_silently
 run_test "Stop 훅: verify.sh가 실패하면 종료 코드 2로 멈춤을 막고 결과를 에이전트에게 준다" test_hook_blocks_on_failure
@@ -1523,7 +1909,7 @@ run_test "셸 스크립트: 한글 등 ASCII 밖 문자 바로 앞의 변수는 
 run_test "셸 스크립트: 변수 검사는 '\$이름' 바로 뒤의 ASCII 밖 문자를 잡고, \${...}·위치 매개변수·주석 줄은 잡지 않는다" test_shell_vars_check_detects_bare_vars
 run_test "셸 스크립트: 검사할 목록에 추적 중인 *.sh와 아직 git에 더하지 않은 새 *.sh가 있고, 무시 목록·지운 파일은 없다" test_shell_files_lists_tracked_and_new_scripts
 run_test "CI 워크플로(ci.yml): PR에서만(브랜치·경로 필터 없이) 돌고, 잡은 verify 하나다(배포 잡 없음)" test_ci_runs_on_pull_request_only
-run_test "CD 워크플로(cd.yml): main·develop push에서만(경로 필터 없이) 돌고, 잡은 verify와 deploy다" test_cd_runs_on_main_and_develop_push
+run_test "CD 워크플로(cd.yml): main·develop push에서만(경로 필터 없이) 돌고, 잡은 verify, deploy, deploy-staging이다" test_cd_runs_on_main_and_develop_push
 run_test "CI·CD 워크플로: 두 verify 잡은 주석까지 같고, 두 파일 모두 셸을 bash(pipefail)로 둔다" test_ci_cd_verify_jobs_identical
 run_test "CI·CD 워크플로: 검증 범위는 PR(CI)과 develop push(CD, push 전 커밋부터)면 ci-scope.sh로 정하고, main push(CD)면 바뀐 파일과 관계없이 전체다" test_verify_scope_by_event
 run_test "CI·CD 워크플로: ./scripts/verify.sh를 부르고 검증 명령(k6·부하 실행기 포함)을 직접 늘어놓지 않는다" test_ci_workflow_calls_verify_only
@@ -1532,18 +1918,26 @@ run_test "모든 워크플로: 토큰은 contents: read만, 위험한 트리거(
 run_test "CI·CD 워크플로: verify.sh의 '검증 요약' 줄로 실행 화면 요약을 만든다" test_ci_workflow_summary_marker
 run_test "뮤테이션 워크플로: 수동 실행만 받고 ./scripts/verify.sh mutation을 부르며, PIT 리포트를 산출물로 남긴다" test_mutation_workflow_manual_only
 run_test "부하 워크플로(load.yml): 수동 실행만 받고 ./scripts/verify.sh load-full을 부르며(k6를 직접 부르지 않음), 측정 결과를 산출물로 남긴다" test_load_workflow_manual_only
+run_test "부하 워크플로(load.yml): 대상은 고르기(local 기본, staging)로만 받아 LOAD_TARGET으로 넘기고, 운영 주소가 없다" test_load_workflow_target_choice
 run_test "CI·CD 워크플로: verify 잡의 실패 산출물에 부하 검사 결과(load/results/)가 있다" test_ci_failure_artifacts_include_load_results
 run_test "CI 범위: PR이 바꾼 파일이 모두 docs/ 아래면 하네스만 실행한다" test_ci_scope_docs_only_runs_harness
 run_test "CI 범위: docs/ 밖 파일(load/, 루트 CLAUDE.md, docs/로 옮긴 코드 포함)이 바뀌었거나 알 수 없으면 전체를 실행한다" test_ci_scope_runs_all_otherwise
-run_test "배포 잡: CD에서 verify가 통과한 main push에서만(develop push에서는 배포하지 않음), production 환경으로 한 번에 하나씩 ./deploy/deploy.sh를 부른다(다른 워크플로는 부르지 않는다)" test_deploy_job_runs_after_verify_on_main_only
-run_test "배포 잡: 비밀값은 CD 워크플로의 deploy 잡에서만 쓴다(검증 잡과 다른 워크플로는 쓰지 않는다)" test_secrets_only_in_deploy_job
-run_test "운영 Compose: 백엔드는 DB 상태 확인(pg_isready)을 기다리고, 모두 재시작 정책이 있으며, 바깥에는 웹(80·443)만 연다" test_prod_compose_waits_for_db_and_opens_only_web
+run_test "배포 잡: CD에서 verify가 통과한 뒤 운영(deploy)은 main push에서만 production 환경으로, 스테이징(deploy-staging)은 develop push에서만 staging 환경으로, 대상마다 한 번에 하나씩 ./deploy/deploy.sh를 부른다(다른 워크플로는 부르지 않는다)" test_deploy_job_runs_after_verify_on_main_only
+run_test "배포 잡: 운영과 스테이징 배포 잡은 대상(DEPLOY_TARGET) 한 줄 말고 단계가 같다" test_deploy_jobs_same_steps
+run_test "배포 잡: 비밀값과 환경 변수는 CD 워크플로의 두 배포 잡에서만 쓴다(검증 잡과 다른 워크플로는 쓰지 않는다)" test_secrets_only_in_deploy_job
+run_test "운영 Compose: 백엔드는 DB 상태 확인(pg_isready)을 기다리고, 모두 재시작 정책이 있으며, 바깥에는 웹(80·443)만 열고, 서버 종류(없으면 production)는 웹만 받는다" test_prod_compose_waits_for_db_and_opens_only_web
+run_test "운영 Compose: 토스 테스트 키 둘은 백엔드에만 서버 .env에서 넘기고(기본값 없음), 없으면 문서 위치를 알리며 멈춘다" test_prod_compose_passes_toss_keys_only_to_backend
+run_test "서버 준비 스크립트: 새 .env에는 도메인·서버 종류·무작위 비밀값만 쓰고(토스 키 줄 없음, 600) 값은 출력하지 않으며, 토스 키 두 이름을 알린다. 다시 실행해도 그대로다" test_setup_server_creates_env_without_toss_keys
+run_test "서버 준비 스크립트: 다시 실행하면 도메인만 제자리에서 바꾸고 비밀값·사람이 더한 토스 키는 한 바이트도 바꾸지 않으며, 키가 다 있으면 알리지 않는다" test_setup_server_rerun_keeps_secrets_and_toss_keys
+run_test "서버 준비 스크립트: 토스 키가 없거나 비어 있으면 그 이름만 알리고, 서버 종류가 없던 .env에는 그 한 줄만 더한다" test_setup_server_reminds_missing_toss_key
 run_test "배포 스크립트: 첫 배포는 두 이미지를 만들어(백엔드는 확인 뒤) 서버로 보내고, compose를 올리고 기록한 뒤 공개 주소로 화면과 API를 확인한다" test_deploy_first_release
 run_test "배포 스크립트: 바뀐 폴더의 이미지만 만들어 보내고, 문서만 바뀌면 보내지 않으며, 직전 배포를 되돌리기용으로 남긴다" test_deploy_sends_only_changed_images
 run_test "배포 스크립트: 서버에 더 새 커밋이 배포돼 있으면 옛 커밋은 건너뛴다" test_deploy_skips_older_commit
 run_test "배포 스크립트: 새 컨테이너가 상태 확인에 실패하면 직전 이미지·Compose로 되돌리고 실패로 끝난다" test_deploy_rolls_back_when_server_unhealthy
 run_test "배포 스크립트: 서버는 정상인데 공개 주소 확인이 실패하면 되돌리지 않고 실패로 끝난다" test_deploy_fails_on_public_check
 run_test "배포 스크립트: 필요한 값이 없거나 백엔드 이미지 확인이 실패하거나 서버 준비(.env)가 안 됐으면 서버에 올리지 않는다" test_deploy_stops_before_server_on_bad_input
+run_test "배포 스크립트: 스테이징 대상은 같은 과정으로 스테이징 주소에 배포하고, 스테이징 화면에 테스트 서버 표시·검색 노출 막기가 없거나 운영 화면에 있으면 실패하며, 요약에 대상을 적는다" test_deploy_staging_target
+run_test "배포 스크립트: 대상이 없거나 다르면, 도메인이나 서버 종류가 대상과 맞지 않으면 서버를 바꾸지 않는다" test_deploy_target_guards
 run_test "서버 배포 스크립트: 사람이 서버에서 직전 배포로 되돌릴 수 있다" test_server_manual_rollback
 
 echo

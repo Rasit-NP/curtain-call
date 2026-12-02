@@ -2,6 +2,7 @@ package com.curtaincall.support;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -104,12 +105,23 @@ public class TestPayments {
         return jdbcTemplate.queryForObject("SELECT status FROM payments WHERE reservation_id = ?", String.class, reservationId);
     }
 
+    /** 예매의 결제 행(id와 {@link #payment}의 열). 예매 하나에 승인된 결제는 하나다. */
+    public Map<String, Object> paymentRowOfReservation(long reservationId) {
+        Long id = jdbcTemplate.queryForObject("SELECT id FROM payments WHERE reservation_id = ?", Long.class, reservationId);
+        if (id == null) {
+            throw new IllegalStateException("예매의 결제가 없다: " + reservationId);
+        }
+        Map<String, Object> row = new LinkedHashMap<>(payment(id));
+        row.put("id", id);
+        return row;
+    }
+
     /** 모든 결제 행의 수. */
     public int countPayments() {
         return count("SELECT count(*) FROM payments");
     }
 
-    /** 선점의 결제 상태(SUCCEEDED·FAILED)를 결제 id 순서로. */
+    /** 선점의 결제 상태(READY·SUCCEEDED·FAILED·CLOSED·REFUNDED)를 결제 id 순서로. */
     public List<String> paymentStatusesOf(long holdId) {
         return jdbcTemplate.queryForList("SELECT status FROM payments WHERE hold_id = ? ORDER BY id", String.class, holdId);
     }
@@ -119,35 +131,55 @@ public class TestPayments {
         return jdbcTemplate.queryForList("SELECT id FROM payments WHERE hold_id = ? ORDER BY id", Long.class, holdId);
     }
 
-    /** 결제 행 하나(user_id, hold_id, amount, status, reservation_id). */
+    /**
+     * 결제 행 하나(user_id, hold_id, order_id, amount, status, reservation_id, payment_key, approved_at, confirm_payment_key, confirm_amount,
+     * response_status, response_body).
+     */
     public Map<String, Object> payment(long paymentId) {
-        return jdbcTemplate.queryForMap(
-                "SELECT user_id, hold_id, amount, status, reservation_id FROM payments WHERE id = ?", paymentId);
+        return jdbcTemplate.queryForMap("""
+                SELECT user_id, hold_id, order_id, amount, status, reservation_id, payment_key, approved_at,
+                       confirm_payment_key, confirm_amount, response_status, response_body
+                FROM payments WHERE id = ?""", paymentId);
+    }
+
+    /** 주문 번호의 결제 행(위와 같은 열). */
+    public Map<String, Object> paymentOfOrder(String orderId) {
+        Long id = jdbcTemplate.queryForObject("SELECT id FROM payments WHERE order_id = ?", Long.class, orderId);
+        if (id == null) {
+            throw new IllegalStateException("주문이 없다: " + orderId);
+        }
+        return payment(id);
+    }
+
+    /** 주문 번호의 결제 행(id와 {@link #payment}의 열). */
+    public Map<String, Object> paymentRowOfOrder(String orderId) {
+        Long id = jdbcTemplate.queryForObject("SELECT id FROM payments WHERE order_id = ?", Long.class, orderId);
+        if (id == null) {
+            throw new IllegalStateException("주문이 없다: " + orderId);
+        }
+        Map<String, Object> row = new LinkedHashMap<>(payment(id));
+        row.put("id", id);
+        return row;
+    }
+
+    /** 주문 번호의 결제 상태(READY·SUCCEEDED·FAILED·CLOSED·REFUNDED). */
+    public String orderStatus(String orderId) {
+        return jdbcTemplate.queryForObject("SELECT status FROM payments WHERE order_id = ?", String.class, orderId);
+    }
+
+    /** 주문 번호의 결제 행을 만든 시각. */
+    public Timestamp paymentCreatedAt(String orderId) {
+        return jdbcTemplate.queryForObject("SELECT created_at FROM payments WHERE order_id = ?", Timestamp.class, orderId);
+    }
+
+    /** 결제 행의 상태를 SQL로 직접 바꾼다(주문 정리가 닫은 주문 흉내 등). */
+    public void updatePaymentStatus(String orderId, String status) {
+        jdbcTemplate.update("UPDATE payments SET status = ? WHERE order_id = ?", status, orderId);
     }
 
     /** 선점의 만료 시각(저장 값). */
     public @Nullable Timestamp holdExpiresAt(long holdId) {
         return jdbcTemplate.queryForObject("SELECT expires_at FROM holds WHERE id = ?", Timestamp.class, holdId);
-    }
-
-    /** 모든 멱등 기록의 수(spec 6.7.1). */
-    public int countIdempotencyRecords() {
-        return count("SELECT count(*) FROM idempotency_records");
-    }
-
-    /** 사용자·키의 멱등 기록(hold_id, response_status, response_body). 없으면 예외다. */
-    public Map<String, Object> idempotencyRecord(long userId, String idempotencyKey) {
-        return jdbcTemplate.queryForMap(
-                "SELECT hold_id, response_status, response_body FROM idempotency_records WHERE user_id = ? AND idempotency_key = ?",
-                userId, idempotencyKey);
-    }
-
-    /** 멱등 기록 행을 SQL로 직접 만든다(스키마 제약 테스트용). */
-    public void insertIdempotencyRecord(long userId, String idempotencyKey, long holdId, @Nullable Integer responseStatus,
-            @Nullable String responseBody, Instant createdAt) {
-        jdbcTemplate.update("""
-                INSERT INTO idempotency_records (user_id, idempotency_key, hold_id, response_status, response_body, created_at)
-                VALUES (?, ?, ?, ?, ?, ?)""", userId, idempotencyKey, holdId, responseStatus, responseBody, Timestamp.from(createdAt));
     }
 
     /**

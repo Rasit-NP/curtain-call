@@ -8,6 +8,7 @@ export const PERFORMANCE_DETAIL_PATH = '/api/performances/:performanceId';
 export const HOLDS_PATH = '/api/holds';
 export const HOLD_PATH = '/api/holds/:holdId';
 export const PAYMENTS_PATH = '/api/payments';
+export const PAYMENT_CONFIRM_PATH = '/api/payments/confirm';
 export const RESERVATIONS_PATH = '/api/reservations';
 export const RESERVATION_PATH = '/api/reservations/:reservationId';
 export const RESERVATION_CANCEL_PATH = '/api/reservations/:reservationId/cancel';
@@ -75,33 +76,39 @@ export function holdReleaseHandler(released: string[] = []) {
   });
 }
 
-/** POST /api/payments 결제 요청 본문(spec 6.7) */
-export interface PaymentRequestBody {
-  holdId: number;
-}
-
-/** 받은 결제 요청: Idempotency-Key 헤더와 본문 */
+/** 받은 결제 준비·승인 요청: Idempotency-Key 헤더(보내지 않아야 한다, spec 6.7.1)와 JSON 본문 */
 export interface PaymentRequestRecord {
   idempotencyKey: string | null;
-  body: PaymentRequestBody;
+  body: unknown;
 }
 
-/**
- * POST /api/payments 결제(spec 6.7). 토큰이 없으면 서버처럼 401 AUTH_REQUIRED를 준다.
- * 받은 요청(멱등 키와 본문)을 requests에 쌓고, respond가 만든 응답을 돌려준다.
- */
-export function paymentHandler(
+/** 결제 준비·승인 핸들러의 공통 부분. 토큰이 없으면 서버처럼 401 AUTH_REQUIRED, 있으면 요청을 쌓고 respond의 응답을 준다. */
+function paymentStepHandler(
+  path: string,
+  respond: () => Response | Promise<Response>,
+  requests: PaymentRequestRecord[],
+) {
+  return http.post(path, async ({ request }) => {
+    if (request.headers.get('Authorization') === null) return problem(401, 'AUTH_REQUIRED');
+    requests.push({ idempotencyKey: request.headers.get('Idempotency-Key'), body: await request.json() });
+    return respond();
+  });
+}
+
+/** POST /api/payments 결제 준비(spec 6.7). 요청 본문은 { holdId }다. */
+export function preparePaymentHandler(
   respond: () => Response | Promise<Response>,
   requests: PaymentRequestRecord[] = [],
 ) {
-  return http.post(PAYMENTS_PATH, async ({ request }) => {
-    if (request.headers.get('Authorization') === null) return problem(401, 'AUTH_REQUIRED');
-    requests.push({
-      idempotencyKey: request.headers.get('Idempotency-Key'),
-      body: (await request.json()) as PaymentRequestBody,
-    });
-    return respond();
-  });
+  return paymentStepHandler(PAYMENTS_PATH, respond, requests);
+}
+
+/** POST /api/payments/confirm 결제 승인(spec 6.7). 요청 본문은 { orderId, paymentKey, amount }다. */
+export function confirmPaymentHandler(
+  respond: () => Response | Promise<Response>,
+  requests: PaymentRequestRecord[] = [],
+) {
+  return paymentStepHandler(PAYMENT_CONFIRM_PATH, respond, requests);
 }
 
 /** GET /api/reservations/{reservationId} 내 예매 상세(spec 6.14). 토큰이 없으면 서버처럼 401 AUTH_REQUIRED, 다른 예매 번호면 404 NOT_FOUND를 준다. */

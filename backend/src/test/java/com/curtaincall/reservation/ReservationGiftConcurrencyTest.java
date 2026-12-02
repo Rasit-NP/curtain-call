@@ -2,7 +2,7 @@ package com.curtaincall.reservation;
 
 import static com.curtaincall.support.HoldRequests.hold;
 import static com.curtaincall.support.HoldRequests.holdId;
-import static com.curtaincall.support.PaymentRequests.pay;
+import static com.curtaincall.support.PaymentRequests.confirm;
 import static com.curtaincall.support.PaymentRequests.reservationId;
 import static com.curtaincall.support.ReservationRequests.cancel;
 import static com.curtaincall.support.ReservationRequests.gift;
@@ -31,8 +31,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.RequestBuilder;
 
-import com.curtaincall.payment.infra.FakePaymentGateway;
-import com.curtaincall.payment.infra.FakeRefundGateway;
+import com.curtaincall.payment.infra.FakeTossPayments;
 import com.curtaincall.support.DatabaseLocks;
 import com.curtaincall.support.DatabaseLocks.Observed;
 import com.curtaincall.support.HoldRequests;
@@ -46,7 +45,7 @@ import com.curtaincall.support.TestPerformances;
  * 같은 예매의 선물·취소·선물은 예매 행에서, 받는 사람의 선점·결제와 같은 사람에게 오는 선물은 받는 사람의 사용자 행에서 한 줄로 선다.
  *
  * <p>선물에는 외부 호출이 없어 선물 자체를 멈출 수 없다. 그래서 같은 예매의 선물·취소와 받는 사람의 선점·다른 선물은 {@code CountDownLatch}로 함께 출발시켜 20번 반복하고,
- * 앞 요청을 멈춰야 하는 경우만 모의 환불·모의 결제의 멈추기(래치)를 쓴다. 멈춘 동안 보낸 선물이 DB 행 잠금을 기다리기 시작한 것을 PostgreSQL에서 확인한 뒤
+ * 앞 요청을 멈춰야 하는 경우만 가짜 토스의 결제 취소·승인의 멈추기(래치)를 쓴다. 멈춘 동안 보낸 선물이 DB 행 잠금을 기다리기 시작한 것을 PostgreSQL에서 확인한 뒤
  * ({@link DatabaseLocks}) 풀어 준다(결정 0143). 응답과 DB 최종 상태를 함께 검증한다.
  */
 class ReservationGiftConcurrencyTest extends IntegrationTest {
@@ -95,17 +94,16 @@ class ReservationGiftConcurrencyTest extends IntegrationTest {
     @AfterEach
     void tearDown() {
         // 실패한 테스트가 멈춘 결제·환불을 남기지 않게 푼다.
-        paymentGateway.reset();
-        refundGateway.reset();
+        toss.reset();
         executor.shutdownNow();
     }
 
     /**
-     * 선물이 먼저 커밋되면 보낸 사람의 취소는 다른 사용자의 예매를 읽어 404이고 모의 환불을 부르지 않는다. 취소가 먼저 승인되면 선물은 취소한 예매를 읽어 404다.
+     * 선물이 먼저 커밋되면 보낸 사람의 취소는 다른 사용자의 예매를 읽어 404이고 토스 결제 취소를 부르지 않는다. 취소가 먼저 승인되면 선물은 취소한 예매를 읽어 404다.
      * 어느 쪽이 먼저든 한 예매에 선물과 취소가 둘 다 처리되지 않는다. 예매 행 잠금이 없으면 선물이 취소한 예매를 옮기거나(되살리거나) 취소가 받은 예매를 환불한다.
      */
     @Test
-    @DisplayName("R10: 같은 예매에 선물과 보낸 사람의 취소가 동시에 오면 하나만 처리된다(선물이 먼저면 취소는 404이고 모의 환불을 부르지 않으며, 취소가 먼저면 선물은 404. 20회 반복)")
+    @DisplayName("R10: 같은 예매에 선물과 보낸 사람의 취소가 동시에 오면 하나만 처리된다(선물이 먼저면 취소는 404이고 토스 결제 취소를 부르지 않으며, 취소가 먼저면 선물은 404. 20회 반복)")
     void giftAndCancelOfTheSameReservation() throws Exception {
         int giftsFirst = 0;
         int cancelsFirst = 0;
@@ -113,7 +111,7 @@ class ReservationGiftConcurrencyTest extends IntegrationTest {
             long performance = newPerformance();
             long[] seats = addSeats(performance, 2);
             long reservation = reserve(alice, performance, seats);
-            refundGateway.reset();
+            toss.reset();
 
             List<Future<MvcResult>> results = submitTogether(List.of(gift(alice, reservation, "Bob"), cancel(alice, reservation)));
             int gift = status(results.get(0));
@@ -124,7 +122,7 @@ class ReservationGiftConcurrencyTest extends IntegrationTest {
                 giftsFirst++;
                 assertThat(cancel).as(what).isEqualTo(404);
                 assertThat(code(results.get(1))).as(what).isEqualTo("NOT_FOUND");
-                assertThat(refundGateway.callCount()).as(what + " 모의 환불").isZero();
+                assertThat(toss.cancels().callCount()).as(what + " 토스 결제 취소").isZero();
                 assertThat(payments.reservationOwner(reservation)).as(what).isEqualTo(bob);
                 assertThat(payments.reservationStatus(reservation)).as(what).isEqualTo("CONFIRMED");
                 assertThat(payments.paymentStatusOfReservation(reservation)).as(what).isEqualTo("SUCCEEDED");
@@ -134,7 +132,7 @@ class ReservationGiftConcurrencyTest extends IntegrationTest {
                 assertThat(gift).as(what).isEqualTo(404);
                 assertThat(code(results.get(0))).as(what).isEqualTo("NOT_FOUND");
                 assertThat(cancel).as(what).isEqualTo(204);
-                assertThat(refundGateway.callCount()).as(what + " 모의 환불").isEqualTo(1);
+                assertThat(toss.cancels().callCount()).as(what + " 토스 결제 취소").isEqualTo(1);
                 assertThat(payments.reservationOwner(reservation)).as(what).isEqualTo(alice);
                 assertThat(payments.reservationGiftedBy(reservation)).as(what).isNull();
                 assertThat(payments.reservationStatus(reservation)).as(what).isEqualTo("CANCELED");
@@ -146,23 +144,23 @@ class ReservationGiftConcurrencyTest extends IntegrationTest {
     }
 
     /**
-     * 취소가 모의 환불에서 멈춘 동안(예매 행과 좌석을 쥔 채) 같은 예매를 선물한다. 선물은 예매 행을 기다렸다가, 환불이 승인됐으면 CANCELED를 읽어 404이고,
+     * 취소가 토스 결제 취소에서 멈춘 동안(예매 행과 좌석을 쥔 채) 같은 예매를 선물한다. 선물은 예매 행을 기다렸다가, 환불이 승인됐으면 CANCELED를 읽어 404이고,
      * 거절돼 되돌려졌으면 그대로인 예매를 옮겨 204다. 예매 행 잠금이 없으면 선물은 커밋 전의 예매(CONFIRMED)를 읽고 옮기려 한다.
      */
     @ParameterizedTest(name = "환불 승인 {0}")
     @ValueSource(booleans = {true, false})
-    @DisplayName("R10: 취소가 모의 환불을 기다리는 동안 같은 예매의 선물은 기다렸다가, 환불이 승인되면 404, 거절되면 204로 옮겨진다(모의 환불을 래치로 멈춤)")
+    @DisplayName("R10: 취소가 토스 결제 취소를 기다리는 동안 같은 예매의 선물은 기다렸다가, 환불이 승인되면 404, 거절되면 204로 옮겨진다(토스 결제 취소를 래치로 멈춤)")
     void giftWaitsForCancelInProgress(boolean refundApproved) throws Exception {
         long performance = newPerformance();
         long[] seats = addSeats(performance, 2);
         long reservation = reserve(alice, performance, seats);
 
         if (!refundApproved) {
-            refundGateway.declineNext();
+            toss.cancels().declineNext();
         }
-        FakeRefundGateway.Pause pause = refundGateway.pauseNext();
+        FakeTossPayments.Pause pause = toss.cancels().pauseNext();
         Future<MvcResult> canceling = submit(cancel(alice, reservation));
-        assertThat(pause.awaitEntered(WAIT)).as("취소가 판정을 통과해 모의 환불에서 멈춤").isTrue();
+        assertThat(pause.awaitEntered(WAIT)).as("취소가 판정을 통과해 토스 결제 취소에서 멈춤").isTrue();
         Future<MvcResult> gifting = submit(gift(alice, reservation, "Bob"));
         Observed observed = locks.awaitLockWaitersOrDone(1, WAIT, gifting);
         pause.resume();
@@ -185,7 +183,7 @@ class ReservationGiftConcurrencyTest extends IntegrationTest {
             assertThat(holds.seatStatus(seats[0])).isEqualTo("SOLD");
         }
         assertThat(observed).as("선물은 취소가 쥔 예매 행을 기다린다").isEqualTo(Observed.WAITING_FOR_LOCK);
-        assertThat(refundGateway.callCount()).isEqualTo(1);
+        assertThat(toss.cancels().callCount()).isEqualTo(1);
     }
 
     /** 같은 예매의 선물끼리도 예매 행에서 한 줄로 선다. 먼저 옮긴 뒤 나중 선물은 받는 사람이 같으면 이미 선물함(204), 다르면 다른 사용자의 예매(404)다. */
@@ -279,13 +277,13 @@ class ReservationGiftConcurrencyTest extends IntegrationTest {
     }
 
     /**
-     * 받는 사람 bob이 2석 선점을 만료 1초 전에 결제하고, 모의 결제가 멈춘 동안 만료 시각이 지난다. 그동안 alice가 3석 예매를 bob에게 선물한다.
+     * 받는 사람 bob이 2석 선점을 만료 1초 전에 결제하고, 토스 승인이 멈춘 동안 만료 시각이 지난다. 그동안 alice가 3석 예매를 bob에게 선물한다.
      * 선물은 bob의 사용자 행을 기다렸다가 결제가 커밋한 예매 2석을 세어 409다. 사용자 행을 잠그지 않으면 선물은 bob의 선점을 만료로 보아 세지 않고(결제의 예매는 커밋 전이라 보이지 않는다)
      * 3석을 옮겨, 결제가 커밋되면 bob은 5석이 된다(결정 0401).
      */
     @Test
     @DisplayName("R10: 받는 사람의 2석 선점 결제가 만료 시각을 넘겨 끝나는 동안 3석 예매를 그 사람에게 선물하면 결제를 기다렸다가 409 HOLD_LIMIT_EXCEEDED이고, "
-            + "결제가 끝난 뒤 받는 사람은 예매 2석이다(모의 결제를 래치로 멈춤)")
+            + "결제가 끝난 뒤 받는 사람은 예매 2석이다(토스 승인을 래치로 멈춤)")
     void giftWaitsForRecipientPaymentPassingExpiry() throws Exception {
         long performance = newPerformance();
         long[] seats = addSeats(performance, 5);
@@ -294,9 +292,9 @@ class ReservationGiftConcurrencyTest extends IntegrationTest {
         long fromAlice = reserve(alice, performance, seats[2], seats[3], seats[4]);
         clock.setInstant(heldAt.plus(VALIDITY).minusSeconds(1));
 
-        FakePaymentGateway.Pause pause = paymentGateway.pauseNext();
-        Future<MvcResult> paying = submit(pay(bob, bobsHold));
-        assertThat(pause.awaitEntered(WAIT)).as("결제가 판정을 통과해 모의 결제에서 멈춤").isTrue();
+        FakeTossPayments.Pause pause = toss.confirms().pauseNext();
+        Future<MvcResult> paying = submit(confirm(prepareOrder(bob, bobsHold)));
+        assertThat(pause.awaitEntered(WAIT)).as("결제가 판정을 통과해 토스 승인에서 멈춤").isTrue();
         clock.setInstant(heldAt.plus(VALIDITY).plusSeconds(1));
         Future<MvcResult> gifting = submit(gift(alice, fromAlice, "Bob"));
         Observed observed = locks.awaitLockWaitersOrDone(1, WAIT, gifting);
@@ -314,20 +312,20 @@ class ReservationGiftConcurrencyTest extends IntegrationTest {
     }
 
     /**
-     * 받는 사람이 나면 사용자 행을 잠그지 않는다(spec 2.4, 결정 0401: 400 GIFT_TO_SELF로 끝날 요청이다). 내 결제가 모의 결제에서 멈춰 내 사용자 행을 쥔 동안
+     * 받는 사람이 나면 사용자 행을 잠그지 않는다(spec 2.4, 결정 0401: 400 GIFT_TO_SELF로 끝날 요청이다). 내 결제가 토스 승인에서 멈춰 내 사용자 행을 쥔 동안
      * 나에게 선물해도 기다리지 않고 끝난다. 받는 사람이 나여도 잠그면 이 선물은 결제가 끝날 때까지 기다린다.
      */
     @Test
-    @DisplayName("R10: 나에게 보내는 선물은 내 사용자 행을 잠그지 않는다(내 결제가 모의 결제에서 멈춘 동안에도 기다리지 않고 400 GIFT_TO_SELF, 모의 결제를 래치로 멈춤)")
+    @DisplayName("R10: 나에게 보내는 선물은 내 사용자 행을 잠그지 않는다(내 결제가 토스 승인에서 멈춘 동안에도 기다리지 않고 400 GIFT_TO_SELF, 토스 승인을 래치로 멈춤)")
     void giftToSelfDoesNotLockOwnUserRow() throws Exception {
         long performance = newPerformance();
         long[] seats = addSeats(performance, 2);
         long reservation = reserve(alice, performance, seats[0]);
         long alicesHold = holdId(mockMvc.perform(hold(alice, performance, seats[1])).andReturn());
 
-        FakePaymentGateway.Pause pause = paymentGateway.pauseNext();
-        Future<MvcResult> paying = submit(pay(alice, alicesHold));
-        assertThat(pause.awaitEntered(WAIT)).as("결제가 alice의 사용자 행을 쥔 채 모의 결제에서 멈춤").isTrue();
+        FakeTossPayments.Pause pause = toss.confirms().pauseNext();
+        Future<MvcResult> paying = submit(confirm(prepareOrder(alice, alicesHold)));
+        assertThat(pause.awaitEntered(WAIT)).as("결제가 alice의 사용자 행을 쥔 채 토스 승인에서 멈춤").isTrue();
         Future<MvcResult> gifting = submit(gift(alice, reservation, "alice"));
         Observed observed = locks.awaitLockWaitersOrDone(1, WAIT, gifting);
         pause.resume();
@@ -358,7 +356,7 @@ class ReservationGiftConcurrencyTest extends IntegrationTest {
     private long reserve(long userId, long performanceId, long... seatIds) throws Exception {
         MvcResult held = mockMvc.perform(hold(userId, performanceId, seatIds)).andReturn();
         assertThat(held.getResponse().getStatus()).as("준비 선점").isEqualTo(201);
-        MvcResult paid = mockMvc.perform(pay(userId, holdId(held))).andReturn();
+        MvcResult paid = mockMvc.perform(confirm(prepareOrder(userId, holdId(held)))).andReturn();
         assertThat(paid.getResponse().getStatus()).as("준비 결제").isEqualTo(201);
         return reservationId(paid);
     }

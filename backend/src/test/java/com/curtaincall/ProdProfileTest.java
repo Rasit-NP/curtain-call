@@ -47,6 +47,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.curtaincall.auth.domain.NewAccount;
+import com.curtaincall.payment.domain.TossPayments;
+import com.curtaincall.payment.infra.FakeTossPayments;
+import com.curtaincall.payment.infra.TossPaymentsClient;
 import com.curtaincall.performance.infra.PerformanceGenerationScheduler;
 import com.curtaincall.support.FreshDatabases;
 import com.curtaincall.testsupport.api.TestDataResetController;
@@ -57,7 +60,7 @@ import com.jayway.jsonpath.JsonPath;
  * 운영(prod) 프로필로 애플리케이션을 띄워 배포 서버와 같은 설정을 확인한다(Issue #71, spec 6.9, 6.10, R6).
  *
  * <ul>
- *   <li>DB 접속 정보와 JWT 서명 키는 운영처럼 환경변수 이름(DB_URL, DB_USERNAME, DB_PASSWORD, JWT_SECRET)으로만 넘긴다.
+ *   <li>DB 접속 정보, JWT 서명 키, 토스 테스트 키는 운영처럼 환경변수 이름(DB_URL, DB_USERNAME, DB_PASSWORD, JWT_SECRET, TOSS_CLIENT_KEY, TOSS_SECRET_KEY)으로만 넘긴다.
  *       {@code @ServiceConnection}을 쓰지 않아 application.yml의 prod 문서가 실제로 쓰인다.</li>
  *   <li>DB는 빈 DB에서 시작해 prod 프로필의 Flyway 위치로 마이그레이션한다. test 프로필 컨텍스트와 DB를 나누고({@link FreshDatabases}),
  *       테이블을 비우지 않는다. 테스트는 이 클래스 안에서 데이터를 바꾸지 않는다.</li>
@@ -74,6 +77,9 @@ class ProdProfileTest {
     private static final FreshDatabases.Database DATABASE = FreshDatabases.create("prod_profile");
     /** 테스트 전용 값. 개발 키(이름에 dev)와 다른 32바이트 이상의 값이다. */
     private static final String JWT_SECRET = "prod-profile-test-signing-key-0123456789abcdef";
+    /** 테스트 전용 가짜 토스 테스트 키(형식만 맞춘 값). 이 테스트는 토스를 부르지 않는다. */
+    private static final String TOSS_CLIENT_KEY = "test_ck_prodprofiletest";
+    private static final String TOSS_SECRET_KEY = "test_sk_prodprofiletest";
     private static final String DEMO_DATA = "classpath:db/demo/*.sql";
     private static final String RESET = "/api/test-support/reset";
     private static final List<String> DEMO_USERNAMES = List.of("demo1", "demo2", "demo3", "demo4", "demo5");
@@ -84,6 +90,8 @@ class ProdProfileTest {
         registry.add("DB_USERNAME", DATABASE::username);
         registry.add("DB_PASSWORD", DATABASE::password);
         registry.add("JWT_SECRET", () -> JWT_SECRET);
+        registry.add("TOSS_CLIENT_KEY", () -> TOSS_CLIENT_KEY);
+        registry.add("TOSS_SECRET_KEY", () -> TOSS_SECRET_KEY);
     }
 
     @Autowired
@@ -100,6 +108,15 @@ class ProdProfileTest {
 
     @Autowired
     private Clock clock;
+
+    @Test
+    @DisplayName("prod 프로필의 토스 연동은 토스 테스트 모드 하나이고 가짜 토스는 없다: 결제창 TOSS와 환경변수의 화면용 키(spec 6.7.2, 6.7.5)")
+    void prodUsesTossTestModeOnly() {
+        assertThat(context.getBeansOfType(TossPayments.class)).hasSize(1);
+        assertThat(context.getBean(TossPayments.class)).isInstanceOf(TossPaymentsClient.class);
+        assertThat(context.getBeanNamesForType(FakeTossPayments.class)).isEmpty();
+        assertThat(context.getBean(TossPayments.class).checkout()).isEqualTo(new TossPayments.Checkout(TossPayments.Gateway.TOSS, TOSS_CLIENT_KEY));
+    }
 
     @Test
     @DisplayName("prod 프로필로 환경변수의 DB에 붙어 뜨고, GET /actuator/health는 200 {\"status\":\"UP\"}이다")

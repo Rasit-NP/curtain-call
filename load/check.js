@@ -4,10 +4,10 @@
 // 판정은 정확성만 한다. 지연 시간은 끝의 요약에 기록만 하고 통과 기준으로 쓰지 않는다(공용 러너의 지연 시간은 흔들린다).
 //
 // - R1: 서로 다른 사용자 20명이 한 좌석을 동시에 선점하면 201은 1건, 나머지는 409 SEAT_ALREADY_HELD. 같은 두 좌석을 반대 순서로 담은 묶음도 본다.
-// - R5: 같은 사용자가 같은 멱등 키로 결제 10건을 동시에 보내면 모두 같은 201이고 예매는 1건.
+// - R5: 같은 사용자가 결제 준비한 주문 하나의 승인 10건을 같은 주문 번호로 동시에 보내면 모두 같은 201이고 예매는 1건(가짜 토스, Issue #147, 결정 0573의 4번).
 // - R8: 같은 아이디, 또는 대소문자·NFC/NFD만 다른 같은 닉네임으로 가입 10건이 동시에 오면 201은 1건, 나머지는 409 USERNAME_TAKEN·NICKNAME_TAKEN.
 // - R9: 같은 사용자가 예매 1건의 취소 10건을 동시에 보내면 모두 204이고, 그 예매는 내 예매에서 빠지며 좌석은 AVAILABLE이다(Issue #104).
-//   모의 환불이 한 번만 불렸는지는 HTTP로 볼 수 없어 백엔드 동시성 테스트(ReservationCancelConcurrencyTest)가 본다.
+//   토스 결제 취소(가짜 토스)가 한 번만 불렸는지는 HTTP로 볼 수 없어 백엔드 동시성 테스트(ReservationCancelConcurrencyTest)가 본다.
 // - R10: 같은 예매에 선물 5건(받는 사람이 모두 다르다)과 보낸 사람의 취소 5건이 동시에 오면 선물 하나만 204(나머지는 모두 404)이거나 취소가 모두 204(선물은 모두 404)이고,
 //   끝난 뒤 그 예매는 이긴 받는 사람의 내 예매에만 있거나 아무에게도 없다. 서로 다른 5명이 한 사람에게 2석 예매를 동시에 선물하면 204는 2건, 나머지는
 //   409 HOLD_LIMIT_EXCEEDED이고, 받는 사람의 내 예매는 그 2건(4석)이다(Issue #112). 받는 사람의 결제와 겹치는 경우는 백엔드 동시성 테스트(ReservationGiftConcurrencyTest)가 본다.
@@ -22,8 +22,8 @@ import exec from 'k6/execution';
 import { Counter } from 'k6/metrics';
 
 import {
-  availableSeatIds, body, cancelRequest, code, expecting, getHold, giftRequest, holdRequest, idempotencyKey, listPerformances, myReservations,
-  paymentRequest, performanceDetail, release, sendBatch, seatsById, signUpAll, signupRequest, tally,
+  availableSeatIds, body, cancelRequest, code, confirmRequest, expecting, fakePaymentKey, getHold, giftRequest, holdRequest, listPerformances,
+  myReservations, performanceDetail, prepareRequest, release, sendBatch, seatsById, signUpAll, signupRequest, tally,
 } from './lib/api.js';
 
 const R1_USERS = 20; // 한 좌석을 함께 노리는 사용자 수
@@ -31,7 +31,7 @@ const R1_SINGLE_ROUNDS = 10; // 한 좌석 라운드
 const R1_BUNDLE_ROUNDS = 5; // 같은 두 좌석을 반대 순서로 담은 묶음 라운드
 const R1_ROUNDS = R1_SINGLE_ROUNDS + R1_BUNDLE_ROUNDS;
 const R5_ROUNDS = 5;
-const R5_REQUESTS = 10; // 한 라운드에 같은 키로 보내는 결제 수
+const R5_REQUESTS = 10; // 한 라운드에 같은 주문 번호로 보내는 결제 승인 수
 const R8_ROUNDS = 3; // 아이디 라운드와 닉네임 라운드를 각각 이만큼
 const R8_REQUESTS = 10;
 const R9_ROUNDS = 5;
@@ -59,7 +59,7 @@ export const options = {
   scenarios: {
     // 시나리오는 함께 시작한다. 공연·좌석·계정이 서로 겹치지 않아 결과가 섞이지 않고, 서로에게 배경 부하가 된다.
     r1_same_seat: { executor: 'per-vu-iterations', vus: 1, iterations: R1_ROUNDS, exec: 'r1SameSeat', maxDuration: '2m' },
-    r5_same_key: { executor: 'per-vu-iterations', vus: 1, iterations: R5_ROUNDS, exec: 'r5SameKey', maxDuration: '2m' },
+    r5_same_order: { executor: 'per-vu-iterations', vus: 1, iterations: R5_ROUNDS, exec: 'r5SameOrder', maxDuration: '2m' },
     r8_same_account: { executor: 'per-vu-iterations', vus: 1, iterations: R8_ROUNDS * 2, exec: 'r8SameAccount', maxDuration: '2m' },
     r9_same_reservation: { executor: 'per-vu-iterations', vus: 1, iterations: R9_ROUNDS, exec: 'r9SameReservation', maxDuration: '2m' },
     r10_gift_or_cancel: {
@@ -130,13 +130,23 @@ function withTokens(accounts) {
   return accounts.map((a, i) => Object.assign({ token: tokens[i] }, a));
 }
 
-/** 선점하고 결제해 예매를 만들고 예매 id를 돌려준다. 하나라도 실패하면 라운드가 전제를 갖추지 못한 것이라 멈춘다. */
+/** 결제 준비해 주문(orderId, amount)을 돌려준다. 실패하면 라운드가 전제를 갖추지 못한 것이라 멈춘다. */
+function prepare(token, holdId, label) {
+  const prepared = sendBatch([prepareRequest(token, holdId)])[0];
+  if (prepared.status !== 201) {
+    throw new Error(`${label}: 결제를 준비하지 못했다: ${prepared.status} ${prepared.body}`);
+  }
+  return body(prepared);
+}
+
+/** 선점하고 결제 준비 → 승인해 예매를 만들고 예매 id를 돌려준다. 하나라도 실패하면 라운드가 전제를 갖추지 못한 것이라 멈춘다. */
 function reserve(token, performanceId, seatIds, label) {
   const hold = sendBatch([holdRequest(token, performanceId, seatIds)])[0];
   if (hold.status !== 201) {
     throw new Error(`${label}: 예매할 선점을 만들지 못했다: ${hold.status} ${hold.body}`);
   }
-  const paid = sendBatch([paymentRequest(token, body(hold).id, idempotencyKey(label))])[0];
+  const order = prepare(token, body(hold).id, label);
+  const paid = sendBatch([confirmRequest(token, order, fakePaymentKey(order))])[0];
   if (paid.status !== 201) {
     throw new Error(`${label}: 예매를 만들지 못했다: ${paid.status} ${paid.body}`);
   }
@@ -197,8 +207,8 @@ export function r1SameSeat(data) {
   winners.forEach((w) => release(w.token, w.holdId));
 }
 
-/** R5 한 라운드: 한 사용자가 선점 1건을 같은 멱등 키로 동시에 10번 결제한다. */
-export function r5SameKey(data) {
+/** R5 한 라운드: 한 사용자가 선점 1건을 결제 준비하고, 그 주문의 승인을 같은 주문 번호로 동시에 10번 보낸다. */
+export function r5SameOrder(data) {
   const round = exec.scenario.iterationInTest;
   const token = data.r5Tokens[round];
   const seatId = data.r5Perf.seats[round];
@@ -208,8 +218,8 @@ export function r5SameKey(data) {
     throw new Error(`R5 라운드 ${round}: 결제할 선점을 만들지 못했다: ${hold.status} ${hold.body}`);
   }
   const holdId = body(hold).id;
-  const key = idempotencyKey(`r5-${round}`);
-  const responses = sendBatch(Array.from({ length: R5_REQUESTS }, () => paymentRequest(token, holdId, key)));
+  const order = prepare(token, holdId, `R5 라운드 ${round}`);
+  const responses = sendBatch(Array.from({ length: R5_REQUESTS }, () => confirmRequest(token, order, fakePaymentKey(order))));
 
   const first = responses[0];
   const allCreated = responses.every((res) => res.status === 201);
@@ -223,9 +233,9 @@ export function r5SameKey(data) {
     && seat && seat.status === 'SOLD';
 
   const ok = check(null, {
-    [`R5: 같은 멱등 키로 결제 ${R5_REQUESTS}건이 동시에 오면 모두 201이다`]: () => allCreated,
-    [`R5: 같은 멱등 키의 동시 결제 ${R5_REQUESTS}건은 응답(상태·Content-Type·본문)이 모두 같다`]: () => allCreated && sameBody,
-    'R5: 같은 멱등 키로 동시에 결제해도 예매는 1건이고 그 좌석은 SOLD다': () => oneReservation,
+    [`R5: 같은 주문 번호의 결제 승인 ${R5_REQUESTS}건이 동시에 오면 모두 201이다`]: () => allCreated,
+    [`R5: 같은 주문 번호의 동시 승인 ${R5_REQUESTS}건은 응답(상태·Content-Type·본문)이 모두 같다`]: () => allCreated && sameBody,
+    'R5: 같은 주문 번호로 동시에 승인해도 예매는 1건이고 그 좌석은 SOLD다': () => oneReservation,
   }, { rule: 'R5' });
   if (ok) {
     r5RoundsPassed.add(1);
@@ -277,7 +287,8 @@ export function r9SameReservation(data) {
   if (hold.status !== 201) {
     throw new Error(`R9 라운드 ${round}: 예매할 선점을 만들지 못했다: ${hold.status} ${hold.body}`);
   }
-  const paid = sendBatch([paymentRequest(token, body(hold).id, idempotencyKey(`r9-${round}`))])[0];
+  const order = prepare(token, body(hold).id, `R9 라운드 ${round}`);
+  const paid = sendBatch([confirmRequest(token, order, fakePaymentKey(order))])[0];
   if (paid.status !== 201) {
     throw new Error(`R9 라운드 ${round}: 취소할 예매를 만들지 못했다: ${paid.status} ${paid.body}`);
   }

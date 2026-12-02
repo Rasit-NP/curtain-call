@@ -74,7 +74,7 @@ spring:
     locations: classpath:db/migration
 
 ---
-# prod: 배포용. DB 접속 정보와 JWT 서명 키는 환경변수로만 받는다(이름은 루트 .env.example). 기본값을 두지 않는다.
+# prod: 배포용. DB 접속 정보, JWT 서명 키, 토스 테스트 키는 환경변수로만 받는다(이름은 루트 .env.example). 기본값을 두지 않는다.
 # JWT_SECRET이 없으면 값을 정할 수 없고, 32바이트보다 짧으면 JwtConfig가 실패해 애플리케이션이 시작되지 않는다.
 spring:
   config:
@@ -92,3 +92,8 @@ spring:
 curtaincall:
   jwt:
     secret: ${JWT_SECRET}
+  # 토스페이먼츠 API 개별 연동 테스트 키(spec 6.7.5, 결정 0571의 7번). 기본값을 두지 않는다. 없으면 값을 정할 수 없고, 비었거나
+  # test_ck_·test_sk_로 시작하지 않으면(운영 키 live_ 포함) TossKeys가 실패해 시작되지 않는다. prod가 아닌 프로필은 가짜 토스라 키가 없다.
+  toss:
+    client-key: ${TOSS_CLIENT_KEY}
+    secret-key: ${TOSS_SECRET_KEY}

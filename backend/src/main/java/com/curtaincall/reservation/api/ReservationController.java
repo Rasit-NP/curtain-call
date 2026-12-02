@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.curtaincall.auth.api.CurrentUserId;
+import com.curtaincall.common.api.ApiException;
+import com.curtaincall.common.api.ErrorCode;
 import com.curtaincall.reservation.application.ReservationCancelService;
 import com.curtaincall.reservation.application.ReservationGiftService;
 import com.curtaincall.reservation.application.ReservationQueryService;
@@ -53,12 +55,17 @@ public class ReservationController {
     /**
      * spec 6.13 예매 취소. 요청 본문과 Idempotency-Key는 없다. 성공과 이미 취소한 예매는 204다. 오류 순서: 401 AUTH_REQUIRED(보안 설정)
      * → 400 INVALID_INPUT(reservationId가 정수가 아님) → 404 NOT_FOUND → 409 PERFORMANCE_STARTED → 409 CANCEL_DEADLINE_PASSED
-     * → 402 REFUND_FAILED(서비스).
+     * → 402 REFUND_FAILED → 502 PAYMENT_GATEWAY_ERROR(서비스). 402는 서비스가 토스의 거절 횟수만 커밋한 뒤 결과로 알려 주고(결정 0582), 여기서 응답한다.
      */
     @PostMapping("/{reservationId}/cancel")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void cancel(@CurrentUserId long userId, @PathVariable long reservationId) {
-        reservationCancelService.cancel(userId, reservationId);
+        switch (reservationCancelService.cancel(userId, reservationId)) {
+            case CANCELED -> {
+                // 204
+            }
+            case REFUND_DECLINED -> throw new ApiException(ErrorCode.REFUND_FAILED);
+        }
     }
 
     /**

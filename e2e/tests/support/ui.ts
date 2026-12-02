@@ -145,6 +145,14 @@ export function appDialog(page: Page, title: string): Locator {
 }
 
 /**
+ * 결제 화면의 '결제하기' 뒤에 뜨는 가짜 결제창(spec 7.3, 결정 0573)에서 '승인'을 누른다. E2E의 백엔드(e2e 프로필)는 가짜 토스라
+ * 결제 준비가 gateway FAKE를 주고 화면이 토스 결제창 대신 이 창을 띄운다. 승인하면 토스처럼 성공 주소로 돌아와 화면이 결제 승인을 보낸다.
+ */
+export async function approveFakeCheckout(page: Page): Promise<void> {
+  await appDialog(page, '가짜 결제창').getByRole('button', { name: '승인', exact: true }).click();
+}
+
+/**
  * 좌석 선택 화면이 좌석 알림에 연결되고(200 text/event-stream) 그 연결로 공연 상세를 다시 불러와 맞출 때(spec 7.2 '맞추기')까지 기다리는 함수를 준다.
  * 화면을 열기 전에 불러 둔다(연결과 맞추기 요청을 놓치지 않게). 맞춘 뒤의 좌석 변화는 좌석 알림으로만 화면에 닿는다(폴링 없음, spec 7.2).
  * 연결보다 먼저 시작한 공연 상세 요청(화면을 열 때의 그리기용)은 맞추기가 아니라 세지 않는다.

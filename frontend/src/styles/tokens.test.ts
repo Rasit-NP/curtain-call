@@ -69,6 +69,7 @@ const PAIRS: Pair[] = [
   { fg: '--color-on-accent', bg: '--color-accent-hover', kind: 'text', usage: '주요 버튼(마우스를 올림)' },
   { fg: '--color-on-accent', bg: '--color-accent-active', kind: 'text', usage: '주요 버튼(누르는 중)' },
   { fg: '--color-on-ink', bg: '--color-ink', kind: 'text', usage: '시연 안내 배너' },
+  { fg: '--color-on-staging', bg: '--color-staging', kind: 'text', usage: '스테이징 안내 배너(글자와 링크)' },
   { fg: '--color-border-strong', bg: '--color-bg', kind: 'non-text', usage: '입력·선택 가능 좌석 테두리' },
   { fg: '--color-accent', bg: '--color-bg', kind: 'non-text', usage: '고른 좌석과 주변 바탕' },
   { fg: '--color-focus', bg: '--color-bg', kind: 'non-text', usage: '키보드 초점 표시' },

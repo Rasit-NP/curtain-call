@@ -25,6 +25,7 @@ public enum ErrorCode {
     USERNAME_TAKEN(HttpStatus.CONFLICT, "이미 사용 중인 아이디입니다."),
     NICKNAME_TAKEN(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다."),
+    PAYMENT_GATEWAY_ERROR(HttpStatus.BAD_GATEWAY, "결제 서비스에서 응답을 받지 못했습니다."),
     CONNECTION_LIMIT_EXCEEDED(HttpStatus.SERVICE_UNAVAILABLE, "이 서버의 좌석 알림 연결 수가 한도에 닿았습니다.");
 
     /** 프레임워크·컨테이너가 정한 상태 중 INVALID_INPUT으로 바꾸는 것(spec 3.1: 표에 있는 코드만 쓴다). */

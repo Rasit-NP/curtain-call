@@ -467,6 +467,35 @@ PIT는 컴파일된 바이트코드만 바꾼다. 다음은 바이트코드 밖(
 
 컨텍스트를 만들지 못하는 변이(S3, S4, J2, J3, J6)는 그 컨텍스트를 쓰는 테스트가 모두 실패해 수가 크다.
 
+## 토스 결제(#147, 2026-12-02)
+
+결제를 토스페이먼츠 테스트 모드(결제 준비 → 결제창 → 결제 승인)로 바꾸며 측정 대상을 고쳤다([결정 0583](decisions/0583-pit-targets-toss.md)).
+없어진 `payment.domain.IdempotencyRecord`·`payment.api.IdempotencyKeyHeader`를 빼고, 결제(주문) 행 `payment.domain.Payment`와 토스 응답을 나누는 `payment.infra.TossPaymentsClient`를 더해 27개다.
+`PaymentService`(준비·승인)와 `ReservationCancelService`(토스 결제 취소)는 그대로 대상이다. 연산자·스레드·기준(93%)은 그대로다. 이 Mac에서 `./scripts/verify.sh mutation`으로 쟀다.
+
+| | 7단계 재측정(#130) | 토스 첫 측정 | 토스(보강 후) |
+|---|---|---|---|
+| 대상 클래스 | 27 | 27 | 27 |
+| 변이 | 465 | 579 | 573 |
+| 감지(시간 초과 포함) | 448 | 549(시간 초과 4) | 560(시간 초과 4) |
+| 살아남음 | 13 | 26 | 10 |
+| 덮이지 않음 | 4 | 4 | 3 |
+| 점수 | 96%(96.3) | 95%(94.8) | 98%(97.7) |
+| 테스트 강도 | 97% | 95% | 98% |
+| 줄 커버리지(대상 클래스) | 97% | 97%(825/847) | 98%(831/845) |
+| PIT가 돌린 테스트 수 | - | 3,839(변이당 6.63) | 3,381(변이당 5.9) |
+| 실행 시간(PIT 전체) | - | - | 14분(분석 12분 31초) |
+
+- 첫 측정은 기준을 넘었지만, 이 Issue가 바꾼 클래스에 새로 남은 변이가 18개였다. 하나씩 분류해 고쳤다(결정 0204의 갈래).
+  - 테스트 빈틈 12개(`TossPaymentsClient`): '이미 처리된 결제'의 조회 결과가 다른 결제 키, 결제 키·금액이 없는 DONE 조회, 없음(404) 밖의 4xx 조회, 3xx 응답(리다이렉트는 따르지 않는다),
+    오류 코드 없는 JSON 4xx, 본문이 JSON `null`, 기다리던 스레드의 중단(중단 표시를 되살린다), `toString`. 단위 테스트를 더해 죽였다(`TossPaymentsClientTest`).
+  - 겹친 검사 6개: 함께 저장하는 두 값의 null을 둘 다 보던 검사(`Payment.storedResponse`·`isSameConfirm`), READY 결제의 주문 번호 null 검사(`PaymentService`, DB 제약이 막는다),
+    취소 결과를 `== REFUND_DECLINED`로만 보던 컨트롤러(취소 결과를 null로 바꿔도 204가 됐다). 한 값만 보거나 `requireNonNull`·모든 경우를 다루는 `switch`로 바꿨다.
+- 보강 뒤 새로 남은 변이는 1개다: `TossPaymentsClient`의 '2xx인지'에서 `status >= 200`을 늘 참으로 바꾼 변이. JDK HttpClient는 1xx를 최종 응답으로 주지 않으므로 동등 변이다.
+- 그 밖에 남은 12개는 7단계와 같은 자리다(#16, #17, #20, #21, #23, #26~#32). `ReservationCancelService`의 덮이지 않음 1개는 #32(결제 없는 예매의 예외, 죽은 코드)다.
+  #18·#19(`IdempotencyRecord`), #22(`PaymentService`의 예전 코드), #24·#25(`IdempotencyKeyHeader`)는 코드가 없어져 빠졌다.
+- 시간 초과 4개는 `PaymentService`·`ReservationCancelService`의 좌석 알림(NOTIFY) 호출을 지운 변이 등으로, 통합 테스트가 오지 않는 알림을 기다린다(#120과 같다).
+
 ## 다시 잴 때(7단계)
 
 1. `main`에서 수동 실행 워크플로 `Mutation`을 돌린다(Actions 화면, 또는 `gh workflow run mutation.yml --ref main`). 로컬에서는 `./scripts/verify.sh mutation`.

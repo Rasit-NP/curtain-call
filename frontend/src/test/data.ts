@@ -1,6 +1,7 @@
 import type {
   Hold,
   MyReservation,
+  PaymentPreparation,
   PaymentResult,
   PerformanceDetail,
   PerformanceSummary,
@@ -102,6 +103,18 @@ export function aReservationDetail(overrides: Partial<ReservationDetail> = {}): 
 }
 
 /** 결제 승인 응답(spec 6.7의 201) */
+/** 결제 준비 응답(spec 6.7). 기본은 가짜 토스(FAKE, clientKey null)다. */
+export function aPaymentPreparation(overrides: Partial<PaymentPreparation> = {}): PaymentPreparation {
+  return {
+    orderId: 'c3f1a9e2-6b7d-4e0a-9f12-3a4b5c6d7e8f',
+    orderName: '작은 방의 햄릿 2석',
+    amount: 60000,
+    gateway: 'FAKE',
+    clientKey: null,
+    ...overrides,
+  };
+}
+
 export function aPaymentResult(overrides: Partial<PaymentResult> = {}): PaymentResult {
   return { paymentId: 9, amount: 30000, reservation: aReservation({ id: 5 }), ...overrides };
 }

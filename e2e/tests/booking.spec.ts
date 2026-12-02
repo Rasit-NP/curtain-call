@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { USER } from './support/accounts';
 import { findPerformance, resetData } from './support/api';
-import { choosePerformance, logIn, screenRegion, seatButton, seatList } from './support/ui';
+import { approveFakeCheckout, choosePerformance, logIn, screenRegion, seatButton, seatList } from './support/ui';
 
 // 시나리오 1(대응표 'E2E 시나리오 대응'): 기본 흐름
 
@@ -32,6 +32,8 @@ test('기본 흐름: 로그인 → 공연 선택 → 좌석 2석 선점 → 결�
   const paymentScreen = screenRegion(page, '결제');
   await expect(paymentScreen.getByText(seatsText, { exact: true })).toBeVisible();
   await paymentScreen.getByRole('button', { name: '결제하기' }).click();
+  // E2E는 가짜 토스라 가짜 결제창에서 승인한다(spec 7.3, 결정 0573).
+  await approveFakeCheckout(page);
 
   // 예매 완료
   const doneScreen = screenRegion(page, '예매 완료');

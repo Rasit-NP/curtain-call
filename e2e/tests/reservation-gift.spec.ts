@@ -1,18 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { USER, type NewAccount } from './support/accounts';
 import { findPerformance, getReservationDetail, resetData, signUp, tryLogIn } from './support/api';
-import {
-  appDialog,
-  choosePerformance,
-  headerUserName,
-  logIn,
-  logOut,
-  mainMenu,
-  screenRegion,
-  seatButton,
-  seatList,
-  won,
-} from './support/ui';
+import { appDialog, approveFakeCheckout, choosePerformance, headerUserName, logIn, logOut, mainMenu, screenRegion, seatButton, seatList, won } from './support/ui';
 
 // 시나리오 11(대응표 'E2E 시나리오 대응'): R10 예매 선물하기(Issue #116, 결정 0400·0403·0430)
 
@@ -53,6 +42,7 @@ test("R10: 화면으로 예매 → 예매 상세 → 선물 창 두 단계로 �
   }
   await screenRegion(page, '좌석 선택').getByRole('button', { name: '좌석 선택 완료' }).click();
   await screenRegion(page, '결제').getByRole('button', { name: '결제하기' }).click();
+  await approveFakeCheckout(page);
   const doneScreen = screenRegion(page, '예매 완료');
   await expect(doneScreen.getByRole('status')).toHaveText('예매가 완료되었습니다.');
   await doneScreen.getByRole('link', { name: '내 예매' }).click();

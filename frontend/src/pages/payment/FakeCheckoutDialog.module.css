@@ -1,0 +1,28 @@
+/* 가짜 결제창(결정 0573). 개발자 컴퓨터와 E2E에서만 보인다. */
+.guide {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-400);
+}
+
+/* 주문 이름과 금액 */
+.order {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.orderName {
+  font-size: var(--font-size-500);
+}
+
+.amount {
+  font-size: var(--font-size-600);
+  font-weight: var(--font-weight-bold);
+}
+
+/* 버튼 셋은 휴대폰 폭에서도 글자가 줄지 않게 한 줄에 하나씩 쌓는다. */
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}

@@ -3,6 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- 서버 종류. 운영 웹 서버(Caddy templates)가 CURTAINCALL_ENVIRONMENT 값(production, staging)으로 바꾼다. 개발 서버에서는 이 틀 그대로다(spec 7.5·7.9) -->
+    <meta name="curtaincall-environment" content="{{env `CURTAINCALL_ENVIRONMENT`}}" />
     <title>커튼콜</title>
   </head>
   <body>

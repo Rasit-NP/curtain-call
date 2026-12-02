@@ -2,7 +2,6 @@ package com.curtaincall.reservation.api;
 
 import static com.curtaincall.support.HoldRequests.hold;
 import static com.curtaincall.support.HoldRequests.holdId;
-import static com.curtaincall.support.PaymentRequests.pay;
 import static com.curtaincall.support.PaymentRequests.reservationId;
 import static com.curtaincall.support.PaymentRequests.reservations;
 import static com.curtaincall.support.ReservationRequests.cancel;
@@ -184,7 +183,7 @@ class ReservationDetailApiTest extends IntegrationTest {
     /** 선점하고 결제해 예매를 만들고 예매 id를 돌려준다. */
     private long reserve(long userId, long... seatIds) throws Exception {
         long holdId = holdId(mockMvc.perform(hold(userId, performance, seatIds)).andExpect(status().isCreated()).andReturn());
-        return reservationId(mockMvc.perform(pay(userId, holdId)).andExpect(status().isCreated()).andReturn());
+        return reservationId(prepareAndConfirm(userId, holdId).andExpect(status().isCreated()).andReturn());
     }
 
     private static ResultActions expectProblem(ResultActions result, int status, String code) throws Exception {

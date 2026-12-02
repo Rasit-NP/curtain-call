@@ -2,7 +2,10 @@
 #
 # - PR·push마다 돌리지 않는다. PR마다 도는 것은 짧은 정확성 검사(verify.sh load)이고, CI의 verify 잡이 verify.sh 전체로 돌린다.
 #   로컬에서는 ./scripts/verify.sh load-full이다. 로드맵 7단계의 재측정도 이 워크플로(같은 러너, 같은 시나리오)로 한다.
-# - 러너 안에서 이 커밋의 백엔드와 임시 DB를 띄워 측정한다. 배포 서버에는 부하를 걸지 않는다(Issue #91).
+# - 대상(입력 target)은 둘 중에서 고른다(Issue #143). 주소를 직접 적는 칸은 없고, 운영 서버에는 부하를 걸지 않는다(Issue #91, 결정 0554).
+#   local(기본): 러너 안에서 이 커밋의 백엔드와 임시 DB를 띄워 측정한다. 지금까지의 측정과 같다.
+#   staging: 스테이징 서버(https://staging.curtain-call.cloud, 고르는 브랜치와 관계없이 develop의 마지막 배포)에 건다. 러너에서 서울 서버까지의
+#            네트워크 지연이 지연 시간에 더해진다. 측정이 만든 가상 사용자와 매진된 공연은 스테이징에 남는다(결정 0561, 초기화는 docs/deploy.md).
 # - 검증 명령은 verify.sh에만 둔다(결정 0001). 보안 규칙은 CI 워크플로와 같다(결정 0191). 하네스(scripts/harness.test.sh)가 검사한다.
 # - 정합성(5xx, 정해지지 않은 응답, 중복 판매)이 깨지면 실패하고, 지연 시간은 기록만 한다. 결과는 성공해도 산출물로 남긴다.
 
@@ -10,6 +13,14 @@ name: Load
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: '측정 대상(local: 러너 안의 임시 환경, staging: 스테이징 서버)'
+        type: choice
+        options:
+          - local
+          - staging
+        default: local
 
 permissions:
   contents: read
@@ -31,6 +42,8 @@ jobs:
           persist-credentials: false
 
       - name: Java 21과 Gradle 캐시
+        # 스테이징 측정은 백엔드를 띄우지 않으므로 필요 없다.
+        if: inputs.target == 'local'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -44,6 +57,9 @@ jobs:
         id: verify
         # 측정 약 3분 30초(계정 만들기와 끝난 뒤 확인 포함)에 백엔드 컴파일·기동을 더한다. 잡의 시간 제한보다 짧게 두어 요약과 산출물 단계가 돈다.
         timeout-minutes: 20
+        env:
+          # 받지 않는 값은 실행기(load/run.sh)가 거절한다.
+          LOAD_TARGET: ${{ inputs.target }}
         run: ./scripts/verify.sh load-full 2>&1 | tee "$RUNNER_TEMP/verify.out"
 
       - name: 결과를 실행 화면에
@@ -51,10 +67,11 @@ jobs:
         # 실행 화면 요약은 로그인한 사람에게만 보인다. 같은 내용을 단계 로그에도 남겨 gh run view --log로도 본다.
         env:
           OUTCOME: ${{ steps.verify.outcome }}
+          LOAD_TARGET: ${{ inputs.target }}
         run: |
           out="$RUNNER_TEMP/verify.out"
           {
-            echo "## verify.sh load-full: $OUTCOME"
+            echo "## verify.sh load-full($LOAD_TARGET): $OUTCOME"
             echo
             # k6 결과 보고서(정합성, 시나리오별 결과, 엔드포인트별 지연 시간). 없으면(k6 전에 실패) 건너뛴다.
             cat load/results/full-report.md 2>/dev/null || echo "결과 보고서(load/results/full-report.md)가 없다."

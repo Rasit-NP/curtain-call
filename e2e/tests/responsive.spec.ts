@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { OTHER_USER, USER, type NewAccount } from './support/accounts';
 import { getReservationDetail, holdSeats, listPerformances, listWorks, reserveSeats, resetData, signUp, type Seat } from './support/api';
-import { appDialog, dateButtons, logIn, logOut, screenRegion, seatButton, seatList, seatName, timeLinks, workStrip } from './support/ui';
+import { appDialog, approveFakeCheckout, dateButtons, logIn, logOut, screenRegion, seatButton, seatList, seatName, timeLinks, workStrip } from './support/ui';
 
 // 시나리오 5(대응표 'E2E 시나리오 대응'): 휴대폰 폭(360px)의 반응형(Issue #84, 결정 0281·0285)
 
@@ -148,6 +148,13 @@ test('360px 폭: 모든 화면(공연장마다의 좌석 배치도 포함)에 �
   await expectNoHorizontalScroll(page, '결제');
 
   await screenRegion(page, '결제').getByRole('button', { name: '결제하기' }).click();
+  // 가짜 결제창(spec 7.3, 결정 0573): 창이 화면 폭 안이고, 창 안에 가로 스크롤이 없으며, 세 버튼이 넘치지 않는다.
+  const fakeCheckout = appDialog(page, '가짜 결제창');
+  await expect(fakeCheckout.getByRole('button', { name: '결제 취소', exact: true })).toBeFocused();
+  await expectNoHorizontalScroll(page, '가짜 결제창');
+  expect(await outsideScreen(fakeCheckout), '가짜 결제창: 창이 화면 폭을 넘음').toBeNull();
+  expect(await overflowing(fakeCheckout.getByRole('button')), '가짜 결제창: 넘친 버튼').toEqual([]);
+  await approveFakeCheckout(page);
   await expect(screenRegion(page, '예매 완료').getByRole('status')).toHaveText('예매가 완료되었습니다.');
   await expectNoHorizontalScroll(page, '예매 완료');
 

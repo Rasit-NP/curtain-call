@@ -6,6 +6,8 @@
 # - 좌석 알림(text/event-stream, spec 6.16·7.9)은 모아 두거나 압축하지 않고 흘려보낸다: 흉내 백엔드가 연결을 연 채 보낸 이벤트가 바로 오고 Content-Encoding이 없다(결정 0442)
 # - 보안 헤더 두 가지(값 하나씩), 캐시 헤더, 백엔드가 꺼지면 code 없는 502(화면은 '응답 없음'으로 본다, 결정 0133)
 # - 사이트 주소(CURTAINCALL_SITE_ADDRESS)를 주면 HTTPS로 응답하고 HTTP는 HTTPS로 보낸다(로컬은 localhost와 Caddy 내부 인증서로 확인)
+# - 서버 종류(CURTAINCALL_ENVIRONMENT, Issue #143): 기본(production)은 index.html의 <meta name="curtaincall-environment">가 production이고 검색 노출 막기 헤더가 없다.
+#   staging이면 그 값이 staging이고(화면이 스테이징 안내를 띄운다) 모든 응답에 X-Robots-Tag: noindex, nofollow가 하나 붙는다
 # 사람의 개발 환경(8080 백엔드, 5432 DB)은 쓰지 않는다. Docker가 필요하다.
 # 사용: frontend/에서 ./scripts/check-image.sh
 set -Eeuo pipefail
@@ -17,11 +19,12 @@ image="$run_id"
 network="$run_id"
 web="$run_id-web"
 web_https="$run_id-web-https"
+web_staging="$run_id-web-staging"
 api="$run_id-api"
 tmp_dir="$(mktemp -d)"
 
 cleanup() {
-  docker rm -f "$web" "$web_https" "$api" >/dev/null 2>&1 || true
+  docker rm -f "$web" "$web_https" "$web_staging" "$api" >/dev/null 2>&1 || true
   docker network rm "$network" >/dev/null 2>&1 || true
   docker image rm "$image" >/dev/null 2>&1 || true
   rm -rf "$tmp_dir"
@@ -192,6 +195,30 @@ expect_contains "연결이 열린 동안 이벤트가 도착함" "$sse_body" $'e
 body="$(curl -s -H 'Accept-Encoding: gzip' --compressed "$base/api/performances/7")"
 expect_contains "좌석 알림 밖의 /api는 그대로 넘김" "$body" '"backend":"mock","method":"GET","uri":"/api/performances/7"'
 
+echo "== 서버 종류: 기본(production)은 운영 그대로(Issue #143)"
+for path in / /performances/7; do
+  body="$(curl -s "$base$path")"
+  expect_contains "GET $path 서버 종류 production" "$body" '<meta name="curtaincall-environment" content="production" />'
+  expect_not_contains "GET $path 에 채우지 않은 틀이 남지 않음" "$body" '{{'
+done
+expect_equal "GET / gzip 압축(서버 종류를 채운 뒤에도)" "$(header_values Content-Encoding -H 'Accept-Encoding: gzip' "$base/")" "gzip"
+for path in / /performances/7 "$asset" /posters/default.svg /api/performances; do
+  expect_equal "GET $path 검색 노출 막기 헤더 없음" "$(header_values X-Robots-Tag "$base$path")" ""
+done
+
+echo "== 서버 종류: staging이면 테스트 서버 표시와 검색 노출 막기(Issue #143)"
+docker run -d --name "$web_staging" --network "$network" -e CURTAINCALL_ENVIRONMENT=staging -p 127.0.0.1::80 "$image" >/dev/null
+staging_base="http://$(docker port "$web_staging" 80/tcp | head -n 1)"
+wait_until_up "$staging_base/"
+for path in / /performances/7; do
+  expect_contains "스테이징 GET $path 서버 종류 staging" "$(curl -s "$staging_base$path")" '<meta name="curtaincall-environment" content="staging" />'
+done
+for path in / /performances/7 "$asset" /posters/default.svg /posters/no-such-poster.svg /api/performances; do
+  expect_equal "스테이징 GET $path X-Robots-Tag(값 하나)" "$(header_values X-Robots-Tag "$staging_base$path")" "noindex, nofollow"
+done
+expect_contains "스테이징 /api는 그대로 넘김" "$(curl -s "$staging_base/api/performances")" '"backend":"mock"'
+expect_equal "스테이징도 보안 헤더는 같음" "$(header_values X-Frame-Options "$staging_base/")" "DENY"
+
 echo "== 보안 헤더(값 하나씩)"
 for path in / /api/performances; do
   expect_equal "GET $path X-Content-Type-Options" "$(header_values X-Content-Type-Options "$base$path")" "nosniff"
@@ -202,6 +229,8 @@ echo "== 백엔드가 꺼졌을 때"
 docker stop "$api" >/dev/null
 expect_equal "GET /api/performances 상태" "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/performances")" 502
 expect_not_contains "502 본문에 code 없음" "$(curl -s "$base/api/performances")" '"code"'
+expect_equal "스테이징 502에도 X-Robots-Tag(값 하나)" "$(header_values X-Robots-Tag "$staging_base/api/performances")" "noindex, nofollow"
+docker rm -f "$web_staging" >/dev/null
 
 echo "== 사이트 주소를 주면 HTTPS"
 docker run -d --name "$web_https" --network "$network" -e CURTAINCALL_SITE_ADDRESS=localhost \

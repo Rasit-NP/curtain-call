@@ -3,7 +3,6 @@ package com.curtaincall.seatevent;
 import static com.curtaincall.support.HoldRequests.hold;
 import static com.curtaincall.support.HoldRequests.holdId;
 import static com.curtaincall.support.HoldRequests.release;
-import static com.curtaincall.support.PaymentRequests.pay;
 import static com.curtaincall.support.PaymentRequests.reservationId;
 import static com.curtaincall.support.ReservationRequests.cancel;
 import static com.curtaincall.support.ReservationRequests.gift;
@@ -23,7 +22,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import com.curtaincall.payment.application.OrderCleanup;
 import com.curtaincall.support.MutableClock;
+import com.curtaincall.support.PaymentRequests;
+import com.curtaincall.support.PaymentRequests.Order;
 import com.curtaincall.support.SeatEventIntegrationTest;
 import com.curtaincall.support.SseClient;
 import com.curtaincall.support.TestHolds;
@@ -52,6 +54,9 @@ class SeatEventNotificationTest extends SeatEventIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private OrderCleanup orderCleanup;
 
     private long venue;
     private long performance;
@@ -109,7 +114,7 @@ class SeatEventNotificationTest extends SeatEventIntegrationTest {
         assertThat(client.nextSeats()).isEqualTo(Map.of(a2, "HELD", a3, "HELD"));
 
         clock.advance(ONE_SECOND);
-        long reservation = reservationId(mockMvc.perform(pay(alice, aliceHold)).andExpect(status().isCreated()).andReturn());
+        long reservation = reservationId(prepareAndConfirm(alice, aliceHold).andExpect(status().isCreated()).andReturn());
         assertThat(client.nextSeats()).isEqualTo(Map.of(a2, "SOLD", a3, "SOLD"));
 
         clock.advance(ONE_SECOND);
@@ -142,11 +147,35 @@ class SeatEventNotificationTest extends SeatEventIntegrationTest {
         assertThat(client.nextSeats()).isEqualTo(Map.of(a1, "HELD"));
 
         clock.advance(ONE_SECOND);
-        paymentGateway.declineNext();
-        mockMvc.perform(pay(alice, aliceHold)).andExpect(status().isPaymentRequired());
+        toss.confirms().declineNext();
+        prepareAndConfirm(alice, aliceHold).andExpect(status().isPaymentRequired());
         mockMvc.perform(hold(bob, performance, a5)).andExpect(status().isCreated());
 
         assertThat(client.nextSeats()).isEqualTo(Map.of(a5, "HELD"));
+    }
+
+    @Test
+    @DisplayName("R11: 결제 준비, 결과를 모르는 승인(502), 주문 정리는 좌석이 그대로라 알리지 않는다(토스로 바꿔도 알림은 그대로)")
+    void prepareUnknownConfirmAndCleanupAreNotNotified() throws Exception {
+        SseClient client = subscribe(performance);
+        long aliceHold = holdId(mockMvc.perform(hold(alice, performance, a1)).andExpect(status().isCreated()).andReturn());
+        assertThat(client.nextSeats()).isEqualTo(Map.of(a1, "HELD"));
+
+        clock.advance(ONE_SECOND);
+        Order order = prepareOrder(alice, aliceHold);
+        toss.confirms().unknownNext(true);
+        mockMvc.perform(PaymentRequests.confirm(order)).andExpect(status().isBadGateway());
+        mockMvc.perform(hold(bob, performance, a5)).andExpect(status().isCreated());
+        assertThat(client.nextSeats()).as("준비·결과 모름은 알리지 않는다").isEqualTo(Map.of(a5, "HELD"));
+
+        clock.setInstant(NOW.plus(HOLD_VALIDITY));
+        seatEvents.runDue();
+        assertThat(client.nextSeats()).isEqualTo(Map.of(a1, "AVAILABLE"));
+        clock.setInstant(NOW.plus(HOLD_VALIDITY).plus(Duration.ofMinutes(1)));
+        assertThat(orderCleanup.run()).isEqualTo(1);
+        mockMvc.perform(hold(carol, performance, a2)).andExpect(status().isCreated());
+        assertThat(client.nextSeats()).as("주문 정리(토스 결제 취소 포함)는 알리지 않는다").isEqualTo(Map.of(a2, "HELD"));
+        assertThat(toss.cancels().callCount()).isEqualTo(1);
     }
 
     @Test
@@ -156,11 +185,11 @@ class SeatEventNotificationTest extends SeatEventIntegrationTest {
         long aliceHold = holdId(mockMvc.perform(hold(alice, performance, a1, a2)).andExpect(status().isCreated()).andReturn());
         assertThat(client.nextSeats()).isEqualTo(Map.of(a1, "HELD", a2, "HELD"));
         clock.advance(ONE_SECOND);
-        long reservation = reservationId(mockMvc.perform(pay(alice, aliceHold)).andExpect(status().isCreated()).andReturn());
+        long reservation = reservationId(prepareAndConfirm(alice, aliceHold).andExpect(status().isCreated()).andReturn());
         assertThat(client.nextSeats()).isEqualTo(Map.of(a1, "SOLD", a2, "SOLD"));
 
         clock.advance(ONE_SECOND);
-        refundGateway.declineNext();
+        toss.cancels().declineNext();
         mockMvc.perform(cancel(alice, reservation)).andExpect(status().isPaymentRequired());
         mockMvc.perform(gift(alice, reservation, "밥밥")).andExpect(status().isNoContent());
         mockMvc.perform(hold(carol, performance, a5)).andExpect(status().isCreated());
@@ -267,7 +296,7 @@ class SeatEventNotificationTest extends SeatEventIntegrationTest {
         assertThat(client.nextSeats()).isEqualTo(Map.of(a2, "HELD"));
 
         clock.advance(ONE_SECOND);
-        mockMvc.perform(pay(bob, bobHold)).andExpect(status().isCreated());
+        prepareAndConfirm(bob, bobHold).andExpect(status().isCreated());
         assertThat(client.nextSeats()).isEqualTo(Map.of(a1, "SOLD"));
         clock.advance(ONE_SECOND);
         mockMvc.perform(release(carol, carolHold)).andExpect(status().isNoContent());

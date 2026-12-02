@@ -26,9 +26,11 @@
 - `src/auth/`: 로그인 상태와 토큰·닉네임 저장, 로그인·회원가입 화면의 돌아갈 화면(`loginRedirect.ts`)
 - `src/pages/`: 라우트 단위 화면(로그인, 회원가입, 공연 목록, 작품 화면(회차 선택), 좌석 선택, 결제·예매 확인, 내 예매, 예매 상세). 회원가입 칸 검사 규칙은 `src/pages/signup/signupRules.ts`이고,
   닉네임 규칙(`isValidNickname`, `NICKNAME_HINT`)은 예매 상세의 선물 창(`src/pages/reservations/GiftDialog.tsx`)도 함께 쓴다(결정 0420)
+  결제 화면(`src/pages/payment/`)은 결제 준비 → 결제창 → 돌아와서 승인이다(`docs/spec.md` 7.3, 결정 0590). 토스 결제창 SDK(npm `@tosspayments/tosspayments-sdk`)는 `tossCheckout.ts`에서만 쓰고
+  준비 응답의 `gateway`가 `TOSS`일 때 동적 import한다. `FAKE`면 가짜 결제창(`FakeCheckoutDialog.tsx`)이고, 둘 다 같은 돌아올 주소(`/holds/{holdId}?payment=success|fail`, `checkoutReturn.ts`)로 돌아온다.
 - `src/components/`: 여러 화면에서 쓰는 컴포넌트. 라우터 밖 틀(`AppShell`, 시연 안내 배너)도 여기 있다.
   공통 컴포넌트는 `Button`(primary·secondary, md·lg), `TextField`(라벨·도움말·오류), `Poster`(포스터, 없거나 못 불러오면 기본 이미지)다(결정 0284). `Button`·`TextField`는 초점을 옮길 때 쓰는 `ref`를 받는다.
-  `SeatMap`(무대·좌석 격자·범례, 좌석 요소는 화면이 그림)은 좌석 선택과 예매 상세의 '좌석 보기'가, `Dialog`(앱 안의 창)는 예매 상세의 확인 창·좌석 보기 창·선물 창이 쓴다(결정 0380·0382·0420).
+  `SeatMap`(무대·좌석 격자·범례, 좌석 요소는 화면이 그림)은 좌석 선택과 예매 상세의 '좌석 보기'가, `Dialog`(앱 안의 창)는 예매 상세의 확인 창·좌석 보기 창·선물 창과 결제 화면의 가짜 결제창이 쓴다(결정 0380·0382·0420·0590).
 - `src/styles/`: 디자인 토큰(`tokens.css`), 전역 기본 스타일(`global.css`), 대비 계산(`contrast.ts`)과 토큰 검사(`tokens.test.ts`)
 - `public/posters/`: 작품 포스터 SVG와 기본 이미지(`default.svg`). 빌드 결과 `/posters/...`에 그대로 나간다(결정 0286). 작품과 포스터 경로는 백엔드가 정하고,
   백엔드 `PosterFilesTest`와 `src/components/posterFiles.test.ts`가 파일이 있는지 본다(결정 0333).
@@ -94,18 +96,22 @@
   취소·선물 뒤 내 예매의 안내는 라우터 기록 state(`reservationsNoticeState`: 취소 금액과 결제한 사람, 또는 받는 분)로 넘기고, 내 예매가 보여 준 뒤 기록의 state를 지운다(결정 0382·0420).
 - 모든 화면 맨 위에는 시연 안내 배너(이름 '시연 안내'인 영역)가 있다(`docs/spec.md` 7.5). 배너 문구에 '결제'가 들어 있으므로,
   화면 테스트는 글자로 찾을 때 화면 본문(`main`)이나 이름 붙은 영역 안으로 좁힌다.
+  스테이징 서버에서만 그 위에 스테이징 안내 배너(이름 '테스트 서버 안내'인 영역, 주황 띠, '실제 서비스로 가기' 링크)가 있다. 서버 종류는 `src/components/siteEnvironment.ts`가
+  `index.html`의 `<meta name="curtaincall-environment">`로 읽는다. 개발 서버·E2E·단위 테스트는 스테이징이 아니고, 테스트는 그 meta를 문서 머리에 넣어 흉내 낸다(Issue #143).
 
 ## 운영 이미지
 
 - `Dockerfile`: Node(루트 `.nvmrc`와 같은 판)로 빌드하고 Caddy 이미지에 `dist`와 `Caddyfile`을 넣는다. 두 베이스 이미지는 판과 다이제스트로 고정한다(결정 0223).
 - `Caddyfile`: 화면 경로는 `index.html`로 대체(새로 고침 포함), `/api/*`만 백엔드로 넘긴다. 압축할 글자 응답 종류를 직접 적어 좌석 알림(`text/event-stream`)은 압축하지 않는다(결정 0462).
-  새 글자 응답 종류가 생기면 그 목록에 더한다. `/assets/*`(글꼴 조각 포함, 1년 캐시)와 `/posters/*`(매번 확인)는 파일 그대로 주고 없으면 404다. 환경변수 두 개를 받는다.
+  새 글자 응답 종류가 생기면 그 목록에 더한다. `/assets/*`(글꼴 조각 포함, 1년 캐시)와 `/posters/*`(매번 확인)는 파일 그대로 주고 없으면 404다. 환경변수 세 개를 받는다.
   - `CURTAINCALL_SITE_ADDRESS`: 사이트 주소. 도메인을 주면 HTTPS 인증서를 자동으로 받고(포트 80·443을 열고 `/data`를 볼륨으로 남긴다) HTTP는 HTTPS로 보낸다. 없으면 `:80`(HTTP만).
   - `CURTAINCALL_API_UPSTREAM`: 백엔드 주소(호스트:포트). 없으면 `backend:8080`.
+  - `CURTAINCALL_ENVIRONMENT`: 서버 종류. `production`(이미지 기본값) 또는 `staging`(Issue #143). 운영과 스테이징은 같은 이미지라 빌드할 때 정하지 않는다.
+    `index.html`의 `<meta name="curtaincall-environment">`를 이 값으로 채우고(Caddy `templates`), `staging`이면 모든 응답에 `X-Robots-Tag: noindex, nofollow`를 붙인다.
 - 만들기: `frontend/`에서 `docker build -t curtain-call-web .`
 - 확인: `frontend/`에서 `./scripts/check-image.sh`(20초 남짓, Docker 필요). 이미지를 만들고 흉내 백엔드와 함께 빈 포트에 띄워
   화면 경로·새로 고침, 산출물·캐시·압축, 글꼴(`font/woff2`), 포스터(`image/svg+xml`, 없으면 404), `/api` 프록시(경로·쿼리·메서드·헤더·본문, `/actuator`는 넘기지 않음),
-  좌석 알림(흉내 SSE 서버가 연결을 연 채 보낸 이벤트가 바로 오고 `Content-Encoding`이 없음), 보안 헤더, 백엔드가 꺼졌을 때 502,
+  좌석 알림(흉내 SSE 서버가 연결을 연 채 보낸 이벤트가 바로 오고 `Content-Encoding`이 없음), 서버 종류(기본 production은 검색 노출 막기 헤더 없음, staging은 표시와 헤더), 보안 헤더, 백엔드가 꺼졌을 때 502,
   사이트 주소를 줬을 때 HTTPS를 확인하고 모두 지운다. `Dockerfile`이나 `Caddyfile`을 바꾸면 돌린다. `verify.sh`에는 들어 있지 않다.
 - 실제 백엔드와 확인할 때는 사람이 띄운 8080 백엔드나 개발 DB(5432)를 쓰지 않는다. 지금 코드의 백엔드를 빈 포트에 띄우고(`backend/`에서
   `./gradlew bootE2eRun --args='--server.address=127.0.0.1 --server.port=<포트>'`, 실행마다 임시 DB) 이미지를
@@ -116,6 +122,7 @@
 - 사용자 관점에서 검증한다. `getByRole`, `getByLabelText`로 요소를 찾고 `user-event`로 조작한다.
   상태 변수나 CSS 클래스 같은 구현 세부는 검사하지 않는다.
 - API는 MSW로 흉내 낸다. 실패 응답(401, 409, 500)과 느린 응답도 핸들러로 만들어 검증한다.
+- 토스 결제창 SDK는 `vi.mock('@tosspayments/tosspayments-sdk')`로 흉내 내고 부른 값을 비교한다. 실제 토스 스크립트는 불러오지 않는다. 결제 준비·승인 핸들러는 `preparePaymentHandler`·`confirmPaymentHandler`다(결정 0591).
 - 좌석 알림은 흉내 EventSource(`src/test/eventSource.ts`, `setup.ts`가 전역으로 둔다)로 본다. 연결은 저절로 열리지 않고 테스트가 `open()`·`emit()`·`fail()`로 서버 쪽 일을 일으킨다.
   테스트가 끝날 때 닫히지 않은 연결이 있으면 실패한다. 시간 경계(끊김 안내 5초, 다시 연결 간격)는 `vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })`와
   `act(() => vi.advanceTimersByTimeAsync(ms))`로 보고, 그동안은 user-event 대신 `fireEvent`를 쓴다(React Testing Library의 `setTimeout(0)` 대기가 멈춘다, 결정 0461).

@@ -15,7 +15,7 @@
   E2E와 부하 테스트는 이 DB를 쓰지 않고 실행마다 임시 DB를 띄운다(결정 0161, 0310). 통합 테스트, E2E, 부하 테스트에는 Docker가 필요하다.
 - `backend/`, `frontend/`, `e2e/`, `load/`에서 작업하기 전에는 그 폴더의 `CLAUDE.md`를 먼저 읽는다. 새 파일만 만드는 작업도 마찬가지다.
 - `scripts/verify.sh`: 모든 검증의 단일 진입점. CI(`.github/workflows/ci.yml`, PR)와 CD(`.github/workflows/cd.yml`, main·develop push)도 이것을 부른다. 아래 '명령'의 'CI·CD' 참고
-- `deploy/`: 배포(Lightsail VM 한 대, Docker Compose). 운영 Compose(`compose.prod.yaml`), 배포 스크립트(`deploy.sh`는 Actions 러너, `server-deploy.sh`는 서버), 서버 준비 스크립트(`setup-server.sh`).
+- `deploy/`: 배포(Lightsail VM, Docker Compose. 운영 서버와 스테이징 서버 한 대씩). 운영 Compose(`compose.prod.yaml`, 두 서버가 함께 씀), 배포 스크립트(`deploy.sh`는 Actions 러너, `server-deploy.sh`는 서버), 서버 준비 스크립트(`setup-server.sh`).
   사람이 할 일(서버, DNS, GitHub 비밀값)과 운영·되돌리기 절차는 `docs/deploy.md`. 아래 '명령'의 '배포' 참고
 - `.claude/settings.json`, `.claude/hooks/stop-verify.sh`: 작업을 끝낼 때 `verify.sh quick`을 실행하는 Stop 훅
 - `.claude/settings.json`, `.claude/hooks/guard-main-checkout.sh`: `Edit`·`Write`·`NotebookEdit`로 메인 체크아웃의 파일을 고치려 하면 막는 PreToolUse 훅.
@@ -32,12 +32,15 @@
 - 선점(Hold): 결제 전에 좌석을 잠시 잡아 두는 것. 만료 시각 `expiresAt`을 가진다.
 - 예매(Reservation): 결제가 끝나 확정된 좌석 묶음.
 - 예매번호(Reservation number): 서버가 무작위로 만드는 예매의 고유 번호. 형식은 `YYYY-MMDD-NNNN-NNNN`(예매한 한국 날짜 + 무작위 숫자 8자리).
-- 예매 취소(Cancellation): 예매 전체를 취소하고 결제 금액 전액을 모의 환불하는 것. 부분 취소는 없다.
-- 모의 결제(Mock payment): 실제 PG 없이 성공과 실패를 흉내 내는 결제.
-- 모의 환불(Mock refund): 실제 PG 없이 승인과 거절을 흉내 내는 환불. 예매를 취소할 때 부른다.
+- 예매 취소(Cancellation): 예매 전체를 취소하고 결제 금액 전액을 환불(토스 결제 취소)하는 것. 부분 취소는 없다.
+- 토스 결제(Toss payment): 토스페이먼츠 테스트 모드 결제. 서버가 주문 번호를 만들고(결제 준비), 사용자가 토스 결제창에서 카드(간편결제 포함)로 인증하고 돌아오면, 서버가 토스 승인 API를 불러 끝낸다(결제 승인).
+  테스트 키라 실제 돈은 나가지 않는다. 운영·스테이징 서버에서만 쓴다.
+- 토스 결제 취소(Toss cancel): 예매를 취소할 때 그 예매의 토스 결제를 토스에서 전액 취소하는 것(환불).
+- 가짜 토스(Fake Toss): 토스를 부르지 않고 백엔드 안에서 토스의 승인·거절·취소를 흉내 내는 구현과, 그때 화면에 진짜 결제창 대신 뜨는 가짜 결제창. 개발자 컴퓨터와 자동 검증에서 쓴다.
+- 모의 결제·모의 환불(Mock payment·refund): 토스로 바꾸기 전에 쓰던 흉내. 그때 만든 예매(예전 예매)는 취소하면 토스 없이 환불을 승인한다.
 - 선물(Gift): 예매 전체를 다른 사용자에게 닉네임으로 넘기는 것. 받는 사람의 예매가 되고 되돌릴 수 없다. 결제는 결제한 사람의 것으로 남아, 취소하면 그 사람에게 환불한다.
 - 좌석 알림(Seat event): 좌석 선택 화면에 연결한 사용자에게 서버가 SSE로 보내는 그 공연의 좌석 상태 변화(R11). 커밋된 변경만, 바뀐 좌석과 새 상태만 모아 보낸다. 누가 바꿨는지는 담지 않는다.
-- 멱등 키(`Idempotency-Key`): 같은 결제 요청을 한 번만 처리하기 위한 요청 헤더.
+- 멱등 키: 같은 결제 승인을 한 번만 처리하기 위한 값. 결제 준비가 만든 주문 번호(`orderId`)다. 토스로 바꾸기 전에는 요청 헤더 `Idempotency-Key`였다.
 - 액세스 토큰: 로그인하면 받는 JWT. `Authorization: Bearer <토큰>` 헤더로 보낸다.
 
 ## 비즈니스 규칙
@@ -59,7 +62,7 @@
   좌석 알림(R11) 연결도 `409 PERFORMANCE_STARTED`로 거절하고, 연결 중에 공연이 시작하면 그것을 알린다.
 - R8. 같은 아이디나 같은 닉네임으로 가입 요청이 동시에 들어오면 한 명만 성공한다. 나머지는 `409 USERNAME_TAKEN` 또는 `409 NICKNAME_TAKEN`.
   닉네임은 한글을 표준 형태(NFC)로 바꾸고 대소문자를 무시해 같은지 판정한다. 아이디와 닉네임이 둘 다 겹치면 `USERNAME_TAKEN`이다.
-- R9. 예매는 공연 시작 20분 전까지 전체를 취소할 수 있고, 결제 금액 전액을 모의 환불한다. 현재 시각이 `startsAt` 20분 전과 같거나 이후면 거절한다.
+- R9. 예매는 공연 시작 20분 전까지 전체를 취소할 수 있고, 결제 금액 전액을 환불한다(토스 결제 취소). 현재 시각이 `startsAt` 20분 전과 같거나 이후면 거절한다.
   시작 전이면 `409 CANCEL_DEADLINE_PASSED`, 시작했으면 `409 PERFORMANCE_STARTED`. 환불이 승인되면 그 좌석은 곧바로 다른 사용자가 선점할 수 있고 보유 좌석 수(R2)에서 빠진다.
   같은 예매에 취소 요청이 동시에 또는 여러 번 들어와도 환불은 한 번만 하고 모두 같은 결과를 받는다. 환불이 승인되지 않으면 예매와 좌석은 그대로다(`402 REFUND_FAILED`).
   예: 19:00 공연은 18:39:59까지 취소할 수 있고, 18:40:00부터 18:59:59까지는 `CANCEL_DEADLINE_PASSED`, 19:00부터는 `PERFORMANCE_STARTED`다.
@@ -83,12 +86,12 @@
 
 | 상태 | code | 상황 |
 |---|---|---|
-| 400 | `INVALID_INPUT` | 입력 검증 실패, 결제 요청에 `Idempotency-Key` 없음 |
+| 400 | `INVALID_INPUT` | 입력 검증 실패, 결제 승인 요청에 주문 번호 없음 |
 | 400 | `GIFT_TO_SELF` | 예매를 나에게 선물 (R10) |
 | 401 | `INVALID_CREDENTIALS` | 로그인 실패 |
 | 401 | `AUTH_REQUIRED` | 토큰이 없거나 잘못됨 (R6) |
-| 402 | `PAYMENT_FAILED` | 모의 결제가 승인되지 않음 |
-| 402 | `REFUND_FAILED` | 예매 취소의 모의 환불이 승인되지 않음 (R9) |
+| 402 | `PAYMENT_FAILED` | 토스 결제가 승인되지 않음 |
+| 402 | `REFUND_FAILED` | 예매 취소의 토스 결제 취소가 승인되지 않음 (R9) |
 | 404 | `NOT_FOUND` | 공연, 좌석, 선점, 예매가 없음 |
 | 404 | `RECIPIENT_NOT_FOUND` | 예매 선물의 받는 사람 닉네임인 회원이 없음 (R10) |
 | 409 | `SEAT_ALREADY_HELD` | 이미 선점되거나 판매된 좌석 (R1) |
@@ -100,6 +103,7 @@
 | 409 | `USERNAME_TAKEN` | 이미 있는 아이디로 회원가입 (R8) |
 | 409 | `NICKNAME_TAKEN` | 이미 있는 닉네임으로 회원가입 (R8) |
 | 500 | `INTERNAL_ERROR` | 예상하지 못한 오류 |
+| 502 | `PAYMENT_GATEWAY_ERROR` | 토스가 응답하지 않거나 토스 쪽 오류라 결제 승인·예매 취소의 토스 결제 취소 결과를 모름 |
 | 503 | `CONNECTION_LIMIT_EXCEEDED` | 이 서버의 좌석 알림 연결 수가 한도에 닿음 (R11) |
 
 새 코드가 필요하면 이 표에 먼저 추가하고 PR 본문에 적는다.
@@ -119,6 +123,7 @@
   전체 검증·quick·PR CI에는 없다(결정 0202). CI에서는 수동 실행 워크플로 `Mutation`(`gh workflow run mutation.yml --ref <브랜치>`)
 - `./scripts/verify.sh load-full`: k6 전체 측정(약 3분 30초, Docker 필요). 정합성(5xx, 정해지지 않은 응답, 중복 판매)이 깨지면 실패하고 지연 시간은 기록만 한다.
   결과는 `load/results/full-report.md`. 전체 검증·quick·PR CI에는 없다(결정 0312). CI에서는 수동 실행 워크플로 `Load`(`gh workflow run load.yml --ref <브랜치>`)
+  대상은 기본이 임시 환경이고, `LOAD_TARGET=staging`(워크플로는 `-f target=staging`)이면 스테이징 서버에 건다(Docker 불필요). 운영 서버에는 부하를 걸지 않는다(결정 0565)
 - 아직 만들지 않은 영역은 SKIP한다. 표식 파일(`backend/gradlew`, `frontend/package.json`, `e2e/package.json`, `load/run.sh`)이 생기면 그 영역이 검증에 들어간다.
 - 테스트 하나만 빠르게 돌리는 명령은 각 폴더의 `CLAUDE.md`에 있다.
 - 실패하면 출력 끝의 실패 요약과 실패 상세(첫 오류로 보이는 줄, 로그 끝부분)를 먼저 읽고, 요약에 적힌 리포트 경로에서 상세 내용을 확인한다.
@@ -129,20 +134,24 @@ GitHub Actions(ubuntu-24.04)의 워크플로 둘이 `verify.sh`를 실행한다(
 
 - CI(`.github/workflows/ci.yml`, 이름 `CI`): PR(열기·새 커밋)마다 대상 브랜치(develop, main)와 관계없이 잡 `verify`가 돈다. PR의 checks에는 이것만 보이고, 검사 이름은 `verify`다.
   바꾼 파일이 모두 `docs/` 아래면 하네스만 실행한다(결정 0190). 같은 PR에 새 커밋을 올리면 이전 실행은 취소된다.
-- CD(`.github/workflows/cd.yml`, 이름 `CD`): main push마다 잡 `verify`가 전체를 실행하고, 통과하면 잡 `deploy`가 배포한다(아래 '배포').
-  develop push마다 같은 잡 `verify`가 돌고 배포는 하지 않는다(`deploy`는 건너뜀). push 전 커밋부터 바뀐 파일이 모두 `docs/` 아래면 PR처럼 하네스만 실행한다(결정 0553).
+- CD(`.github/workflows/cd.yml`, 이름 `CD`): main push마다 잡 `verify`가 전체를 실행하고, 통과하면 잡 `deploy`가 운영 서버에 배포한다(아래 '배포').
+  develop push마다 같은 잡 `verify`가 돌고, 통과하면 잡 `deploy-staging`이 스테이징 서버에 배포한다(운영 `deploy`는 건너뜀). push 전 커밋부터 바뀐 파일이 모두 `docs/` 아래면 PR처럼 하네스만 실행한다(결정 0553).
 - 두 워크플로의 `verify` 잡은 주석까지 똑같이 둔다. 한쪽을 고치면 다른 쪽도 똑같이 고친다(하네스가 비교한다, 결정 0262).
 - 워크플로에는 도구 설치와 캐시만 두고, 검증 명령은 `verify.sh`에만 둔다. 액션은 GitHub 공식 `actions/*`를 커밋 SHA로 고정해 쓰고, `workflow_run`은 쓰지 않는다(결정 0191·0193, 하네스가 검사).
-- 결과는 PR이면 `gh pr checks <PR 번호>`, develop이면 `gh run list --workflow CD --branch develop`, main이면 `gh run list --workflow CD --branch main`으로 본다. 실패하면 실행 화면의 요약(Job Summary)에 검증 요약과 실패 상세가 있고, 터미널에서는 `gh run view <실행 id> --log-failed`로 본다.
+- 결과는 PR이면 `gh pr checks <PR 번호>`, develop이면 `gh run list --workflow CD --branch develop`(검증과 스테이징 배포), main이면 `gh run list --workflow CD --branch main`으로 본다. 실패하면 실행 화면의 요약(Job Summary)에 검증 요약과 실패 상세가 있고, 터미널에서는 `gh run view <실행 id> --log-failed`로 본다.
   로그와 리포트(`.verify-logs/`, 테스트 리포트, Playwright 리포트·트레이스, `backend.log`)는 산출물로 7일 남는다: `gh run download <실행 id> -D <폴더>`
 
 ### 배포
 
-- CD의 잡 `deploy`가 main push에서 같은 워크플로의 `verify`가 통과한 커밋만 `deploy/deploy.sh`로 배포 서버에 올리고, 공개 주소의 화면과 API를 확인한다(결정 0240·0261). PR과 develop push에서는 돌지 않는다.
+- CD의 잡 `deploy`가 main push에서 같은 워크플로의 `verify`가 통과한 커밋만 `deploy/deploy.sh`로 운영 서버(`curtain-call.cloud`)에 올리고, 공개 주소의 화면과 API를 확인한다(결정 0240·0261). PR과 develop push에서는 돌지 않는다.
   서버에서 상태 확인이 실패하면 직전 배포로 되돌리고 잡이 실패한다. 배포 중 잠깐 끊기는 것은 허용한다(결정 0241).
-- 배포 명령은 `deploy/`에만 둔다. 비밀값은 main에서만 쓸 수 있는 GitHub `production` 환경에 두고 CD의 `deploy` 잡만 쓴다(결정 0243, 하네스가 검사). 이미지는 보관소 없이 SSH로 보낸다(결정 0242).
-- 결과는 그 main 커밋의 CD 실행에서 `deploy` 잡 요약(배포 요약)과 `gh run view <실행 id> --log-failed`의 `[deploy]`·`[server]` 줄로 본다. 실패 원인별 확인할 곳과 되돌리는 법은 `docs/deploy.md` '운영'.
-- `deploy/`나 배포 잡을 고치면 `./scripts/verify.sh harness`를 먼저 돌린다(가짜 docker·ssh·curl로 배포 스크립트를 시험한다). 실제 서버에는 main 병합으로만 배포한다.
+- 스테이징: CD의 잡 `deploy-staging`이 develop push에서 `verify`가 통과한 커밋을 같은 방법으로 스테이징 서버(`staging.curtain-call.cloud`)에 올린다(결정 0554·0563). main push에서는 돌지 않는다.
+  두 배포 잡은 대상(`DEPLOY_TARGET`) 한 줄 말고 단계가 같고 같은 이미지를 쓴다. 스테이징은 화면 맨 위에 테스트 서버 안내를 띄우고 검색 엔진에 나오지 않게 한다(서버 .env의 서버 종류, 결정 0564).
+  스테이징 배포가 실패하면 develop 검증 실패처럼 다루고, 고칠 때까지 릴리스하지 않는다.
+- 배포 명령은 `deploy/`에만 둔다. 비밀값은 운영은 main에서만 쓸 수 있는 GitHub `production` 환경, 스테이징은 develop에서만 쓸 수 있는 `staging` 환경에 같은 이름으로 두고, CD의 두 배포 잡만 쓴다(결정 0243·0563, 하네스가 검사).
+  배포 키는 서버마다 따로다(결정 0562). 이미지는 보관소 없이 SSH로 보낸다(결정 0242).
+- 결과는 그 커밋의 CD 실행에서 `deploy`·`deploy-staging` 잡 요약(배포 요약, 첫 줄에 대상)과 `gh run view <실행 id> --log-failed`의 `[deploy]`·`[server]` 줄로 본다. 실패 원인별 확인할 곳과 되돌리는 법은 `docs/deploy.md` '운영'·'스테이징 서버'.
+- `deploy/`나 배포 잡을 고치면 `./scripts/verify.sh harness`를 먼저 돌린다(가짜 docker·ssh·curl로 배포 스크립트를 시험한다). 실제 서버에는 main 병합(운영)과 develop 병합(스테이징)으로만 배포한다.
 
 ## 작업 흐름
 
@@ -167,6 +176,7 @@ GitHub Actions(ubuntu-24.04)의 워크플로 둘이 `verify.sh`를 실행한다(
 
 - 큰 기능은 하나씩 진행한다. 두 기능이 develop에 함께 있으면 먼저 끝난 기능을 릴리스할 때 덜 끝난 기능도 운영에 나간다.
 - 릴리스: 큰 기능 하나가 develop에서 끝나면 develop → main 릴리스 PR을 병합 커밋으로 병합한다(main은 병합 커밋만 받는다). 병합되면 CD가 전체 검증 뒤 운영에 배포한다.
+- 릴리스 전에 develop의 마지막 스테이징 배포(CD의 `deploy-staging`)가 성공했는지 확인한다(`gh run list --workflow CD --branch develop --limit 1`). 실패했으면 고칠 때까지 릴리스하지 않는다.
 - 급한 수정: main에서 브랜치를 갈라 main으로 PR을 보내고, 병합·배포된 뒤 main을 develop에 합친다. 급한 수정에는 DB 마이그레이션을 넣지 않는다. DB 변경이 필요하면 develop을 거쳐 릴리스한다.
 - 릴리스 PR과 급한 수정 뒤 main을 develop에 합치는 PR은 사람이 직접 만들고 병합한다. 에이전트는 이 두 PR을 만들지 않는다.
 - 릴리스 전에 운영 서버 스냅샷은 찍지 않는다.
@@ -219,7 +229,7 @@ GitHub Actions(ubuntu-24.04)의 워크플로 둘이 `verify.sh`를 실행한다(
 - 현재 시각은 주입된 시계로만 얻는다. 테스트에서 시간을 고정할 수 있어야 한다.
 - 통합·동시성 테스트는 인메모리 DB가 아니라 운영과 같은 종류의 DB(Testcontainers)에서 돌린다.
 - 테스트 데이터는 테스트마다 만들고 정리한다. 실행 순서나 다른 테스트 결과에 기대지 않는다.
-- 결제 같은 외부 연동은 모의 구현을 쓴다. 실제 외부 호출을 하지 않는다.
+- 결제 같은 외부 연동은 모의 구현(결제는 가짜 토스)을 쓴다. 실제 외부 호출을 하지 않는다.
 - 위 '비즈니스 규칙'의 테스트는 구현의 해당 부분을 잠시 되돌렸을 때 실패하는지 확인하고, 원래대로 복구한 뒤 PR을 만든다.
 - 새 테스트를 추가하면 그 테스트가 잡는 결함을 PR 본문에 한 줄로 적는다.
 

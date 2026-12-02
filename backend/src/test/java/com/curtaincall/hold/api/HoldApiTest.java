@@ -219,7 +219,7 @@ class HoldApiTest extends IntegrationTest {
     @DisplayName("R2: 예매 2석이 있으면 2석은 선점할 수 있고 3석은 409 HOLD_LIMIT_EXCEEDED다(결제된 선점의 좌석은 예매로 한 번만 센다)")
     void reservedSeatsCountTowardTheLimit() throws Exception {
         long paid = createHold(alice, performance, a1, a2);
-        mockMvc.perform(PaymentRequests.pay(alice, paid)).andExpect(status().isCreated());
+        prepareAndConfirm(alice, paid).andExpect(status().isCreated());
 
         expectProblem(mockMvc.perform(hold(alice, performance, a3, a4, a5)), 409, "HOLD_LIMIT_EXCEEDED");
         assertAvailable(a3);
