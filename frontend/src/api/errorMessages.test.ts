@@ -24,6 +24,9 @@ const SPEC_MESSAGES = [
   ['USERNAME_TAKEN', '이미 사용 중인 아이디입니다.'],
   ['NICKNAME_TAKEN', '이미 사용 중인 닉네임입니다.'],
   ['CONNECTION_LIMIT_EXCEEDED', '접속이 많아 실시간 좌석 반영을 잠시 쓸 수 없습니다.'],
+  ['ADMISSION_REQUIRED', '대기열을 거쳐 입장한 뒤 좌석을 선택해 주세요.'],
+  ['ADMISSION_EXPIRED', '입장 시간(5분)이 지났습니다. 다시 줄을 서 주세요.'],
+  ['QUEUE_UNAVAILABLE', '대기열에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.'],
   ['INTERNAL_ERROR', '일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.'],
   [NO_RESPONSE, '서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.'],
 ] as const;

@@ -119,9 +119,12 @@
 | 409 | `REGIFT_NOT_ALLOWED` | 선물받은 예매를 다시 선물 (R10) |
 | 409 | `USERNAME_TAKEN` | 이미 있는 아이디로 회원가입 (R8) |
 | 409 | `NICKNAME_TAKEN` | 이미 있는 닉네임으로 회원가입 (R8) |
+| 409 | `ADMISSION_REQUIRED` | 그 공연에 입장하지 않고(줄을 서지 않았거나 기다리는 중) 선점 (R13) |
+| 409 | `ADMISSION_EXPIRED` | 입장 5분이 지난 뒤 선점 (R13) |
 | 500 | `INTERNAL_ERROR` | 예상하지 못한 오류 |
 | 502 | `PAYMENT_GATEWAY_ERROR` | 토스가 응답하지 않거나 토스 쪽 오류라 결제 승인·예매 취소의 토스 결제 취소 결과를 모름 |
 | 503 | `CONNECTION_LIMIT_EXCEEDED` | 이 서버의 좌석 알림 연결 수가 한도에 닿음 (R11) |
+| 503 | `QUEUE_UNAVAILABLE` | 대기열(Redis)이 응답하지 않아 줄 서기·순서 확인·나가기·선점의 입장 확인을 할 수 없음 (R12, R13) |
 
 새 코드가 필요하면 이 표에 먼저 추가하고 PR 본문에 적는다.
 백엔드 `ErrorCodeTest`와 프론트엔드 `errorMessages.test.ts`가 이 표를 읽으므로, 표·백엔드 `ErrorCode`·프론트엔드 코드 목록과 문구는 같은 PR에서 함께 바꾼다.
