@@ -10,6 +10,8 @@ import java.util.function.Function;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.curtaincall.auth.domain.UserRepository;
 import com.curtaincall.common.api.ApiException;
@@ -30,6 +32,7 @@ import com.curtaincall.performance.domain.PerformanceRepository;
 import com.curtaincall.performance.domain.Seat;
 import com.curtaincall.performance.domain.SeatOrder;
 import com.curtaincall.performance.domain.SeatRepository;
+import com.curtaincall.queue.application.QueueService;
 import com.curtaincall.reservation.application.ReservationDetail;
 import com.curtaincall.reservation.application.ReservationNumbers;
 import com.curtaincall.reservation.domain.Reservation;
@@ -38,6 +41,8 @@ import com.curtaincall.seatevent.domain.SeatChangeNotifier;
 
 /**
  * 결제(spec 6.7): 결제 준비(주문 만들기)와 결제 승인(토스 승인, 예매 확정). 토스는 {@link TossPayments} 뒤에 있다(prod는 토스 테스트 모드, 그 밖은 가짜 토스).
+ *
+ * <p>결제 준비·승인은 대기열의 입장을 확인하지 않는다(R13, 입장이 끝나도 유효한 선점으로 결제한다). 승인이 예매를 만들어 커밋되면 입장을 반납한다(R12).
  *
  * <p>결제 준비는 잠그지 않는다. 선점·공연을 읽어 확인하고 READY 결제(주문)를 넣을 뿐이고, 승인이 잠근 뒤 다시 확인한다(spec 2.4).
  *
@@ -66,10 +71,11 @@ public class PaymentService {
     private final TossPayments tossPayments;
     private final ReservationNumbers reservationNumbers;
     private final SeatChangeNotifier seatChangeNotifier;
+    private final QueueService queueService;
 
     public PaymentService(Clock clock, UserRepository userRepository, HoldRepository holdRepository, SeatRepository seatRepository,
             PerformanceRepository performanceRepository, ReservationRepository reservationRepository, PaymentRepository paymentRepository,
-            TossPayments tossPayments, ReservationNumbers reservationNumbers, SeatChangeNotifier seatChangeNotifier) {
+            TossPayments tossPayments, ReservationNumbers reservationNumbers, SeatChangeNotifier seatChangeNotifier, QueueService queueService) {
         this.clock = clock;
         this.userRepository = userRepository;
         this.holdRepository = holdRepository;
@@ -80,6 +86,7 @@ public class PaymentService {
         this.tossPayments = tossPayments;
         this.reservationNumbers = reservationNumbers;
         this.seatChangeNotifier = seatChangeNotifier;
+        this.queueService = queueService;
     }
 
     /**
@@ -151,7 +158,8 @@ public class PaymentService {
      *   <li>400 INVALID_INPUT(예외): 요청 금액이 준비한 금액과 다름. 토스를 부르지 않고 저장하지 않는다.</li>
      *   <li>402 PAYMENT_FAILED: 토스가 거절함. 결제 FAILED만 남기고 선점·좌석·만료 시각은 그대로다.</li>
      *   <li>502 PAYMENT_GATEWAY_ERROR(예외): 토스의 결과를 모름. 되돌려 결제는 READY다. 토스에서 승인됐어도 그 자리에서 취소하지 않는다(결정 0572의 4번).</li>
-     *   <li>승인(201): 선점 PAID, 좌석 SOLD(holdId 비움), 예매(CONFIRMED, 예매번호), 결제 SUCCEEDED(결제 키, 승인 시각). 예매·승인 시각은 판정 시각이다.</li>
+     *   <li>승인(201): 선점 PAID, 좌석 SOLD(holdId 비움), 예매(CONFIRMED, 예매번호), 결제 SUCCEEDED(결제 키, 승인 시각). 예매·승인 시각은 판정 시각이다.
+     *       커밋된 뒤 입장을 반납한다(R12, {@link #releaseAdmissionAfterCommit}).</li>
      * </ul>
      */
     private PaymentOutcome process(Payment payment, String paymentKey, long amount) {
@@ -192,8 +200,22 @@ public class PaymentService {
         hold.pay(now);
         Reservation reservation = reservationRepository.save(Reservation.of(hold, amount, now, reservationNumbers.issue(now)));
         payment.approve(paymentKey, reservation.getId(), now);
+        releaseAdmissionAfterCommit(payment.getUserId(), performance);
         List<Seat> sortedSeats = seats.stream().sorted(SeatOrder.BY_ROW_AND_NUMBER).toList();
         return new Approved(payment.getId(), amount, new ReservationDetail(reservation, performance, sortedSeats));
+    }
+
+    /**
+     * 이번 요청이 예매를 만든 승인(201)이 커밋되면 그 사용자의 그 공연 입장을 반납한다(R12, spec 2.3·2.6). 저장한 응답을 다시 줄 때는 여기에 오지 않는다.
+     * 커밋 뒤라 DB 잠금을 쥔 채 Redis를 기다리지 않는다. 대기열이 응답하지 않아도 결제 응답은 그대로다(QueueService가 기록만 남긴다).
+     */
+    private void releaseAdmissionAfterCommit(long userId, Performance performance) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                queueService.releaseAfterPayment(userId, performance);
+            }
+        });
     }
 
     /** 토스 승인을 부른다. 결과를 모르면 502 PAYMENT_GATEWAY_ERROR(트랜잭션을 되돌린다). */
