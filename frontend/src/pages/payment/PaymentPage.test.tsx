@@ -536,7 +536,7 @@ describe('결제 화면: 가짜 결제창', () => {
     expect(dialog.getByRole('button', { name: '카드 거절' })).toBeEnabled();
     expect(dialog.getByRole('button', { name: '결제 취소' })).toBeEnabled();
     expect(fakeCheckout()).toHaveAttribute('aria-modal', 'true');
-    // 창을 열면 초점은 '결제 취소'(누르면 아무 일도 일어나지 않는 쪽)에 둔다(결정 0380의 창 규칙).
+    // 창을 열면 초점은 '결제 취소'(결제하지 않는 쪽)에 둔다(결정 0380의 창 규칙).
     expect(dialog.getByRole('button', { name: '결제 취소' })).toHaveFocus();
     expect(page().queryByText(PROCESSING)).not.toBeInTheDocument();
     expect(toss.loadTossPayments).not.toHaveBeenCalled();
@@ -701,6 +701,36 @@ describe('결제 화면: 결제창에서 돌아옴(성공 주소)', () => {
     expect(requests).toEqual([{ idempotencyKey: null, body: CONFIRM_BODY }]);
     await waitFor(() => expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(PAGE_PATH));
     expect(router.state.historyAction).toBe('REPLACE');
+  });
+
+  it('201이면 결제 응답의 예매 공연 포스터를 대체 글 없이 보여 준다', async () => {
+    confirms(() =>
+      HttpResponse.json(
+        aPaymentResult({
+          reservation: aReservation({ performance: { ...performance, posterUrl: '/posters/attic-seagull.svg' }, seats: seatRefs }),
+        }),
+        { status: 201 },
+      ),
+    );
+    await openPage(SUCCESS_PATH, hold({ performance: { ...performance, posterUrl: null } }));
+
+    await page().findByRole('heading', { level: 1, name: '예매 완료' });
+    expectDecorativePoster(screen.getByRole('main'), '/posters/attic-seagull.svg');
+  });
+
+  it('예매 공연에 posterUrl 항목이 없는 승인 응답(posterUrl이 생기기 전에 저장된 응답)이어도 기본 이미지를 보여 준다', async () => {
+    // posterUrl이 생기기 전에 저장된 결제 응답은 이 항목이 없다(#83, spec 7.5 '포스터').
+    const withoutPoster: Partial<typeof performance> = { ...performance };
+    delete withoutPoster.posterUrl;
+    confirms(() =>
+      HttpResponse.json(aPaymentResult({ reservation: aReservation({ performance: withoutPoster as typeof performance }) }), {
+        status: 201,
+      }),
+    );
+    await openPage(SUCCESS_PATH);
+
+    await page().findByRole('heading', { level: 1, name: '예매 완료' });
+    expectDecorativePoster(screen.getByRole('main'), DEFAULT_POSTER_URL);
   });
 
   it('승인 요청 중에는 "결제하기"와 "뒤로 가기"를 누를 수 없고 "결제를 처리하는 중입니다."를 보여 준다', async () => {

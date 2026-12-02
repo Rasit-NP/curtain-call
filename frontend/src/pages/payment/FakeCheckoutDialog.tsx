@@ -22,7 +22,7 @@ export interface FakeCheckoutDialogProps {
  * - '승인': 성공 주소에 paymentKey(fake_<UUID>), orderId, amount
  * - '카드 거절': 실패 주소에 code(REJECT_CARD_COMPANY), message, orderId
  * - '결제 취소'·Esc: 실패 주소에 code(PAY_PROCESS_CANCELED), message(토스처럼 orderId 없음)
- * 열면 누르면 아무 일도 일어나지 않는 쪽('결제 취소')에 초점을 둔다(결정 0380).
+ * 열면 결제하지 않는 쪽('결제 취소')에 초점을 둔다(결정 0380).
  */
 export function FakeCheckoutDialog({ preparation, successUrl, failUrl, onReturn }: FakeCheckoutDialogProps) {
   function approve() {
