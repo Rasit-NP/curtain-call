@@ -135,8 +135,23 @@ export function holdRequest(token, performanceId, seatIds) {
   return req('POST', '/api/holds', 'POST /api/holds', { performanceId, seatIds }, auth(token));
 }
 
-export function paymentRequest(token, holdId, key) {
-  return req('POST', '/api/payments', 'POST /api/payments', { holdId }, auth(token, { 'Idempotency-Key': key }));
+/** 결제 준비(spec 6.7): 201 { orderId, orderName, amount, gateway, clientKey }. 토스 결제창을 열기 전에 부른다. */
+export function prepareRequest(token, holdId) {
+  return req('POST', '/api/payments', 'POST /api/payments', { holdId }, auth(token));
+}
+
+/**
+ * 결제 승인(spec 6.7): 결제창이 돌려준 주문 번호·결제 키·금액. 주문 번호가 멱등 키다(R5). 임시 환경은 가짜 토스라 결제 키를 검사하지 않으므로
+ * 측정이 만든 값({@link fakePaymentKey})을 쓴다(결정 0573의 4번). 스테이징(토스 테스트 모드)에서는 결제창을 거칠 수 없어 부르지 않는다(결정 0570의 6번).
+ */
+export function confirmRequest(token, order, paymentKey) {
+  return req('POST', '/api/payments/confirm', 'POST /api/payments/confirm',
+    { orderId: order.orderId, paymentKey, amount: order.amount }, auth(token));
+}
+
+/** 가짜 결제창의 '승인'이 붙이는 것과 같은 꼴의 결제 키(spec 7.3: fake_<…>). 같은 주문에는 같은 값이라 다시 보내면 같은 요청이다. */
+export function fakePaymentKey(order) {
+  return `fake_${order.orderId}`;
 }
 
 export function release(token, holdId) {
@@ -170,7 +185,3 @@ export function expecting(request, ...statuses) {
   return request;
 }
 
-/** 멱등 키(ASCII 출력 문자 1~100자, spec 6.7.1). 실행 안에서 겹치지 않으면 된다. */
-export function idempotencyKey(prefix) {
-  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-}
