@@ -147,7 +147,32 @@ export interface ReservationDetail extends Reservation {
   giftedBy: string | null;
 }
 
-/** 결제 승인 응답(POST /api/payments의 201, spec 6.7) */
+/**
+ * 결제창의 종류(spec 6.7). TOSS는 토스 테스트 모드(운영·스테이징 서버), FAKE는 가짜 토스(그 밖의 서버)라 화면이 가짜 결제창을 띄운다(spec 7.3).
+ */
+export type PaymentGateway = 'TOSS' | 'FAKE';
+
+/** 결제 준비 응답(POST /api/payments의 201, spec 6.7) */
+export interface PaymentPreparation {
+  /** 서버가 만든 주문 번호. 토스에 보내는 주문 번호이고 결제 승인의 멱등 키다(spec 6.7.1). */
+  orderId: string;
+  /** 결제창에 보이는 주문 이름(예: '작은 방의 햄릿 2석') */
+  orderName: string;
+  /** 결제 금액(원). 이 값으로 결제창을 연다. */
+  amount: number;
+  gateway: PaymentGateway;
+  /** 토스 결제창 SDK에 넣는 화면용 키(공개 값). FAKE면 null이다. */
+  clientKey: string | null;
+}
+
+/** 결제 승인 요청(POST /api/payments/confirm, spec 6.7). 결제창이 성공 주소에 붙여 준 값 그대로다. */
+export interface PaymentConfirmRequest {
+  orderId: string;
+  paymentKey: string;
+  amount: number;
+}
+
+/** 결제 승인 응답(POST /api/payments/confirm의 201, spec 6.7) */
 export interface PaymentResult {
   paymentId: number;
   /** 결제 금액(원) */
