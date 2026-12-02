@@ -199,13 +199,15 @@ class QueueConcurrencyTest extends IntegrationTest {
         expectQueue(enter(fast, performance), "ADMITTED 0");
 
         ControllableQueueStore.Pause pause = queueStore.pauseNextAdmission();
-        ExecutorService executor = Executors.newSingleThreadExecutor();
+        ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
             Future<MvcResult> slowRequest = executor.submit(() -> mockMvc.perform(holdWithoutAdmission(slow, performance, seat)).andReturn());
             assertThat(pause.awaitEntered(Duration.ofSeconds(10))).as("느린 사용자의 입장 확인이 멈춤").isTrue();
 
             // 느린 사용자가 입장 확인에서 멈춘 동안 다른 사용자의 같은 좌석 선점은 잠금을 기다리지 않고 끝난다.
-            MvcResult fastResult = mockMvc.perform(holdWithoutAdmission(fast, performance, seat)).andReturn();
+            // 확인이 잠금 뒤에 있으면 빠른 선점이 느린 선점의 잠금을 기다려 5초 안에 끝나지 않는다.
+            Future<MvcResult> fastRequest = executor.submit(() -> mockMvc.perform(holdWithoutAdmission(fast, performance, seat)).andReturn());
+            MvcResult fastResult = fastRequest.get(5, TimeUnit.SECONDS);
             assertThat(fastResult.getResponse().getStatus()).isEqualTo(201);
             assertThat(databaseLocks.lockWaiters()).isZero();
 

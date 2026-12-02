@@ -122,7 +122,7 @@ tasks.named('jacocoTestReport', JacocoReport) {
     }
 }
 
-// 뮤테이션 테스트(PIT): 규칙 코드(R1~R11)의 변이를 테스트가 잡는지 잰다(Issue #69, 결정 0200. R7은 #73, 결정 0236. R8은 #83, 결정 0274. R9는 #104, 결정 0374. R10은 #112, 결정 0413. R11은 #120, 결정 0453. 토스 결제는 #147, 결정 0583).
+// 뮤테이션 테스트(PIT): 규칙 코드(R1~R11)의 변이를 테스트가 잡는지 잰다(Issue #69, 결정 0200. R7은 #73, 결정 0236. R8은 #83, 결정 0274. R9는 #104, 결정 0374. R10은 #112, 결정 0413. R11은 #120, 결정 0453. 토스 결제는 #147, 결정 0583. 대기열 R12·R13은 #155, 결정 0623).
 // ./gradlew pitest → build/reports/pitest/index.html, mutations.xml. 단위·통합 테스트를 모두 쓴다(서비스는 통합 테스트로만 덮여 있다). Docker가 필요하다.
 // 7단계 재측정(#130)도 같은 설정으로 쟀다(변이 465개, 96.3%). 토스 결제(#147)는 대상을 바꿔 다시 쟀다(변이 573개, 97.7%, 결정 0583).
 // 대상·연산자·스레드를 바꾸면 점수를 그대로 비교할 수 없으므로 결정 기록을 새로 남긴다.
@@ -173,6 +173,12 @@ pitest {
             'com.curtaincall.seatevent.application.SeatEventHub',
             'com.curtaincall.seatevent.application.SeatEventHub$*',
             'com.curtaincall.seatevent.application.SeatEventService',
+            // R12·R13: 대기열의 공연 확인·오류 코드와 순서(QueueService: 404·409·503, 시작한 공연의 순서 확인, 결제 뒤 반납의 오류 무시),
+            // 스크립트 결과를 입장·자리로 바꾸기와 Redis 오류를 503으로(RedisQueueStore), 명세 시간 값과 키 청소 시각(QueueScope). 판정은 Lua 스크립트라
+            // PIT가 바꾸지 못하고 경계 통합 테스트가 맡는다(결정 0611·0623). 선점의 입장 확인 위치는 HoldService(위)에 든다.
+            'com.curtaincall.queue.application.QueueService',
+            'com.curtaincall.queue.infra.RedisQueueStore',
+            'com.curtaincall.queue.domain.QueueScope',
     ]
     targetTests = ['com.curtaincall.*']
     mutators = ['STRONGER']
