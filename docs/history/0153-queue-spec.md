@@ -1,7 +1,7 @@
 # #153 명세: 대기열 — 회차마다 줄 서기, 정해진 인원만 좌석 선택 화면에 입장, 줄을 건너뛴 선점 거절, 입장 5분
 
 - 기간: 2026-12-03
-- Issue: [#153](https://github.com/Rasit-NP/curtain-call/issues/153), PR: (PR을 만든 뒤 적는다)
+- Issue: [#153](https://github.com/Rasit-NP/curtain-call/issues/153), PR: [#154](https://github.com/Rasit-NP/curtain-call/pull/154)
 - 관련 결정: 사람이 정한 [0550](../decisions/0550-roadmap3-scope-change.md)·[0551](../decisions/0551-queue-store-redis.md)(이미 정한 정책, #140), [0610](../decisions/0610-queue-adopted.md)(아홉 질문과 명세 중 두 질문),
   에이전트 결정 [0611](../decisions/0611-queue-server-design.md)(서버 설계), [0612](../decisions/0612-redis-environments.md)(Redis 환경), [0613](../decisions/0613-queue-capacity-seed.md)(입장 인원과 시드),
   [0614](../decisions/0614-queue-test-matrix-and-docs.md)(대응표·문서 자리·화면 세부)
