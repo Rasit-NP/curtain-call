@@ -348,7 +348,8 @@ sudo docker compose -f /opt/curtain-call/compose.yaml up -d --wait
    ```
 
    - 넣기만 해서는 아무것도 바뀌지 않는다. 토스 결제를 담은 백엔드가 배포될 때 읽는다. 그전의 백엔드는 이 두 값을 쓰지 않는다.
-   - Compose가 이 두 값을 백엔드에 넘기는 설정과, 서버 준비 스크립트를 다시 실행해도 두 값이 남는지는 2단계 백엔드 Issue가 만든다(`deploy/`, `.env.example`).
+   - 운영 Compose(`deploy/compose.prod.yaml`)가 이 두 값을 백엔드에만 넘긴다. 없거나 비면 Compose가 '토스페이먼츠 테스트 키'를 가리키며 멈추고, 서버 배포 스크립트가 직전 판으로 되돌린다(Issue #147, [결정 0586](decisions/0586-toss-keys-deploy.md)).
+   - 서버 준비 스크립트(`deploy/setup-server.sh`)를 다시 실행해도 두 줄은 그대로 남는다. 스크립트는 이 줄을 쓰지 않고, 두 값이 없거나 비어 있으면 끝에 그 이름을 알린다(값은 출력하지 않는다).
 5. **확인**(배포 뒤): 그 서버에서 좌석을 골라 '결제하기'를 누르면 토스 결제창(테스트 결제 표시)이 뜬다. 결제하고 예매를 만든 뒤에는 예매를 취소해 둔다(결정 [0532](decisions/0532-production-site-check-adopted.md)).
 
 ## 배포 기록 (실제 서버)

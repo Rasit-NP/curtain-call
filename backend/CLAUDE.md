@@ -14,7 +14,7 @@
 - 통합 테스트: `./gradlew integrationTest` (`@Tag("integration")` 테스트만)
 - 클래스 하나: `./gradlew test --tests '*HoldLimitTest'` / 메서드 하나: `--tests '*HoldLimitTest.methodName'`
 - 빌드와 커버리지: `./gradlew assemble jacocoTestReport`
-- 뮤테이션 테스트: `./gradlew pitest`(보통은 루트에서 `./scripts/verify.sh mutation`). 규칙 코드 27개 클래스(R11의 `SeatEventHub`는 안쪽 클래스 포함, 결정 0453)에 단위·통합 테스트를 모두 돌린다. Docker가 필요하고 이 Mac에서 15분 남짓 걸린다(7단계 재측정).
+- 뮤테이션 테스트: `./gradlew pitest`(보통은 루트에서 `./scripts/verify.sh mutation`). 규칙 코드 27개 클래스(R11의 `SeatEventHub`는 안쪽 클래스 포함, 결정 0453. 토스 결제는 결정 0583)에 단위·통합 테스트를 모두 돌린다. Docker가 필요하고 이 Mac에서 15분 남짓 걸린다(7단계 재측정).
 - 로컬 실행: 루트에서 `docker compose up -d db` 후 `./gradlew bootRun`
 - E2E용 실행: `./gradlew bootE2eRun --args='--server.address=127.0.0.1 --server.port=<포트>'`(e2e 프로필, 실행마다 새 PostgreSQL 컨테이너).
   보통은 E2E(`e2e/playwright.config.ts`)가 띄운다.
@@ -40,8 +40,12 @@
 - 조건부 UPDATE는 영향받은 행 수로 성공 여부를 판단한다.
 - 잠금 조회 전에 같은 엔티티를 일반 조회로 불러오지 않는다. 영속성 컨텍스트에 남은 이전 값이 그대로 쓰일 수 있다.
 - 현재 시각은 주입한 `Clock`으로 얻고 `Instant`로 다룬다. `Instant.now()`, `LocalDateTime.now()`를 직접 부르지 않는다.
-- 결제는 `PaymentGateway` 인터페이스 뒤에 둔다. `FakePaymentGateway`가 성공과 실패를 흉내 내고, 테스트에서 결과를 지정할 수 있어야 한다.
-- R5는 `Idempotency-Key`에 대한 DB 유니크 제약으로 보장한다.
+- 결제는 토스페이먼츠 테스트 모드다(spec 6.7). 토스 호출(승인, 결제 취소, 주문 번호로 조회)은 `payment.domain.TossPayments` 뒤에 둔다. prod는 `payment.infra.TossPaymentsClient`(테스트 키만, `TossKeys`),
+  그 밖의 프로필은 `payment.infra.FakeTossPayments`(가짜 토스)이고 바꾸는 설정은 없다. 가짜 토스는 승인·취소·조회마다 거절, 결과 모름(토스에서 처리됨·안 됨), 우리 쪽 예외, 멈추기, 호출 횟수,
+  받은 요청, 조회 결과를 테스트에서 지정할 수 있고, 같은 토스 멱등 키에는 처음 결과를 되풀이한다(결정 0573, 0581). 실제 토스는 자동 검증에서 부르지 않는다. 토스 구현의 요청 모양은 JDK HttpServer를 둔 단위 테스트로 본다.
+  결과를 모르면(`PaymentGatewayException`) 502 PAYMENT_GATEWAY_ERROR로 되돌리고 아무것도 저장하지 않는다. 시크릿 키는 로그·예외 메시지에 남기지 않는다.
+- R5는 결제 준비가 만든 주문 번호로 보장한다: 결제(주문) 행을 잠그고(사용자 행 → 결제 행 → 선점 행 → 좌석) 처리한 승인의 응답을 그 행에 저장한다(결정 0572, 0580). 주문 번호는 유니크 제약이다.
+  토스에는 주문·결제에서 만든 토스 멱등 키(`confirm-{주문 번호}`, `cancel-{결제 id}`, 거절 뒤에는 `cancel-{결제 id}-{n}`, 결정 0582)를 붙인다. 토스로 바꾸기 전의 멱등 기록 표는 되돌리기 호환으로만 남아 있고 코드는 쓰지 않는다.
 - R8은 아이디와 `lower(nickname)`의 DB 유니크 제약으로 보장한다. 미리 조회하지 않고 `INSERT … ON CONFLICT DO NOTHING`으로 넣은 뒤,
   넣지 못했을 때만 어느 쪽이 겹쳤는지 조회한다(아이디 먼저). 닉네임은 NFC로 바꿔 저장하고 비교한다(결정 0271). 닉네임 규칙은 `auth.domain.Nickname` 한 곳이다(가입과 선물의 받는 사람).
 - R10(선물)은 받는 사람의 사용자 행 → 예매 행을 잠그고, 보낸 사람의 사용자 행·선점·좌석은 잠그지 않는다(결정 0401). 보유 좌석 수(R2)는 선점과 선물이 `hold.application.OwnedSeats` 한 곳에서 센다.
@@ -73,6 +77,8 @@
   컨테이너 이미지(`Dockerfile`)는 이 프로필로 고정돼 있다. 배포 서버의 DB는 초기화하지 않는다(결정 0211).
 - 공연 주기 생성(`performance.infra.PerformanceGenerationScheduler`, 결정 0234)은 `test`가 아닌 프로필에서 설정 없이 켜진다. 서버가 뜰 때(요청을 받기 전)와
   매일 한국 시간 00:05에 앞으로 7일의 공연을 채운다. `test`에서는 꺼져 있으므로 통합 테스트는 공연을 직접 만들거나 `PerformanceGenerator`를 직접 부른다.
+- 주문 정리(`payment.infra.OrderCleanupScheduler`, spec 6.7.4, 결정 0584)도 `test`가 아닌 프로필에서 설정 없이 켜져, 앞 정리가 끝나고 1분 뒤마다 READY 주문을 정리한다. 통합 테스트는 `OrderCleanup.run()`을 직접 부른다.
+- 토스: `prod`만 토스 테스트 모드이고 환경변수 `TOSS_CLIENT_KEY`(`test_ck_…`)·`TOSS_SECRET_KEY`(`test_sk_…`)로만 받는다. 없거나 테스트 키가 아니면 시작하지 않는다(spec 6.7.5). 그 밖의 프로필은 가짜 토스라 키가 없다.
 
 ## 인증 (JWT)
 
@@ -121,11 +127,11 @@
 
 - `Dockerfile`(빌드 맥락은 `backend/`, 결정 0214): JDK 단계에서 `bootJar`를 만들어 Spring Boot 층으로 풀고, JRE 이미지에 층으로 복사한다.
   기반 이미지는 다이제스트로 고정, 비루트 사용자(uid 10001), `SPRING_PROFILES_ACTIVE=prod` 고정, `JDK_JAVA_OPTIONS`로 힙 512MiB·Serial GC, `HEALTHCHECK`가 health를 본다.
-- 실행에는 루트 `.env.example`의 환경변수(`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`)가 필요하다. 없으면 시작하지 않는다.
+- 실행에는 루트 `.env.example`의 환경변수(`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `TOSS_CLIENT_KEY`, `TOSS_SECRET_KEY`)가 필요하다. 없으면 시작하지 않는다.
 - 빌드: 저장소 루트에서 `docker build --tag curtain-call-backend backend`
 - 확인(결정 0215): 저장소 루트에서 `backend/scripts/check-image.sh`. Dockerfile이나 기반 이미지를 바꾸면 돌린다. `verify.sh`에는 없다.
   - 이미지를 만든 뒤 이 실행만 쓰는 Docker 네트워크에 PostgreSQL 17과 띄우고, 비루트 사용자, `GET /actuator/health`의 `{"status":"UP"}`, HEALTHCHECK healthy,
-    시연 계정 `demo1` 로그인 200, 토큰 없는 초기화 401, `docker stop`의 SIGTERM 종료를 확인한다. 끝나면 컨테이너와 네트워크를 지운다(이미지는 남긴다).
+    시연 계정 `demo1` 로그인 200, 토큰 없는 초기화 401, `docker stop`의 SIGTERM 종료를 확인한다. 끝나면 컨테이너와 네트워크를 지운다(이미지는 남긴다). 토스 키는 이 실행만의 가짜 `test_` 값이다.
   - 앱은 127.0.0.1의 빈 포트에만 열어 사람의 8080·5432를 쓰지 않는다. 이미 만든 이미지는 `SKIP_BUILD=1 CHECK_IMAGE=<이미지>`로 확인한다.
 
 ## 테스트 작성

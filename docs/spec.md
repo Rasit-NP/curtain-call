@@ -39,8 +39,8 @@ CGV 예매 방식을 따른다.
 | 좌석(Seat) | `id`, `performanceId`, `row`, `number`, `gridRow`, `gridColumn`, `status`, `holdId` | 공연마다 있고, 공연을 만들 때 그 공연장 배치를 복사한다. 그래서 같은 공연장의 공연은 같은 배치다. (`performanceId`, `row`, `number`)는 고유하고 (`performanceId`, `gridRow`, `gridColumn`)은 겹치지 않는다. 표시 이름은 `{row}{number}`(예: `A3`)다([결정 0080](decisions/0080-frontend-seat-selection-human.md)). 좌석 위치는 아래 '좌석 위치'를 따른다. `status`는 `AVAILABLE`, `HELD`, `SOLD`. `holdId`는 지금 이 좌석을 잡은 선점이고 `HELD`일 때만 있다. 만료된 선점의 좌석을 새 선점이 덮어쓰면 한 좌석이 두 선점의 좌석 목록에 들어 있게 되므로, 좌석을 잡은 선점은 이 값으로 판단한다. |
 | 선점(Hold) | `id`, `userId`, `performanceId`, 좌석 1~4개, `createdAt`, `expiresAt`, `status` | 한 공연의 좌석 묶음을 결제 전에 잡아 둔다. `expiresAt`은 `createdAt` + 5분(R3)이고 늘리지 않는다. `status`는 `ACTIVE`, `RELEASED`, `PAID`. |
 | 예매(Reservation) | `id`, `reservationNumber`, `userId`, `performanceId`, 좌석, `amount`, `reservedAt`, `status`, `canceledAt`, `giftedByUserId`, `giftedAt` | 결제가 승인된 선점으로 만든다. `userId`는 지금 이 예매를 가진 사용자다. 처음에는 결제한 사용자이고, 선물하면(R10, 6.15) 받는 사람으로 바뀌며 `giftedByUserId`(보낸 사람)와 `giftedAt`(선물한 시각)이 생긴다. 선물받은 예매는 다시 선물할 수 없으므로 `giftedByUserId`는 늘 결제한 사용자다([결정 0402](decisions/0402-gift-internal-and-api-details.md)). `reservationNumber`(예매번호)는 아래 '예매번호'를 따른다. `status`는 `CONFIRMED`, `CANCELED`이고, 취소하면(R9, 6.13) `CANCELED`가 되고 `canceledAt`이 생긴다. 취소는 예매 전체만 한다(부분 취소 없음). 취소한 예매는 지우지 않지만 API로는 나오지 않는다(6.8, 6.14). 좌석 하나는 취소되지 않은 예매 하나에만 들어간다(같은 좌석을 두 번 파는 것을 DB가 막는다. 취소한 예매의 좌석은 다시 팔 수 있다, [결정 0370](decisions/0370-cancel-schema-migration.md)). |
-| 결제(Payment) | `id`, `userId`, `holdId`, `orderId`, `amount`, `status`, `paymentKey`, `approvedAt`, `reservationId`, 저장한 승인 응답, `createdAt` | 주문이다. 결제 준비(6.7)마다 하나 생긴다. `orderId`(주문 번호)는 서버가 만든 UUID이고 모든 결제에서 고유하며, 토스에 보내는 주문 번호이자 멱등 키다(R5, 6.7.1). `amount`는 결제 준비 때의 결제 금액(2.2)이다. `userId`는 결제한 사용자이고, 예매를 선물해도 바뀌지 않는다(취소하면 이 결제로 환불한다, R10). `status`는 `READY`(준비함, 승인 전), `SUCCEEDED`(승인), `FAILED`(토스가 승인 거절), `CLOSED`(승인 없이 닫힘, 6.7.4), `REFUNDED`(예매 취소로 환불). 승인되면 `paymentKey`(토스 결제 키)·`approvedAt`·`reservationId`가 있다. 예매를 취소해 환불이 승인되면 그 예매의 결제가 `SUCCEEDED` → `REFUNDED`가 된다(2.3). 같은 주문 번호로 다시 승인을 요청하면 돌려줄 응답(상태 코드와 본문)을 이 행에 저장한다(6.7.1, [결정 0572](decisions/0572-toss-confirm-flow-and-records.md)). 토스로 바꾸기 전에 모의 결제로 만든 결제(예전 결제)는 `orderId`·`paymentKey`가 없다. |
-| 멱등 기록(IdempotencyRecord) | `userId`, `idempotencyKey`, `holdId`, 저장한 응답, `createdAt` | 토스로 바꾸기 전의 결제 요청(`Idempotency-Key` 헤더)이 남긴 기록이다. 토스 결제에서는 더 쓰지 않고, 저장한 응답은 결제 행에 둔다([결정 0570](decisions/0570-toss-payment-adopted.md), [0572](decisions/0572-toss-confirm-flow-and-records.md)). 표를 지울지는 백엔드 Issue가 정한다. |
+| 결제(Payment) | `id`, `userId`, `holdId`, `orderId`, `amount`, `status`, `paymentKey`, `approvedAt`, `reservationId`, 저장한 승인 응답, `createdAt` | 주문이다. 결제 준비(6.7)마다 하나 생긴다. `orderId`(주문 번호)는 서버가 만든 UUID이고 모든 결제에서 고유하며, 토스에 보내는 주문 번호이자 멱등 키다(R5, 6.7.1). `amount`는 결제 준비 때의 결제 금액(2.2)이다. `userId`는 결제한 사용자이고, 예매를 선물해도 바뀌지 않는다(취소하면 이 결제로 환불한다, R10). `status`는 `READY`(준비함, 승인 전), `SUCCEEDED`(승인), `FAILED`(토스가 승인 거절), `CLOSED`(승인 없이 닫힘, 6.7.4), `REFUNDED`(예매 취소로 환불). 승인되면 `paymentKey`(토스 결제 키)·`approvedAt`·`reservationId`가 있다. 예매를 취소해 환불이 승인되면 그 예매의 결제가 `SUCCEEDED` → `REFUNDED`가 된다(2.3). 같은 주문 번호로 다시 승인을 요청하면 돌려줄 응답(상태 코드와 본문)을 이 행에 저장한다(6.7.1, [결정 0572](decisions/0572-toss-confirm-flow-and-records.md)). 토스로 바꾸기 전에 모의 결제로 만든 결제(예전 결제)는 `orderId`·`paymentKey`가 없다. 토스가 이 결제의 취소를 거절한 횟수도 남긴다(다음 취소의 토스 멱등 키를 바꾼다, 6.7.3, [결정 0582](decisions/0582-toss-cancel-key-after-decline.md)). 열과 제약은 [결정 0580](decisions/0580-toss-payment-schema.md)이다. |
+| 멱등 기록(IdempotencyRecord) | `userId`, `idempotencyKey`, `holdId`, 저장한 응답, `createdAt` | 토스로 바꾸기 전의 결제 요청(`Idempotency-Key` 헤더)이 남긴 기록이다. 토스 결제에서는 더 쓰지 않고, 저장한 응답은 결제 행에 둔다([결정 0570](decisions/0570-toss-payment-adopted.md), [0572](decisions/0572-toss-confirm-flow-and-records.md)). 표는 지우지 않는다: 배포가 실패해 직전 판으로 되돌린 백엔드가 이 표를 쓴다([결정 0580](decisions/0580-toss-payment-schema.md)). |
 
 **좌석 위치**: 좌석 배치는 격자다. `gridRow`·`gridColumn`은 1부터 세는 정수이고, 좌석이 격자의 몇 번째 줄·칸에 있는지를 나타낸다.
 격자 1번째 줄이 무대 쪽이다. 좌석이 없는 칸이 통로와 빈자리다. `row`·`number`는 표시 이름이라 위치와 다를 수 있다(예: 통로 오른쪽 `A5`가 격자 6번째 칸).
@@ -124,7 +124,7 @@ CGV 예매 방식을 따른다.
 | 해제 | `ACTIVE` → `RELEASED` | `holdId`가 이 선점인 좌석만 `AVAILABLE`(`holdId`를 비움) | |
 | 만료 | 저장 상태는 `ACTIVE` 그대로 | 저장 상태는 `HELD` 그대로, API 상태는 `AVAILABLE` | 새 선점이 좌석의 `holdId`를 덮어쓸 수 있다. 좌석 알림이 만료 시각에 `AVAILABLE`을 알린다(R11, 저장 상태는 그대로) |
 | 취소 승인(R9) | `PAID` 그대로 | 예매의 좌석 모두 `SOLD` → `AVAILABLE`(`holdId`는 비어 있다) | 예매 `CONFIRMED` → `CANCELED`(`canceledAt`은 취소한 시각), 결제 `SUCCEEDED` → `REFUNDED`(토스 결제는 전액 취소됨, 예전 결제는 토스 없이) |
-| 환불 거절(R9) | 그대로 | 그대로 | 예매 `CONFIRMED`, 결제 `SUCCEEDED` 그대로. 따로 남기는 기록은 없다 |
+| 환불 거절(R9) | 그대로 | 그대로 | 예매 `CONFIRMED`, 결제 `SUCCEEDED` 그대로. 토스가 거절했으면 결제의 거절 횟수만 하나 올린다(다음 취소는 새 토스 멱등 키, 6.7.3) |
 | 결과를 모르는 환불(502) | 그대로 | 그대로 | 환불 거절과 같다(되돌린다). 같은 예매를 다시 취소하면 같은 토스 취소로 맞춰진다(6.13) |
 | 이미 취소한 예매의 취소 | 그대로 | 그대로 | 아무것도 바꾸지 않고 토스 결제 취소를 부르지 않는다(`204`) |
 | 취소 거부(404, 409) | 그대로 | 그대로 | 토스 결제 취소를 부르지 않는다 |
@@ -621,7 +621,8 @@ SeatStatus         { id, status }                status: AVAILABLE | HELD | SOLD
 - 5~7번의 현재 시각은 같은 값이고, 잠금(2.4)을 모두 건 뒤에 읽는다. 4~6번과 승인(`201`), 8번의 응답은 그 주문의 결제 행에 저장한다(6.7.1).
   4번 중 내 주문이 아닌 경우(없는 주문, 다른 사용자의 주문)는 저장할 내 결제 행이 없어 저장하지 않는다. 7·9번과 `500`도 저장하지 않는다.
 - 승인되면 좌석은 `SOLD`, 선점은 `PAID`, 결제는 `SUCCEEDED`가 되고 예매가 생긴다(2.3). 토스 응답이 `DONE`이고 금액·주문 번호가 저장한 값과 같을 때만 승인으로 본다.
-- 토스 응답을 우리 응답으로 바꾸는 규칙(키 문제는 `500 INTERNAL_ERROR` 등)은 [결정 0571](decisions/0571-toss-integration-details.md)의 5번이다.
+- 토스 응답을 우리 응답으로 바꾸는 규칙(키 문제는 `500 INTERNAL_ERROR` 등)은 [결정 0571](decisions/0571-toss-integration-details.md)의 5번이다. 같은 요청이 토스에서 아직 처리 중이라는 응답과
+  승인이 아닌 2xx(상태가 다르거나 주문 번호·금액이 다름)는 결과를 모름(`502`)으로 본다([결정 0581](decisions/0581-toss-integration-impl.md)). 거절로 저장하면 토스가 끝내 승인한 결제를 놓친다.
 - 새 오류 코드 `502 PAYMENT_GATEWAY_ERROR`는 이 명세(Issue #145)에서 정했다. 루트 `CLAUDE.md` 'API 오류 코드' 표, 백엔드 `ErrorCode`, 프론트엔드 문구 파일(7.6)에는 백엔드 Issue가 함께 더한다.
   본문에 `code`가 있는 502이므로 화면은 '응답 없음'(7.5)이 아니라 이 코드의 문구로 처리한다.
 
@@ -671,6 +672,8 @@ SeatStatus         { id, status }                status: AVAILABLE | HELD | SOLD
 예매 취소(6.13, R9)가 부른다([결정 0570](decisions/0570-toss-payment-adopted.md), [0571](decisions/0571-toss-integration-details.md), [0572](decisions/0572-toss-confirm-flow-and-records.md)).
 
 - 예매의 결제(결제한 사용자의 결제, 2.1)를 토스에서 전액 취소한다(`cancelAmount` 없이). 토스 멱등 키는 `cancel-{결제 id}`다. 부분 취소는 없다(8장).
+  토스가 거절한 뒤 다시 취소하면 `cancel-{결제 id}-2`, `-3` …으로 바꿔 보낸다. 같은 키면 토스가 처음 거절을 되풀이해 다시 취소할 수 없을 수 있다. 결과를 모를 때는 바꾸지 않는다.
+  전액 취소는 한 번만 되므로(이미 취소된 결제는 토스가 알려 준다) 키를 바꿔도 두 번 환불되지 않는다([결정 0582](decisions/0582-toss-cancel-key-after-decline.md)).
 - 토스 응답이 취소 완료면 환불 승인이다. 앞선 취소가 토스에서 끝났는데 우리 저장이 되돌려진 경우(토스가 '이미 취소된 결제'라고 함)도 환불 승인으로 본다.
   토스가 취소를 거절하면 `402 REFUND_FAILED`, 토스가 응답하지 않거나 토스 쪽 오류면 `502 PAYMENT_GATEWAY_ERROR`다. 둘 다 예매·좌석·결제는 그대로이고 다시 취소할 수 있다.
 - 예전 결제(`paymentKey` 없음, 2.2)는 토스를 부르지 않고 곧바로 환불 승인으로 본다. 사용자에게는 토스 결제의 취소와 똑같이 보인다(결정 0570의 4번).
@@ -683,7 +686,8 @@ SeatStatus         { id, status }                status: AVAILABLE | HELD | SOLD
 결제창을 열고 돌아오지 않은 주문, 승인 결과를 모른 채 끝난 주문(`502`, `500`, 서버가 멈춤)을 정리한다([결정 0572](decisions/0572-toss-confirm-flow-and-records.md)의 4·5번).
 
 - 서버가 1분마다 `READY`인 결제 중 그 선점의 `expiresAt` + 1분이 지난 것을 찾는다. 결제 행만 잠그고 다시 `READY`인지 본 뒤 토스에 주문 번호로 조회한다.
-  토스에서 승인돼 있으면 전액 취소하고 `CLOSED`, 아니면(승인 전, 만료, 없음) 그대로 `CLOSED`다. 조회·취소가 실패하면 `READY`로 두고 다음 번에 다시 한다.
+  토스에서 승인돼 있으면 전액 취소하고(사유 '주문 정리', 토스 멱등 키는 6.7.3과 같다) `CLOSED`, 아니면(승인 전, 만료, 없음) 그대로 `CLOSED`다. 조회·취소의 결과를 모르면 `READY`로 두고 다음 번에 다시 한다.
+  취소가 거절되면 거절 횟수를 올리고 `READY`로 두어 다음 번에는 새 토스 멱등 키로 보낸다. 구현은 [결정 0584](decisions/0584-order-cleanup-impl.md)다.
 - 선점 `expiresAt`이 지난 주문의 승인은 `409`(또는 `404`)라 토스를 부르지 않으므로, 정리가 취소한 주문이 나중에 승인되는 일은 없다.
 - 승인 결과를 모를 때 그 자리에서 토스 결제를 취소하지 않는다. 같은 주문 번호로 다시 보낸 승인이 토스의 저장된 승인 결과로 예매를 만들 수 있게 하려는 것이다.
 - 선점·좌석·예매는 바꾸지 않는다. 선점 만료로 상태를 바꾸는 스케줄러가 아니다(R3). 좌석 알림도 보내지 않는다. `test` 프로필에서는 돌지 않고 테스트가 직접 부른다.
@@ -810,7 +814,7 @@ SeatStatus         { id, status }                status: AVAILABLE | HELD | SOLD
 
 - `Idempotency-Key`는 받지 않는다. 예매 상태로 중복을 막는다. 이미 취소한 예매를 다시 취소하면 환불하지 않고 `204`다.
   결제는 '같은 요청을 다시 보냄'과 '한 번 더 결제함'을 구별할 수 없어 키(지금은 주문 번호, 6.7.1)가 필요했지만, 취소는 예매 하나에 한 번만 일어나기 때문이다.
-  토스 결제 취소에는 결제마다 정해진 토스 멱등 키(`cancel-{결제 id}`)를 붙여, 결과를 모른 채 다시 취소해도 토스에서 두 번 취소되지 않는다(6.7.3).
+  토스 결제 취소에는 결제마다 정해진 토스 멱등 키(`cancel-{결제 id}`, 거절된 뒤에는 바꾼 키)를 붙여, 결과를 모른 채 다시 취소해도 토스에서 두 번 취소되지 않는다(6.7.3).
 - 토스로 바꾸기 전에 만든 예매(예전 결제, 2.2)도 같은 요청·같은 결과다. 환불만 토스를 부르지 않고 곧바로 승인으로 본다(6.7.3).
 - 부분 취소는 없다(좌석을 고르는 요청 항목이 없다). 수수료도 없다.
 - 선물받은 예매(R10)는 받는 사람이 취소할 수 있고 마감도 같다. 환불은 결제한 사람(보낸 사람)의 결제로 한다(6.7.3).
