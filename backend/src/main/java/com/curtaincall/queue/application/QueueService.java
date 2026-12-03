@@ -102,16 +102,15 @@ public class QueueService {
      * 대기열이 응답하지 않거나 예상하지 못한 오류가 나도 결제 응답은 그대로이므로 기록만 남긴다. 그 입장은 5분이 지나면 끝난다.
      */
     public void releaseAfterPayment(long userId, Performance performance) {
-        QueueScope scope = scopeOf(performance, clock.instant());
+        // 반납할 범위를 만드는 것도 잡는다. 결제는 이미 커밋됐으므로 무엇이 실패해도 결제 응답을 500으로 바꾸지 않고 기록만 한다(결정 0632).
         try {
-            queueStore.release(scope, userId);
+            queueStore.release(scopeOf(performance, clock.instant()), userId);
         } catch (QueueUnavailableException e) {
             log.warn("결제 승인 뒤 공연 {}의 입장을 반납하지 못했다(사용자 {}, 대기열 응답 없음). 입장은 5분이 지나면 끝난다",
-                    scope.performanceId(), userId, e);
+                    performance.getId(), userId, e);
         } catch (RuntimeException e) {
-            // 결제는 이미 커밋됐다. 커밋 뒤의 예외가 결제 응답을 500으로 바꾸지 않게 무엇이든 기록만 한다(결정 0632).
             log.error("결제 승인 뒤 공연 {}의 입장을 반납하지 못했다(사용자 {}, 예상하지 못한 오류). 입장은 5분이 지나면 끝난다",
-                    scope.performanceId(), userId, e);
+                    performance.getId(), userId, e);
         }
     }
 
