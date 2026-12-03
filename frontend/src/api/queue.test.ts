@@ -95,17 +95,6 @@ describe('떠날 때의 대기열 나가기(spec 7.2·7.3·7.8)', () => {
     expect(redirect).toHaveBeenCalledTimes(1);
   });
 
-  it('R6: 떠난 순간의 토큰을 넘기면 그사이 로그아웃해도 그 토큰으로 보낸다', async () => {
-    clearAccessToken();
-    const requests: QueueRequestRecord[] = [];
-    server.use(...queueHandlers({}, requests));
-
-    leaveQueueOnLeave(7, 'token-1');
-    await settleRequests();
-
-    expect(requests).toEqual([{ method: 'DELETE', performanceId: '7', authorization: 'Bearer token-1' }]);
-  });
-
   it('저장된 토큰이 없으면(로그아웃 뒤, AUTH_REQUIRED) 보내지 않는다', async () => {
     clearAccessToken();
     // 핸들러를 두지 않는다. 요청을 보내면 '핸들러 없는 요청'으로 테스트가 실패한다.

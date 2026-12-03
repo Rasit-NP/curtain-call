@@ -4,6 +4,7 @@ import { errorMessage } from '../../api/errorMessages';
 import { ApiError, type ApiErrorCode } from '../../api/errors';
 import { createHold, releaseHoldOnLeave } from '../../api/holds';
 import { getPerformance } from '../../api/performances';
+import { leaveQueueOnLeave } from '../../api/queue';
 import type { PerformanceDetail, Seat } from '../../api/types';
 import { getAccessToken } from '../../auth/tokenStorage';
 import { Button } from '../../components/Button';
@@ -132,7 +133,6 @@ function SeatSelectPage({ performanceId }: { performanceId: string }) {
     },
   });
   const admitted = queue.view.kind === 'admitted';
-  const { leave } = queue;
   // 한 번이라도 줄을 섰으면 떠날 때 나간다. 줄을 서지 않은 화면(공연 없음 등)은 나갈 자리가 없다.
   const joined = useRef(false);
   useEffect(() => {
@@ -152,12 +152,12 @@ function SeatSelectPage({ performanceId }: { performanceId: string }) {
   const blocker = useBlocker(shouldBlock);
   const leaving = useRef(false);
   /**
-   * 줄을 선 적이 있으면 나가기를 보낸다(useQueue.leave: 곧바로, 줄 서기 응답 전이었으면 그 뒤에 한 번 더, 결정 0634).
-   * 토큰은 떠나는 지금 잡아 넘긴다. 그 뒤 새 화면에서 로그아웃하거나 다른 계정으로 로그인해도 떠난 사용자의 나가기로 간다(결정 0633).
+   * 줄을 선 적이 있으면 나가기를 한 번 보낸다(응답을 기다리지 않는다). 줄 서기와 순서가 뒤집혀 자리가 남거나 보내지 못해도
+   * 기다림은 2분, 입장은 5분 뒤 서버가 정리한다(spec 2.6·6.17, 결정 0637).
    */
   const leaveQueue = useCallback(() => {
-    if (joined.current) leave(getAccessToken());
-  }, [leave]);
+    if (joined.current) leaveQueueOnLeave(performanceId);
+  }, [performanceId]);
 
   useEffect(() => {
     if (blocker.state !== 'blocked' || leaving.current) return;
