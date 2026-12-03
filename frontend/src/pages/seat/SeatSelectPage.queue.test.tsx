@@ -19,7 +19,7 @@ import {
   seat,
   submitButton,
 } from '../../test/seatPage';
-import { server } from '../../test/server';
+import { server, settleRequests } from '../../test/server';
 
 // 좌석 선택 화면의 대기열과 입장(R12·R13, spec 7.2 '대기열과 입장', 7.13 대기 표시, 결정 0610·0614·0630).
 // 대기열(6.17)은 queueServer로 흉내 내고, 순서 확인의 3초 간격은 가짜 타이머로 본다(결정 0461과 같은 방법).
@@ -177,6 +177,26 @@ describe('좌석 선택 화면: 들어올 때 줄 서기(R12·R13)', () => {
     expect(queue.count('POST')).toBe(2);
     expect(seat('A1 선택 가능')).toBeInTheDocument();
     expect(page().queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('줄 서기가 실패해 다시 보내기를 기다리는 동안 문구 아래에 "나가기"를 두고, 누르면 공연 목록으로 간다(결정 0632)', async () => {
+    const { router, user } = open({ join: [() => problem(503, 'QUEUE_UNAVAILABLE')] });
+    expect(await page().findByRole('alert')).toHaveTextContent(MESSAGE.QUEUE_UNAVAILABLE);
+
+    await user.click(page().getByRole('button', { name: '나가기' }));
+
+    await screen.findByRole('heading', { level: 1, name: '공연 목록' });
+    expect(router.state.location.pathname).toBe('/');
+  });
+
+  it('줄 서기 응답을 기다리는 동안("불러오는 중입니다.")에는 "나가기"가 없다', async () => {
+    const joined = gate();
+    open({ join: [async () => (await joined.opened, admitted())] });
+
+    await page().findByText('불러오는 중입니다.');
+    expect(page().queryByRole('button', { name: '나가기' })).not.toBeInTheDocument();
+    joined.open();
+    await page().findByText(GUIDE);
   });
 
   it('R6: 줄 서기가 401 AUTH_REQUIRED면 공통 처리로 로그인 화면에 간다', async () => {
@@ -639,6 +659,123 @@ describe('좌석 선택 화면: 떠날 때의 반납', () => {
     expect(queue.requests.filter((request) => request.method === 'DELETE')).toEqual([
       { method: 'DELETE', performanceId: '7', authorization: 'Bearer token-1' },
     ]);
+  });
+
+  it('R12: 줄 서기 응답을 받기 전에 떠나도 곧바로 이동하고 나가기를 한 번 보낸다(순서가 뒤집혀 남은 자리는 서버가 2분·5분 뒤 정리한다, 결정 0637)', async () => {
+    const joined = gate();
+    const { router, user, queue } = open({ join: [async () => (await joined.opened, admitted())] });
+    await page().findByText('불러오는 중입니다.');
+    await waitFor(() => expect(queue.count('POST')).toBe(1));
+
+    await user.click(header().getByRole('link', { name: '커튼콜' }));
+
+    await screen.findByRole('heading', { level: 1, name: '공연 목록' });
+    expect(router.state.location.pathname).toBe('/');
+    await waitFor(() => expect(queue.count('DELETE')).toBe(1));
+    joined.open();
+    await act(() => settleRequests());
+    expect(queue.count('DELETE')).toBe(1);
+  });
+
+  it('R12: 줄 서기 응답을 받기 전에 로그아웃하면 기다리지 않고, 나가기를 토큰을 지우기 전에(토큰을 붙여) 한 번 보낸다', async () => {
+    const joined = gate();
+    const { user, queue } = open({ join: [async () => (await joined.opened, waiting(1)())], check: [waiting(1)] });
+    await page().findByText('불러오는 중입니다.');
+    await waitFor(() => expect(queue.count('POST')).toBe(1));
+
+    await user.click(header().getByRole('button', { name: '로그아웃' }));
+
+    await screen.findByRole('heading', { level: 1, name: '공연 목록' });
+    expect(getAccessToken()).toBeNull();
+    await waitFor(() => expect(queue.count('DELETE')).toBe(1));
+    joined.open();
+    await act(() => settleRequests());
+    expect(queue.requests.filter((request) => request.method === 'DELETE')).toEqual([
+      { method: 'DELETE', performanceId: '7', authorization: 'Bearer token-1' },
+    ]);
+  });
+
+  it('R6: 줄 서기 응답 전에 공연 목록으로 떠났는데 그 줄 서기가 401 AUTH_REQUIRED면 공연 목록에 그대로 있고 로그인만 지운다(결정 0634)', async () => {
+    const joined = gate();
+    const { router, user, queue } = open({ join: [async () => (await joined.opened, problem(401, 'AUTH_REQUIRED'))] });
+    await page().findByText('불러오는 중입니다.');
+    await waitFor(() => expect(queue.count('POST')).toBe(1));
+    await user.click(header().getByRole('link', { name: '커튼콜' }));
+    await screen.findByRole('heading', { level: 1, name: '공연 목록' });
+    await waitFor(() => expect(queue.count('DELETE')).toBe(1));
+
+    joined.open();
+
+    await waitFor(() => expect(getAccessToken()).toBeNull());
+    await act(async () => {});
+    expect(router.state.location.pathname).toBe('/');
+    expect(header().getByRole('link', { name: '로그인' })).toBeInTheDocument();
+    expect(queue.count('DELETE')).toBe(1);
+  });
+
+  it('R6: 기다리는 중의 순서 확인 응답 전에 공연 목록으로 떠났는데 그 확인이 401 AUTH_REQUIRED면 공연 목록에 그대로 있다(결정 0634)', async () => {
+    useFakeTimers();
+    const checked = gate();
+    const { router, queue } = open({
+      join: [waiting(1)],
+      check: [async () => (await checked.opened, problem(401, 'AUTH_REQUIRED'))],
+    });
+    await advance(0);
+    await advance(3000);
+    expect(queue.count('GET')).toBe(1);
+
+    fireEvent.click(header().getByRole('link', { name: '커튼콜' }));
+    await advance(0);
+    expect(screen.getByRole('heading', { level: 1, name: '공연 목록' })).toBeInTheDocument();
+    checked.open();
+    await advance(0);
+
+    expect(getAccessToken()).toBeNull();
+    expect(router.state.location.pathname).toBe('/');
+    expect(screen.getByRole('heading', { level: 1, name: '공연 목록' })).toBeInTheDocument();
+  });
+
+  it('R6: 로그인이 만료된 채 "내 예매"(로그인이 필요한 화면)로 떠나면 로그인 화면으로 간다(빈 화면에 남지 않는다, 결정 0634)', async () => {
+    let leaveAnswered!: () => void;
+    const leaveDone = new Promise<void>((resolve) => (leaveAnswered = resolve));
+    const { router, user } = open({
+      leave: [
+        () => {
+          setTimeout(leaveAnswered, 0);
+          return problem(401, 'AUTH_REQUIRED');
+        },
+      ],
+    });
+    // 내 예매 요청은 같은(만료된) 토큰으로 가고, 나가기의 401이 토큰을 지운 뒤에 401을 받는다.
+    server.use(
+      http.get('/api/reservations', async () => {
+        await leaveDone;
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        return problem(401, 'AUTH_REQUIRED');
+      }),
+    );
+    await page().findByText(GUIDE);
+
+    await user.click(header().getByRole('link', { name: '내 예매' }));
+
+    await screen.findByRole('heading', { level: 1, name: '로그인' });
+    expect(router.state.location.pathname).toBe('/login');
+    expect(getAccessToken()).toBeNull();
+  });
+
+  it('R6: 로그인이 만료된 채 공연 목록으로 떠나 나가기가 401 AUTH_REQUIRED면 공연 목록에 그대로 있고, 저장된 로그인만 지운다(결정 0632·0634)', async () => {
+    const { router, user, queue } = open({ leave: [() => problem(401, 'AUTH_REQUIRED')] });
+    await page().findByText(GUIDE);
+
+    await user.click(header().getByRole('link', { name: '커튼콜' }));
+
+    await screen.findByRole('heading', { level: 1, name: '공연 목록' });
+    await waitFor(() => expect(getAccessToken()).toBeNull());
+    expect(queue.count('DELETE')).toBe(1);
+    await act(async () => {});
+    expect(router.state.location.pathname).toBe('/');
+    expect(screen.getByRole('heading', { level: 1, name: '공연 목록' })).toBeInTheDocument();
+    expect(header().getByRole('link', { name: '로그인' })).toBeInTheDocument();
   });
 
   it('공연 상세가 404라 줄을 서지 않았으면 떠날 때 나가기를 보내지 않는다', async () => {

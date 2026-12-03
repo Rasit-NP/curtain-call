@@ -42,7 +42,7 @@ const JOINING: QueueView = { kind: 'joining', code: null };
  * - 확인은 앞 요청의 응답(또는 시간 제한 10초)을 받은 뒤 3초를 센다. 겹쳐 보내지 않는다.
  *   탭이 숨겨져도 멈추지 않고(브라우저가 늦출 수는 있다), 다시 보이면 기다리지 않고 바로 확인한다.
  * - 줄 서기의 503·응답 없음·그 밖의 오류는 문구를 보이며 3초 뒤 다시 보낸다(결정 0630의 2번). 409 PERFORMANCE_STARTED와 404는 closed다.
- * - 401 AUTH_REQUIRED는 공통 처리가 로그인 화면으로 보내므로 아무것도 바꾸지 않는다.
+ * - 401 AUTH_REQUIRED는 공통 처리(spec 3.3)가 맡으므로 아무것도 바꾸지 않는다.
  * - 화면을 떠나면(또는 enabled가 false가 되면) 기다리던 요청과 타이머를 버린다. 줄 나가기(DELETE)는 화면이 라우터 이동으로 판단해 보낸다.
  */
 export function useQueue(performanceId: string, enabled: boolean, callbacks: QueueCallbacks): Queue {

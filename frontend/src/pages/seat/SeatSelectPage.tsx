@@ -151,21 +151,29 @@ function SeatSelectPage({ performanceId }: { performanceId: string }) {
   );
   const blocker = useBlocker(shouldBlock);
   const leaving = useRef(false);
+  /**
+   * 줄을 선 적이 있으면 나가기를 한 번 보낸다(응답을 기다리지 않는다). 줄 서기와 순서가 뒤집혀 자리가 남거나 보내지 못해도
+   * 기다림은 2분, 입장은 5분 뒤 서버가 정리한다(spec 2.6·6.17, 결정 0637).
+   */
+  const leaveQueue = useCallback(() => {
+    if (joined.current) leaveQueueOnLeave(performanceId);
+  }, [performanceId]);
+
   useEffect(() => {
     if (blocker.state !== 'blocked' || leaving.current) return;
     leaving.current = true;
-    leaveQueueOnLeave(performanceId);
+    leaveQueue();
     blocker.proceed();
-  }, [blocker, performanceId]);
+  }, [blocker, leaveQueue]);
 
-  // 로그아웃은 토큰을 지운 뒤 이동하므로, 토큰을 지우기 전에 나가기를 보낸다(spec 7.8).
+  // 로그아웃은 토큰을 지운 뒤 이동하므로, 토큰을 지우기 전에 나가기를 보낸다(spec 7.8). 로그아웃은 줄 서기 응답을 기다리지 않는다.
   useEffect(
     () =>
       registerLeaveGuard(async () => {
-        if (joined.current) leaveQueueOnLeave(performanceId);
+        leaveQueue();
         return true;
       }),
-    [performanceId],
+    [leaveQueue],
   );
 
   /** '대기 취소'·'나가기': 작품 화면에서 왔으면 뒤로가기처럼 작품 화면으로, 아니면 공연 목록으로 간다(spec 7.13, 결정 0614). 나가기는 위의 이동 확인이 보낸다. */

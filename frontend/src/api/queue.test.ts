@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
-import { clearAccessToken, saveAccessToken } from '../auth/tokenStorage';
+import { onAuthRequired } from '../auth/authRequired';
+import { clearAccessToken, getAccessToken, saveAccessToken } from '../auth/tokenStorage';
 import { problem, QUEUE_PATH, queueHandlers, queueStatus, type QueueRequestRecord } from '../test/handlers';
 import { server, settleRequests } from '../test/server';
 import { ApiError } from './errors';
@@ -76,6 +77,22 @@ describe('떠날 때의 대기열 나가기(spec 7.2·7.3·7.8)', () => {
     }
 
     expect(unhandled).not.toHaveBeenCalled();
+  });
+
+  it('R6: 순서 확인의 401 AUTH_REQUIRED는 지금처럼 공통 처리로 로그인 화면에 보낸다', async () => {
+    saveAccessToken('token-1');
+    const redirect = vi.fn();
+    const stop = onAuthRequired(redirect);
+    try {
+      server.use(...queueHandlers({ check: [() => problem(401, 'AUTH_REQUIRED')] }));
+
+      await expect(checkQueue(7)).rejects.toEqual(new ApiError('AUTH_REQUIRED', 401));
+    } finally {
+      stop();
+    }
+
+    expect(getAccessToken()).toBeNull();
+    expect(redirect).toHaveBeenCalledTimes(1);
   });
 
   it('저장된 토큰이 없으면(로그아웃 뒤, AUTH_REQUIRED) 보내지 않는다', async () => {

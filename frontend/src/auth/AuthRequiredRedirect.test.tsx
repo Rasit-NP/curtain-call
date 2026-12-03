@@ -4,6 +4,7 @@ import { describe, expect, it, vi, type MockInstance } from 'vitest';
 import { apiRequest } from '../api/client';
 import { PROTECTED_TEST_PATH, renderApp } from '../test/renderApp';
 import { server } from '../test/server';
+import { handleAuthRequired } from './authRequired';
 import { getAccessToken, saveAccessToken } from './tokenStorage';
 
 // 401 AUTH_REQUIRED 공통 처리(spec 3.3). 화면은 오류를 받기만 하고, 토큰 삭제·로그인 이동은 공통 처리가 한다.
@@ -126,6 +127,58 @@ describe('401 AUTH_REQUIRED 공통 처리', () => {
     await login(user);
 
     expect(await screen.findByText(`경로: ${PROTECTED_TEST_PATH}?page=2`)).toBeInTheDocument();
+  });
+
+  it('R6: 로그인이 필요 없는 화면(공연 목록)에서 받은 AUTH_REQUIRED는 토큰만 지우고 화면을 옮기지 않으며, 헤더가 "로그인"으로 바뀐다(떠난 화면이 보낸 늦은 응답, 결정 0634)', async () => {
+    saveAccessToken('token-1');
+    server.use(http.get('/api/works', () => HttpResponse.json([])));
+    reservationsRespond(401, 'AUTH_REQUIRED');
+    const { router } = renderApp('/');
+    await screen.findByRole('heading', { level: 1, name: '공연 목록' });
+
+    await act(() => apiRequest('/api/reservations', { auth: true }).catch(() => undefined));
+
+    expect(getAccessToken()).toBeNull();
+    expect(router.state.location.pathname).toBe('/');
+    expect(screen.getByRole('heading', { level: 1, name: '공연 목록' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '로그인' })).toBeInTheDocument();
+  });
+
+  it('R6: 로그인이 필요한 화면으로 옮겨 가는 바로 그 순간에 온 AUTH_REQUIRED도 옮겨 간 화면으로 판단해 로그인 화면으로 보낸다(결정 0634)', async () => {
+    saveAccessToken('token-1');
+    server.use(
+      http.get('/api/works', () => HttpResponse.json([])),
+      http.get('/api/reservations', () => HttpResponse.json([])),
+    );
+    const { router } = renderApp('/');
+    await screen.findByRole('heading', { level: 1, name: '공연 목록' });
+
+    // 화면이 바뀐(DOM에 들어간) 바로 그 순간, 화면이 그려진 뒤의 effect가 돌기 전에 떠난 화면의 요청이 AUTH_REQUIRED를 받는다.
+    // MutationObserver의 콜백은 DOM이 바뀐 직후의 마이크로태스크라 React가 나중에 돌리는 effect보다 먼저 온다.
+    const observer = new MutationObserver(() => {
+      if (screen.queryByRole('heading', { level: 1, name: '내 예매' }) === null) return;
+      observer.disconnect();
+      handleAuthRequired('token-1');
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    void router.navigate('/reservations');
+
+    await screen.findByRole('heading', { level: 1, name: '로그인' });
+    expect(router.state.location.pathname).toBe('/login');
+  });
+
+  it('R6: 그 뒤 로그인이 필요한 화면으로 가면 로그인 화면으로 간다', async () => {
+    saveAccessToken('token-1');
+    server.use(http.get('/api/works', () => HttpResponse.json([])));
+    reservationsRespond(401, 'AUTH_REQUIRED');
+    const { router, user } = renderApp('/');
+    await screen.findByRole('heading', { level: 1, name: '공연 목록' });
+    await act(() => apiRequest('/api/reservations', { auth: true }).catch(() => undefined));
+
+    await user.click(screen.getByRole('link', { name: '내 예매' }));
+
+    await screen.findByRole('heading', { level: 1, name: '로그인' });
+    expect(router.state.location.pathname).toBe('/login');
   });
 
   it('R6: 인증이 필요한 API의 다른 401(INVALID_CREDENTIALS)에는 토큰을 지우거나 화면을 옮기지 않는다', async () => {

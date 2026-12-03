@@ -275,6 +275,19 @@ class AdmissionHoldApiTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("R12: 결제 승인 뒤 반납이 예상하지 못한 오류로 끝나도 결제 응답은 201이고 예매가 남는다(입장은 5분 뒤 끝난다)")
+    void unexpectedReleaseFailureKeepsPayment() throws Exception {
+        expectQueue(enter(alice, performance), "ADMITTED 0");
+        long hold = createHold(alice, a1);
+        queueStore.failNextRelease(new IllegalStateException("대기열 스크립트의 결과가 맞지 않는다"));
+
+        MvcResult paid = prepareAndConfirm(alice, hold).andExpect(status().isCreated()).andReturn();
+
+        mockMvc.perform(ReservationRequests.detail(alice, PaymentRequests.reservationId(paid))).andExpect(status().isOk());
+        expectQueue(check(alice, performance), "ADMITTED 0");
+    }
+
+    @Test
     @DisplayName("R12: 결제 승인이 거절(402)·거부(409)되면 입장을 반납하지 않는다")
     void failedPaymentKeepsAdmission() throws Exception {
         expectQueue(enter(alice, performance), "ADMITTED 0");
