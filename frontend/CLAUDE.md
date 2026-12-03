@@ -34,7 +34,7 @@
 - `src/styles/`: 디자인 토큰(`tokens.css`), 전역 기본 스타일(`global.css`), 대비 계산(`contrast.ts`)과 토큰 검사(`tokens.test.ts`)
 - `public/posters/`: 작품 포스터 SVG와 기본 이미지(`default.svg`). 빌드 결과 `/posters/...`에 그대로 나간다(결정 0286). 작품과 포스터 경로는 백엔드가 정하고,
   백엔드 `PosterFilesTest`와 `src/components/posterFiles.test.ts`가 파일이 있는지 본다(결정 0333).
-- `src/test/`: 테스트 설정, MSW 핸들러, 테스트 데이터 생성 함수, 흉내 EventSource(`eventSource.ts`), 좌석 선택 화면 테스트 도우미(`seatPage.ts`)
+- `src/test/`: 테스트 설정, MSW 핸들러, 테스트 데이터 생성 함수, 흉내 EventSource(`eventSource.ts`), 좌석 선택 화면 테스트 도우미(`seatPage.ts`, 대기열 흉내 `queueServer`)
 - `Dockerfile`, `Caddyfile`, `scripts/check-image.sh`: 운영 웹 이미지와 그 확인 스크립트(아래 '운영 이미지')
 
 ## API 연동
@@ -46,7 +46,11 @@
 - 좌석 선택 화면은 좌석 알림(`GET /api/performances/{id}/seat-events`, SSE)에 EventSource로 연결한다(R11, `docs/spec.md` 6.16·7.2). 공개 API라 토큰을 붙이지 않는다(R6).
   상태와 그 바뀜(공연 상세와 알림의 순서, 잡힘 안내, 선점 요청 중, started)은 `src/pages/seat/seatScreen.ts`의 reducer,
   연결·다시 연결(1·2·4·8초 뒤 15초마다 + 0~1초 무작위, online·탭 보임이면 바로)·끊김 안내 5초는 `useSeatEvents.ts`다(결정 0442·0460).
-  폴링은 하지 않는다. 6.3은 화면을 열 때, 알림 연결이 열릴 때(맞추기), `409 SEAT_ALREADY_HELD` 뒤에만 부른다.
+  폴링은 하지 않는다. 6.3은 화면을 열 때, 알림 연결이 열릴 때(맞추기), `409 SEAT_ALREADY_HELD` 뒤, 기다리다 입장했을 때만 부른다.
+- 좌석 선택 화면은 공연 상세를 받은 뒤 대기열에 줄을 서고(`src/api/queue.ts`, spec 6.17·7.2, R12·R13) 입장(`ADMITTED`)해야 배치도를 그리고 좌석 알림에 연결한다.
+  줄 서기·3초마다 순서 확인(앞 응답 뒤, 탭이 보이면 바로)은 `src/pages/seat/useQueue.ts`, 대기 표시(7.13)는 `QueueDisplay.tsx`, 입장이 끝난 선점 거절과 '다시 줄 서기'는 `seatScreen.ts`의 `admissionEnded`다(결정 0631).
+  앱 안의 다른 화면으로 떠나면(결제 화면으로 가는 것 빼고) `useBlocker`로 막았다 곧바로 나가기(`DELETE`, `keepalive`, 응답을 기다리지 않음)를 보내고, 로그아웃은 `registerLeaveGuard`로 토큰을 지우기 전에 보낸다.
+  결제 화면은 해제 뒤 그 공연의 좌석 선택 화면이 아닌 곳으로 가면 나가기를 보낸다. 작품 화면의 시간 링크는 '대기 취소'가 돌아갈 수 있게 `FROM_WORK_STATE`를 담는다.
 - `401 AUTH_REQUIRED`를 받으면 저장된 토큰을 지우고 로그인 화면으로 보낸다.
   로그인 실패(`401 INVALID_CREDENTIALS`)에는 적용하지 않고, 로그인 화면에 안내 문구만 보여 준다(`docs/spec.md`).
 
@@ -126,6 +130,8 @@
 - 좌석 알림은 흉내 EventSource(`src/test/eventSource.ts`, `setup.ts`가 전역으로 둔다)로 본다. 연결은 저절로 열리지 않고 테스트가 `open()`·`emit()`·`fail()`로 서버 쪽 일을 일으킨다.
   테스트가 끝날 때 닫히지 않은 연결이 있으면 실패한다. 시간 경계(끊김 안내 5초, 다시 연결 간격)는 `vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })`와
   `act(() => vi.advanceTimersByTimeAsync(ms))`로 보고, 그동안은 user-event 대신 `fireEvent`를 쓴다(React Testing Library의 `setTimeout(0)` 대기가 멈춘다, 결정 0461).
+- 좌석 선택 화면으로 가는 테스트는 대기열 핸들러가 있어야 한다(없으면 '핸들러 없는 요청'으로 실패한다). 좌석 선택·작품·결제 화면 테스트 파일은 `beforeEach`에서 바로 입장(`queueServer()`·`queueHandlers()`)으로 두고,
+  대기열을 보는 테스트(`SeatSelectPage.queue.test.tsx`)가 응답을 다시 정한다. 3초 순서 확인은 위의 가짜 타이머로 본다.
 - 화면을 옮긴 뒤에는 라우터 위치(`router.state.location`)만 기다리지 말고, 옮겨 간 화면의 요소(제목·안내 문구)가 그려질 때까지 `findBy…`로 기다린 뒤 확인하거나 조작한다.
   React Router는 화면 이동을 transition으로 그려, 위치가 바뀐 뒤에도 잠시 이전 화면이 DOM에 남는다. 위치는 화면을 기다린 뒤에 확인한다(결정 0065).
 - 화면이 사라질 때의 정리(좌석 알림 연결 닫기 등)의 결과는 바뀐 화면을 기다린 뒤에도 `await waitFor(() => …)`로 그 상태가 될 때까지 기다린다.
