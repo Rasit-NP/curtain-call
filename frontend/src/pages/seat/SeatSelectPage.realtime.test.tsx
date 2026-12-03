@@ -48,13 +48,15 @@ function taken(seats: string) {
 
 /**
  * 좌석 선택 화면을 연다. 공연 상세 요청(화면을 열 때, 맞추기, 409 뒤 다시 불러오기)은 responses로 차례로 응답한다(마지막을 되풀이).
- * 좌석이 그려질 때까지 기다린다. 알림 연결은 만들어졌지만 아직 열리지 않았다.
+ * 좌석이 그려지고 알림 연결이 만들어질 때까지 기다린다. 연결은 아직 열리지 않았다.
  */
 async function openSeatPage(...responses: Array<() => Response | Promise<Response>>) {
   saveAccessToken('token-1');
   const calls = detailSequence(...(responses.length > 0 ? responses : [detailResponse()]));
   const rendered = renderApp(SEAT_PAGE_PATH);
   await page().findByRole('button', { name: /^A1 / });
+  // 입장하면 배치도와 함께 연결을 켠다. 연결은 그린 뒤의 effect에서 만들므로 배치도가 보인 순간에는 아직 없을 수 있다(대기열, #156).
+  await waitFor(() => expect(eventSources().length).toBeGreaterThan(0));
   return { ...rendered, calls };
 }
 

@@ -106,7 +106,7 @@ describe('좌석 선택 화면: 들어올 때 줄 서기(R12·R13)', () => {
     expect(page().getByText(GUIDE)).toBeInTheDocument();
     expect(page().queryByText(WAITING)).not.toBeInTheDocument();
     expect(page().queryByText('불러오는 중입니다.')).not.toBeInTheDocument();
-    expect(openEventSources()).toHaveLength(1);
+    await waitFor(() => expect(openEventSources()).toHaveLength(1));
   });
 
   it('R13: 줄 서기가 WAITING이면 배치도·요약·입장 안내 줄 대신 대기 표시를 보여 주고 좌석 알림에 연결하지 않는다', async () => {

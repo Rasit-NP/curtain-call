@@ -1,9 +1,10 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { expect } from 'vitest';
 import type { PerformanceDetail, Seat, SeatStatus } from '../api/types';
 import { saveAccessToken } from '../auth/tokenStorage';
 import { aPerformanceDetail, aSeat } from './data';
+import { eventSources } from './eventSource';
 import {
   HOLDS_PATH,
   PERFORMANCE_DETAIL_PATH,
@@ -103,6 +104,8 @@ export async function openPage(performance: PerformanceDetail = detail(), option
   server.use(performanceDetailHandler(performance));
   const rendered = renderApp(SEAT_PAGE_PATH, options);
   await page().findByRole('button', { name: 'A1 선택 가능' });
+  // 입장하면 배치도와 함께 좌석 알림 연결을 켠다. 연결은 그린 뒤의 effect에서 만들므로 그때까지 기다린다(대기열, #156).
+  await waitFor(() => expect(eventSources().length).toBeGreaterThan(0));
   return rendered;
 }
 
