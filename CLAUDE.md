@@ -10,7 +10,7 @@
 - `backend/`: Java, Spring Boot API. 영역 규칙은 `backend/CLAUDE.md`
 - `frontend/`: React + TypeScript (Vite). 영역 규칙은 `frontend/CLAUDE.md`
 - `e2e/`: Playwright. 영역 규칙은 `e2e/CLAUDE.md`
-- `load/`: k6 부하 테스트(PR마다 도는 동시성 정확성 검사, 수동 전체 측정). 영역 규칙은 `load/CLAUDE.md`. 측정 결과와 해석은 `docs/load-testing.md`
+- `load/`: k6 부하 테스트(PR마다 도는 동시성 정확성 검사, 수동 전체 측정, 수동 대기열 효과 측정). 영역 규칙은 `load/CLAUDE.md`. 측정 결과와 해석은 `docs/load-testing.md`
 - `compose.yaml`: 로컬 개발용 PostgreSQL 17(`db` 서비스)과 대기열 저장소 Redis(`redis` 서비스, `127.0.0.1:6379`, 결정 0612), 프로젝트 이름 `curtain-call`. 루트에서 `docker compose up -d --wait db redis`로 띄운다.
   E2E와 부하 테스트는 이 DB·Redis를 쓰지 않고 실행마다 임시 DB·Redis를 띄운다(결정 0161, 0310, 0612). 통합 테스트, E2E, 부하 테스트에는 Docker가 필요하다.
 - `backend/`, `frontend/`, `e2e/`, `load/`에서 작업하기 전에는 그 폴더의 `CLAUDE.md`를 먼저 읽는다. 새 파일만 만드는 작업도 마찬가지다.
@@ -144,6 +144,9 @@
 - `./scripts/verify.sh load-full`: k6 전체 측정(약 3분 30초, Docker 필요). 정합성(5xx, 정해지지 않은 응답, 중복 판매)이 깨지면 실패하고 지연 시간은 기록만 한다.
   결과는 `load/results/full-report.md`. 전체 검증·quick·PR CI에는 없다(결정 0312). CI에서는 수동 실행 워크플로 `Load`(`gh workflow run load.yml --ref <브랜치>`)
   대상은 기본이 임시 환경이고, `LOAD_TARGET=staging`(워크플로는 `-f target=staging`)이면 스테이징 서버에 건다(Docker 불필요). 운영 서버에는 부하를 걸지 않는다(결정 0565)
+- `./scripts/verify.sh load-queue`: k6 대기열 효과 측정(몇 분). 입장 인원이 큰 회차와 작은 회차에 60명씩 1초 안에 줄을 세워, 입장 인원 초과·같은 좌석 두 번 잡힘·5xx가 있으면 실패하고
+  기다린 시간·자리 넘김·좌석 거절 비율·지연 시간은 기록만 한다. 결과는 `load/results/queue-report.md`. 전체 검증·quick·PR CI에는 없다(Issue #159, 결정 0643).
+  대상은 `load-full`과 같다(기본은 임시 환경, `LOAD_TARGET=staging`이면 스테이징). 결제하지 않는다
 - 아직 만들지 않은 영역은 SKIP한다. 표식 파일(`backend/gradlew`, `frontend/package.json`, `e2e/package.json`, `load/run.sh`)이 생기면 그 영역이 검증에 들어간다.
 - 테스트 하나만 빠르게 돌리는 명령은 각 폴더의 `CLAUDE.md`에 있다.
 - 실패하면 출력 끝의 실패 요약과 실패 상세(첫 오류로 보이는 줄, 로그 끝부분)를 먼저 읽고, 요약에 적힌 리포트 경로에서 상세 내용을 확인한다.
