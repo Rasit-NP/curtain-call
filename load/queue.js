@@ -32,6 +32,7 @@ const PAY_SECONDS = [1, 3]; // 결제 대신 머무는 시간(초, 이 사이 �
 const HOLD_TRIES = 5; // 먼저 잡혀 다시 고르는 최대 횟수
 const MIN_SEATS = 20; // 고를 회차의 최소 빈 좌석 수
 const START_MARGIN_MS = 2 * 60 * 60 * 1000; // 측정 중에 시작하지 않을 만큼 늦은 회차만 고른다(2시간 뒤부터)
+const ERROR_LIMIT = 5; // 한 사용자의 줄 서기·순서 확인이 연달아 이만큼 실패하면 포기하고 나가게 한다
 const PHASE_LIMIT_MS = 12 * 60 * 1000; // 한 회차의 상한. 넘으면 남은 사용자는 끝까지 입장하지 못한 것으로 센다
 const PHASES = ['large', 'small'];
 
@@ -112,20 +113,26 @@ function koreaDay(startsAt) {
   return new Date(Date.parse(startsAt) + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
-/** 사용자들을 차례로 줄 세워 바로 입장한 수를 센다. 누군가 기다리면 거기서 멈춘다. 본 뒤 모두 나간다. */
+/**
+ * 사용자들을 차례로 줄 세워 바로 입장한 수를 센다. 누군가 기다리면 거기서 멈춘다. 본 뒤 모두 나간다.
+ * 줄 서기가 실패해 멈출 때도 먼저 나가게 한다(이미 입장한 사람이 5분 동안 자리를 차지하지 않게).
+ */
 function probe(tokens, performanceId) {
   let admitted = 0;
   let waited = false;
-  for (const token of tokens) {
-    const res = sendBatch([enterQueueRequest(token, performanceId)])[0];
-    if (!expect(res, 'POST /api/performances/{id}/queue', ['200'])) throw new Error(`공연 ${performanceId}에 줄을 서지 못했다`);
-    if (body(res).status !== 'ADMITTED') {
-      waited = true;
-      break;
+  try {
+    for (const token of tokens) {
+      const res = sendBatch([enterQueueRequest(token, performanceId)])[0];
+      if (!expect(res, 'POST /api/performances/{id}/queue', ['200'], 'setup')) throw new Error(`측정 전 줄 세워 보기: 공연 ${performanceId}에 줄을 서지 못했다`);
+      if (body(res).status !== 'ADMITTED') {
+        waited = true;
+        break;
+      }
+      admitted += 1;
     }
-    admitted += 1;
+  } finally {
+    leaveAll(tokens, performanceId);
   }
-  leaveAll(tokens, performanceId);
   return { admitted, waited };
 }
 
@@ -168,27 +175,31 @@ export function setup() {
   }));
   candidates.sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
 
-  // 작은 회차: 사용자 셋을 차례로 줄 세워 누군가 기다리는 첫 회차. 큰 회차: 같은 날 다른 작품의 회차 중 셋이 모두 바로 입장하는 첫 회차.
+  // 작은 회차: 사용자 셋을 차례로 줄 세워 한 명 이상 입장하고 누군가 기다리는 회차(아무도 입장하지 못하면 측정 밖의 사람이 자리를 채운 것이라 입장 인원을 알 수 없다).
+  // 큰 회차: 그 작은 회차와 같은 날 다른 작품의 회차 중 셋이 모두 바로 입장하는 회차. 그날 짝이 없으면 다음 작은 회차 후보로 넘어간다.
   let small = null;
+  let large = null;
   for (const c of candidates) {
     const seen = probe(probeTokens, c.id);
-    if (seen.waited) {
+    if (!seen.waited || seen.admitted === 0) continue;
+    large = null;
+    for (const other of candidates.filter((x) => x.day === c.day && x.workId !== c.workId)) {
+      if (!probe(probeTokens, other.id).waited) {
+        large = Object.assign({}, other);
+        break;
+      }
+    }
+    if (large !== null) {
       small = Object.assign({ capacity: seen.admitted }, c);
       break;
     }
   }
-  if (small === null) throw new Error(`사용자 ${PROBE_USERS}명을 줄 세워 줄이 생기는 회차가 없다(후보 ${candidates.length}개)`);
-  let large = null;
-  for (const c of candidates.filter((x) => x.day === small.day && x.workId !== small.workId)) {
-    if (!probe(probeTokens, c.id).waited) {
-      large = Object.assign({ capacity: null }, c);
-      break;
-    }
-  }
-  if (large === null) throw new Error(`${small.day}에 줄이 바로 생기지 않는 다른 작품의 회차가 없다`);
+  if (small === null) throw new Error(`같은 날 줄이 생기는 회차와 생기지 않는 다른 작품의 회차 짝이 없다(후보 ${candidates.length}개, 사용자 ${PROBE_USERS}명으로 줄 세워 봄)`);
   const phaseTokens = { large: tokens.slice(0, USERS), small: tokens.slice(USERS, USERS * 2) };
   // 큰 회차의 입장 인원도 측정 전에 따로 본다: 측정에 쓸 사용자를 한 명씩 줄 세워 몇 번째에서 기다리는지 보고 모두 내보낸다.
+  // 모두 바로 입장하면 입장 인원이 USERS 이상이라 넘칠 수 없어 보지 않는다(null). 첫 사람부터 기다리면 측정 밖의 사람이 채운 것이라 멈춘다.
   const seenLarge = probe(phaseTokens.large, large.id);
+  if (seenLarge.waited && seenLarge.admitted === 0) throw new Error(`측정 전 줄 세워 보기: 큰 회차(공연 ${large.id})에 아무도 입장하지 못했다(측정 밖의 사람이 자리를 채움)`);
   large.capacity = seenLarge.waited ? seenLarge.admitted : null;
   return { small, large, tokens: phaseTokens };
 }
@@ -209,7 +220,8 @@ function runPhase(phase, performance, tokens) {
   // 사용자는 1초 안에 무작위로 도착한다(결정 0640). 그래서 기다리는 사람들의 3초 확인도 서로 다른 때에 온다.
   const users = tokens.map((token) => {
     const arrival = started + Math.random() * 1000;
-    return { token, state: 'join', next: arrival, joinedAt: arrival, admittedAt: null, waited: false, tries: 0, holdId: null, seats: [], free: [] };
+    // joinedAt은 줄 서기를 실제로 보낸 때다(도착 예정 시각이 아니다. batch가 늦게 나가도 기다림에 세지 않는다).
+    return { token, state: 'join', next: arrival, joinedAt: null, admittedAt: null, waited: false, tries: 0, errors: 0, abandoned: false, holdId: null, seats: [], free: [] };
   });
   let inside = 0; // 지금 입장해 있는 사람 수(입장 응답을 받은 뒤 ~ 나가기를 보내기 전)
   const capacity = performance.capacity; // setup에서 한 명씩 줄 세워 본 입장 인원. null이면 사용자가 모두 바로 입장해 넘칠 수 없다
@@ -229,7 +241,9 @@ function runPhase(phase, performance, tokens) {
     }
     const requests = due.map((u) => {
       switch (u.state) {
-        case 'join': return t(enterQueueRequest(u.token, pid));
+        case 'join':
+          if (u.joinedAt === null) u.joinedAt = Date.now();
+          return t(enterQueueRequest(u.token, pid));
         case 'wait': return t(checkQueueRequest(u.token, pid));
         case 'detail': return t(req('GET', `/api/performances/${pid}`, 'GET /api/performances/{id}'));
         case 'hold': return t(holdRequest(u.token, pid, u.seats));
@@ -252,9 +266,24 @@ function runPhase(phase, performance, tokens) {
         case 'wait': {
           const endpoint = u.state === 'join' ? 'POST /api/performances/{id}/queue' : 'GET /api/performances/{id}/queue';
           if (!expect(res, endpoint, ['200'], phase)) {
-            u.next = at + CHECK_SECONDS * 1000; // 화면처럼 3초 뒤 다시(줄 서기는 다시 줄 서기, 확인은 다시 확인)
+            // 오류는 정해지지 않은 응답으로 세어 판정이 실패로 나온다. 그래도 회차를 끝까지 돌리려고 화면처럼 이어 간다:
+            // 순서 확인이 404(줄에서 빠짐)면 곧바로 다시 줄을 서고('다시 줄 서기'), 그 밖에는 3초 뒤 같은 요청을 다시 보낸다.
+            // 연달아 ERROR_LIMIT번 실패하면 그 사용자는 포기하고 나가게 한다(끝까지 입장하지 못한 사용자로 센다). 상한 12분을 헛돌지 않게 한다.
+            u.errors += 1;
+            if (u.errors >= ERROR_LIMIT) {
+              u.abandoned = true;
+              u.state = 'done';
+              return;
+            }
+            if (u.state === 'wait' && res.status === 404) {
+              u.state = 'join';
+              u.next = at;
+              return;
+            }
+            u.next = at + CHECK_SECONDS * 1000;
             return;
           }
+          u.errors = 0;
           const status = body(res);
           if (u.state === 'join' && status.status === 'WAITING') firstAhead.add(status.ahead, { phase });
           if (status.status === 'ADMITTED') {
@@ -339,8 +368,8 @@ function runPhase(phase, performance, tokens) {
   }
 
   users.filter((u) => u.admittedAt === null).forEach(() => neverAdmitted.add(1, { phase }));
-  // 상한을 넘겨 끝나지 못한 사용자가 있으면 좌석·자리를 남기지 않게 정리한다.
-  const leftovers = users.filter((u) => u.state !== 'done');
+  // 상한을 넘겨 끝나지 못했거나 오류로 포기한 사용자가 있으면 좌석·자리를 남기지 않게 정리한다.
+  const leftovers = users.filter((u) => u.state !== 'done' || u.abandoned);
   sendBatch(leftovers.filter((u) => u.holdId !== null && u.state === 'release')
     .map((u) => req('DELETE', `/api/holds/${u.holdId}`, 'cleanup', undefined, auth(u.token))));
   sendBatch(leftovers.map((u) => req('DELETE', `/api/performances/${pid}/queue`, 'cleanup', undefined, auth(u.token))));

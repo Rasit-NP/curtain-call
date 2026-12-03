@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getAccessToken, saveAccessToken } from '../../auth/tokenStorage';
+import { clearAccessToken, getAccessToken, saveAccessToken } from '../../auth/tokenStorage';
 import { FROM_WORK_STATE } from '../../paths';
 import { aHold, aWork, aWorkPerformance } from '../../test/data';
 import { liveEventSource, openEventSources } from '../../test/eventSource';
@@ -208,6 +208,16 @@ describe('좌석 선택 화면: 들어올 때 줄 서기(R12·R13)', () => {
     await screen.findByRole('heading', { level: 1, name: '로그인' });
     expect(router.state.location.pathname).toBe('/login');
     expect(getAccessToken()).toBeNull();
+    expect(queue.count('POST')).toBe(1);
+  });
+
+  it('R6·R12: 줄 서기가 401 AUTH_REQUIRED인데 그사이 다른 탭에서 로그아웃했으면(토큰 없음) 로그인 화면으로 간다("불러오는 중입니다."에 멈추지 않는다, 결정 0645)', async () => {
+    // 응답이 오기 전에 다른 탭이 토큰을 지운 것을 흉내 낸다. 보낸 토큰과 지금 토큰(없음)이 달라 공통 처리는 아무것도 하지 않는다(결정 0043).
+    const { router, queue } = open({ join: [() => (clearAccessToken(), problem(401, 'AUTH_REQUIRED'))] });
+
+    await screen.findByRole('heading', { level: 1, name: '로그인' });
+    expect(router.state.location.pathname).toBe('/login');
+    expect(screen.getByText('로그인이 필요합니다.')).toBeInTheDocument();
     expect(queue.count('POST')).toBe(1);
   });
 
@@ -437,6 +447,18 @@ describe('대기 표시(7.13)', () => {
 
     expect(router.state.location.pathname).toBe('/login');
     expect(queue.count('DELETE')).toBe(0);
+    expect(queue.count('GET')).toBe(1);
+  });
+
+  it('R6·R12: 순서 확인이 401 AUTH_REQUIRED인데 그사이 다른 탭에서 로그아웃했으면(토큰 없음) 로그인 화면으로 간다(대기 표시가 멈추지 않는다, 결정 0645)', async () => {
+    useFakeTimers();
+    const { router, queue } = open({ join: [waiting(1)], check: [() => (clearAccessToken(), problem(401, 'AUTH_REQUIRED'))] });
+    await advance(0);
+
+    await advance(3000);
+    await advance(0);
+
+    expect(router.state.location.pathname).toBe('/login');
     expect(queue.count('GET')).toBe(1);
   });
 

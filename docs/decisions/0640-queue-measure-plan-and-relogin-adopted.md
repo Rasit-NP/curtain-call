@@ -39,6 +39,6 @@
 
 ## 적용과 남은 점
 
-- 2는 프론트엔드 `src/pages/seat/useQueue.ts`, 명세 7.2·7.13, 화면 테스트(`SeatSelectPage.queue.test.tsx`, `useQueue.test.ts`)에 반영했다. 같은 토큰의 401(로그인 만료)은 지금처럼 로그인 화면으로 가고 다시 보내지 않는다.
-  '다시 로그인했는가'는 요청을 보낼 때의 토큰과 지금 토큰이 다른지로 본다(두 번째 리뷰가 찾음: 처음에는 '토큰이 남아 있는가'로 봐 공통 처리가 같은 토큰을 지우지 않게 바뀌면 401마다 거듭 보내게 돼 있었다. 구현 세부, 에이전트).
+- 2는 프론트엔드 `src/pages/seat/useQueue.ts`, 명세 7.2·7.13, 화면 테스트(`SeatSelectPage.queue.test.tsx`, `SeatSelectPage.queueAuth.test.tsx`)에 반영했다. 같은 토큰의 401(로그인 만료)은 지금처럼 로그인 화면으로 가고 다시 보내지 않는다.
+  '다시 로그인했는가'는 요청을 보낼 때의 토큰과 지금 토큰이 다른지로 본다(두 번째 리뷰가 찾음: 처음에는 '토큰이 남아 있는가'로 봐 공통 처리가 같은 토큰을 지우지 않게 바뀌면 401마다 거듭 보내게 돼 있었다. 구현 세부, 에이전트). 짝이 되는 '다른 탭에서 로그아웃'은 [0645](0645-queue-auth-logout-other-tab-adopted.md)(사람).
 - 1의 측정 도구와 결과는 [0643](0643-staging-queue-measure-tool.md)과 `docs/load-testing.md`, 입장 인원 값은 측정 뒤 따로 묻는다.
