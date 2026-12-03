@@ -299,3 +299,4 @@
 | [0641](0641-release-after-payment-error-scope.md) | 결제 승인 뒤 입장 반납이 잡는 오류의 범위를 코드와 맞게 바로잡음: 실행 오류(RuntimeException)까지, JVM 오류(Error)는 잡지 않음 | 에이전트 결정 |
 | [0642](0642-e2e-queue-scenario.md) | E2E 대기열: 입장 인원이 작은 회차는 시험 지원 API 없이 줄을 세워 보아 찾음, 시나리오 14는 새 파일 queue.spec.ts, 대기 표시 360px는 시나리오 5의 일곱 번째 테스트 | 에이전트 결정 |
 | [0643](0643-staging-queue-measure-tool.md) | 대기열 효과 측정 도구: load/queue.js(가상 사용자 하나가 회차의 60명을 batch로 흉내), verify.sh load-queue·run.sh queue(local·staging), 입장 인원 초과는 입장 응답~나가기 전송으로 센 사람 수로, 워크플로 없이 이 Mac에서 | 에이전트 결정 |
+| [0644](0644-admission-capacity-kept-adopted.md) | 입장 인원 값은 측정 뒤에도 그대로: 인기 공연 2명, 나머지 작품 50명(새 마이그레이션 없음) | 채택 |
