@@ -76,6 +76,7 @@ k6는 실행마다 띄운 실제 서버(e2e 프로필, 임시 PostgreSQL)에 HTT
 |---|---|
 | R1: 좌석 잠금(`SeatRepository.lockByPerformanceIdAndIdInOrderById`의 `@Lock(PESSIMISTIC_WRITE)`)을 뺌 | 15라운드 모두 실패. 라운드마다 201이 4~10건이었다. 10건은 DB 연결 풀 크기와 같다: 연결을 얻은 요청이 모두 좌석을 AVAILABLE로 읽고 함께 잡았다 |
 | R5: 같은 키에 저장한 응답을 돌려주는 줄(`PaymentService.pay`)을 뺌(다시 처리) | 5라운드 모두 실패. 201 1건, 나머지 9건은 500(멱등 기록을 두 번 채우려다 `IllegalStateException`) |
+| R12·R13(#155, 2026-12-03): 선점의 입장 확인(`HoldService`의 `queueService.requireAdmission`)을 뺌 | R12 3라운드·R13 3라운드 모두 실패. R13은 줄을 서지 않은 20명 중 11명이 201(같은 좌석은 1명), R12는 기다리는 사람의 선점도 201. R1·R5·R8·R9·R10은 그대로 통과 |
 
 둘 다 k6 종료 코드 99로 `verify.sh load`가 실패했고, 원래대로 돌린 뒤 통과했다.
 
