@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { OTHER_USER, USER, type NewAccount } from './support/accounts';
+import { OTHER_USER, QUEUE_FANS, USER } from './support/accounts';
 import { availableSeatsOf, findCrowdedPerformance, leaveQueue, resetData, signUp, tryHoldWithoutQueue } from './support/api';
 import { approveFakeCheckout, choosePerformance, logIn, screenRegion, seatButton, seatList, won } from './support/ui';
 
@@ -8,12 +8,6 @@ import { approveFakeCheckout, choosePerformance, logIn, screenRegion, seatButton
 test.beforeEach(async ({ request }) => {
   await resetData(request);
 });
-
-/** 줄을 채우는 다른 사용자들. 시드의 다른 사용자 하나와 회원가입 API로 만드는 둘이다(결정 0320). 브라우저 없이 API로만 행동한다. */
-const QUEUE_FANS: NewAccount[] = [
-  { username: 'queue-fan1', password: 'queue-pass1', nickname: '줄선관객하나' },
-  { username: 'queue-fan2', password: 'queue-pass2', nickname: '줄선관객둘' },
-];
 
 const ADMITTED_GUIDE = '입장 후 5분 안에 좌석을 선택해 주세요.';
 

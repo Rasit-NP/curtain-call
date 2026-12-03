@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { OTHER_USER, USER, type NewAccount } from './support/accounts';
+import { OTHER_USER, QUEUE_FANS, USER, type NewAccount } from './support/accounts';
 import {
   findCrowdedPerformance,
   getReservationDetail,
@@ -577,13 +577,7 @@ test('360px 폭: 좌석 선택의 끊김 안내(배치도 위)와 두 줄 안내
   }
 });
 
-/** 대기 표시 검사에서 줄을 채우는 다른 사용자들(회원가입 API로 만든다, 결정 0320). 시드의 다른 사용자와 함께 API로만 행동한다. */
-const QUEUE_FANS: NewAccount[] = [
-  { username: 'queue-fan1', password: 'queue-pass1', nickname: '줄선관객하나' },
-  { username: 'queue-fan2', password: 'queue-pass2', nickname: '줄선관객둘' },
-];
-
-test("360px 폭: 대기 표시('내 앞에 1명'·'다음 차례입니다')와 '대기 취소'가 가로로 넘치거나 잘리지 않는다(Issue #159)", async ({ page, request }) => {
+test("R12: 360px 폭: 대기 표시('내 앞에 1명'·'다음 차례입니다')와 '대기 취소'가 가로로 넘치거나 잘리지 않는다(Issue #159)", async ({ page, request }) => {
   for (const fan of QUEUE_FANS) await signUp(request, fan);
   // 입장 인원을 채운 회차에서 기다렸던 사람이 다시 줄을 서면 맨 앞에 선다. 그 뒤에 화면으로 들어온 사용자는 '내 앞에 1명'이다(spec 7.13).
   const { performance, waited } = await findCrowdedPerformance(request, [OTHER_USER, ...QUEUE_FANS], 1);

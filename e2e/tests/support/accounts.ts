@@ -17,3 +17,12 @@ export const USER: Account = { username: 'e2e-user1', password: 'e2e-pass1' };
 
 /** 시나리오 2의 '다른 사용자'. 브라우저 없이 API로만 행동한다. */
 export const OTHER_USER: Account = { username: 'e2e-user2', password: 'e2e-pass2' };
+
+/**
+ * 대기열 시나리오에서 줄을 채우는 다른 사용자들(시나리오 5·14, 결정 0642). 시드의 다른 사용자(OTHER_USER) 하나로는 입장 인원을 채울 수 없어
+ * 회원가입 API(`signUp`)로 만든다(결정 0320). 브라우저 없이 API로만 행동한다.
+ */
+export const QUEUE_FANS: NewAccount[] = [
+  { username: 'queue-fan1', password: 'queue-pass1', nickname: '줄선관객하나' },
+  { username: 'queue-fan2', password: 'queue-pass2', nickname: '줄선관객둘' },
+];
