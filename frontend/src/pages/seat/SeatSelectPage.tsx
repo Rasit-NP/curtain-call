@@ -133,6 +133,7 @@ function SeatSelectPage({ performanceId }: { performanceId: string }) {
     },
   });
   const admitted = queue.view.kind === 'admitted';
+  const { joinSettled } = queue;
   // 한 번이라도 줄을 섰으면 떠날 때 나간다. 줄을 서지 않은 화면(공연 없음 등)은 나갈 자리가 없다.
   const joined = useRef(false);
   useEffect(() => {
@@ -154,18 +155,23 @@ function SeatSelectPage({ performanceId }: { performanceId: string }) {
   useEffect(() => {
     if (blocker.state !== 'blocked' || leaving.current) return;
     leaving.current = true;
-    leaveQueueOnLeave(performanceId);
+    // 줄 서기 응답 전이면 그 뒤에 보낸다. 나가기가 먼저 처리되면 뒤이은 줄 서기가 떠난 사람을 입장시킨다(결정 0632). 이동은 기다리지 않는다.
+    void joinSettled().then(() => leaveQueueOnLeave(performanceId));
     blocker.proceed();
-  }, [blocker, performanceId]);
+  }, [blocker, performanceId, joinSettled]);
 
   // 로그아웃은 토큰을 지운 뒤 이동하므로, 토큰을 지우기 전에 나가기를 보낸다(spec 7.8).
   useEffect(
     () =>
       registerLeaveGuard(async () => {
-        if (joined.current) leaveQueueOnLeave(performanceId);
+        // 토큰을 지우기 전에 보내야 하므로, 줄 서기 응답 전이면 그 응답을 기다렸다가(보통 1초 안) 보낸다.
+        if (joined.current) {
+          await joinSettled();
+          leaveQueueOnLeave(performanceId);
+        }
         return true;
       }),
-    [performanceId],
+    [performanceId, joinSettled],
   );
 
   /** '대기 취소'·'나가기': 작품 화면에서 왔으면 뒤로가기처럼 작품 화면으로, 아니면 공연 목록으로 간다(spec 7.13, 결정 0614). 나가기는 위의 이동 확인이 보낸다. */

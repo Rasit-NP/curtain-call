@@ -21,10 +21,13 @@ export function onAuthRequired(listener: Listener): () => void {
  *
  * sentToken은 그 요청에 붙여 보낸 토큰(없으면 null)이다. 지금 저장된 토큰과 다르면 요청을 보낸 뒤 다시 로그인한 것이므로,
  * 늦게 온 이 응답으로 새 토큰을 지우거나 로그인 화면으로 다시 보내지 않는다(결정 0043).
+ * redirect가 false면 토큰만 지우고 로그인 화면으로 보내지 않는다. 화면을 떠난 뒤 응답을 기다리지 않고 보낸 요청(대기열 나가기)에 쓴다.
+ * 사용자는 이미 고른 화면에 가 있으므로 끌고 가지 않고, 헤더가 '로그인'으로 바뀐다(spec 3.3, 결정 0632).
  */
-export function handleAuthRequired(sentToken: string | null): void {
+export function handleAuthRequired(sentToken: string | null, redirect = true): void {
   if (getAccessToken() !== sentToken) return;
   clearAccessToken();
+  if (!redirect) return;
   for (const listener of [...listeners]) {
     listener();
   }

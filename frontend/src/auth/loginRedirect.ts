@@ -43,7 +43,7 @@ export function guardRedirectState(location: Pick<Location, 'pathname' | 'search
 
 /** 로그인 뒤 돌아갈 화면에 넘길 기록 state. 작품 화면에서 온 표시만 이어 준다. */
 export function returnStateOf(state: unknown): typeof FROM_WORK_STATE | undefined {
-  return isRecord(state) && state.fromWork === true ? FROM_WORK_STATE : undefined;
+  return isFromWork(state) ? FROM_WORK_STATE : undefined;
 }
 
 /**

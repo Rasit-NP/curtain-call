@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ApiError, type ApiErrorCode } from '../../api/errors';
 import { checkQueue, joinQueue } from '../../api/queue';
 import type { QueueStatus } from '../../api/types';
@@ -33,6 +33,11 @@ export interface Queue {
   view: QueueView;
   /** '다시 줄 서기': 맨 뒤로 다시 줄을 선다. 응답이 올 때까지 '불러오는 중입니다.'다. */
   rejoin: () => void;
+  /**
+   * 보낸 줄 서기의 응답(또는 실패)을 받으면 끝난다. 보낸 것이 없으면 곧바로 끝난다. 화면을 떠난 뒤에도 쓸 수 있다.
+   * 떠날 때의 나가기를 이 뒤에 보내, 서버가 나가기를 줄 서기보다 먼저 처리해 떠난 사람이 입장하는 일을 막는다(결정 0632).
+   */
+  joinSettled: () => Promise<void>;
 }
 
 const JOINING: QueueView = { kind: 'joining', code: null };
@@ -50,6 +55,8 @@ export function useQueue(performanceId: string, enabled: boolean, callbacks: Que
   // '다시 줄 서기'마다 늘린다. 바뀌면 줄 서기부터 다시 시작한다.
   const [round, setRound] = useState(0);
   const [, setFatal] = useState<null>(null);
+  // 응답을 기다리는 줄 서기. 화면을 떠나도 응답이 올 때까지 남는다.
+  const pendingJoin = useRef<Promise<unknown> | null>(null);
   const onAdmitted = useEffectEvent((afterWaiting: boolean) => callbacks.onAdmitted(afterWaiting));
 
   useEffect(() => {
@@ -91,8 +98,11 @@ export function useQueue(performanceId: string, enabled: boolean, callbacks: Que
 
     const join = async () => {
       let status: QueueStatus;
+      const request = joinQueue(performanceId);
+      pendingJoin.current = request;
+      forgetWhenSettled(request);
       try {
-        status = await joinQueue(performanceId);
+        status = await request;
       } catch (error) {
         if (!active) return;
         if (!(error instanceof ApiError)) return crash(error);
@@ -106,6 +116,17 @@ export function useQueue(performanceId: string, enabled: boolean, callbacks: Que
         return;
       }
       if (active) apply(status, false);
+    };
+    // 줄 서기가 끝나면(성공, 실패 모두) 기다리던 나가기를 풀어 준다. 더 나중에 보낸 줄 서기가 있으면 joinSettled가 그것을 기다린다.
+    const forgetWhenSettled = (request: Promise<unknown>) => {
+      void request.then(
+        () => {
+          if (pendingJoin.current === request) pendingJoin.current = null;
+        },
+        () => {
+          if (pendingJoin.current === request) pendingJoin.current = null;
+        },
+      );
     };
 
     const check = async () => {
@@ -149,10 +170,19 @@ export function useQueue(performanceId: string, enabled: boolean, callbacks: Que
     };
   }, [performanceId, enabled, round]);
 
+  const joinSettled = useCallback(async () => {
+    while (pendingJoin.current !== null) {
+      await pendingJoin.current.then(
+        () => undefined,
+        () => undefined,
+      );
+    }
+  }, []);
+
   const rejoin = useCallback(() => {
     setView(JOINING);
     setRound((current) => current + 1);
   }, []);
 
-  return { view, rejoin };
+  return { view, rejoin, joinSettled };
 }

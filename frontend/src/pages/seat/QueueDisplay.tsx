@@ -11,13 +11,13 @@ interface QueueDisplayProps {
   view: QueueView;
   /** '다시 줄 서기'(줄에서 빠짐) */
   onRejoin: () => void;
-  /** '대기 취소'·'나가기': 작품 화면에서 왔으면 작품 화면, 아니면 공연 목록으로 간다. 줄 나가기는 화면을 떠날 때 보낸다. */
+  /** '대기 취소'·'나가기'(줄 서기 실패 중, 줄에서 빠짐): 작품 화면에서 왔으면 작품 화면, 아니면 공연 목록으로 간다. 줄 나가기는 화면을 떠날 때 보낸다. */
   onExit: () => void;
 }
 
 /**
  * 좌석 선택 화면의 배치도·요약 자리에 두는 대기열 표시(spec 7.2 '들어올 때', 7.13, 결정 0610·0630).
- * - 줄 서기 응답 전: '불러오는 중입니다.'(role="status"). 줄 서기가 실패해 다시 보내기를 기다리면 그 문구(role="alert").
+ * - 줄 서기 응답 전: '불러오는 중입니다.'(role="status"). 줄 서기가 실패해 다시 보내기를 기다리면 그 문구(role="alert")와 '나가기'.
  * - 기다림: 큰 글씨 '입장을 기다리고 있습니다'와 내 앞 사람 수에 따른 두 줄(한 role="status"), 그 아래 확인 실패 문구와 '대기 취소'.
  * - 줄에서 빠짐: '오래 응답이 없어 줄에서 빠졌습니다.'와 '다시 줄 서기'·'나가기'.
  * - 더 줄을 설 수 없음(시작한 공연, 공연 없음): 안내 문구와 '공연 목록' 링크.
@@ -25,7 +25,16 @@ interface QueueDisplayProps {
 export function QueueDisplay({ view, onRejoin, onExit }: QueueDisplayProps) {
   switch (view.kind) {
     case 'joining':
-      return view.code === null ? <p role="status">불러오는 중입니다.</p> : <Notice code={view.code} />;
+      if (view.code === null) return <p role="status">불러오는 중입니다.</p>;
+      // 다시 보내기를 기다리는 동안에도 나갈 수 있게 한다(결정 0632). 줄에서 빠진 화면의 '나가기'와 같은 곳으로 간다.
+      return (
+        <div className={styles.queue}>
+          <Notice code={view.code} />
+          <Button className={styles.action} onClick={onExit}>
+            나가기
+          </Button>
+        </div>
+      );
     case 'waiting':
       return (
         <div className={styles.queue}>
