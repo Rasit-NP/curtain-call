@@ -19,7 +19,7 @@ import {
   seat,
   submitButton,
 } from '../../test/seatPage';
-import { server } from '../../test/server';
+import { server, settleRequests } from '../../test/server';
 
 // 좌석 선택 화면의 대기열과 입장(R12·R13, spec 7.2 '대기열과 입장', 7.13 대기 표시, 결정 0610·0614·0630).
 // 대기열(6.17)은 queueServer로 흉내 내고, 순서 확인의 3초 간격은 가짜 타이머로 본다(결정 0461과 같은 방법).
@@ -675,6 +675,25 @@ describe('좌석 선택 화면: 떠날 때의 반납', () => {
     joined.open();
     await waitFor(() => expect(queue.count('DELETE')).toBe(2));
     expect(queue.requests.map((request) => request.method)).toEqual(['POST', 'DELETE', 'DELETE']);
+  });
+
+  it('R12: 줄 서기 응답 전에 떠났다가 같은 회차에 다시 들어와 줄을 섰으면, 앞 줄 서기의 응답 뒤에 두 번째 나가기를 보내지 않는다(새 자리를 지우지 않게)', async () => {
+    const joined = gate();
+    const { router, user, queue } = open({ join: [async () => (await joined.opened, admitted()), admitted] });
+    await page().findByText('불러오는 중입니다.');
+    await waitFor(() => expect(queue.count('POST')).toBe(1));
+    await user.click(header().getByRole('link', { name: '커튼콜' }));
+    await screen.findByRole('heading', { level: 1, name: '공연 목록' });
+    await waitFor(() => expect(queue.count('DELETE')).toBe(1));
+
+    await act(() => router.navigate(SEAT_PATH));
+    await page().findByText(GUIDE);
+    expect(queue.count('POST')).toBe(2);
+    joined.open();
+    await act(() => settleRequests());
+
+    expect(queue.count('DELETE')).toBe(1);
+    expect(page().getByText(GUIDE)).toBeInTheDocument();
   });
 
   it('R12: 줄 서기 응답을 받기 전에 로그아웃하면 기다리지 않고 토큰을 지우고, 나가기는 바로 한 번, 줄 서기 응답 뒤에 한 번 더 로그아웃 전의 토큰으로 보낸다', async () => {

@@ -36,12 +36,23 @@ export interface Queue {
   /**
    * 화면을 떠날 때의 나가기(spec 7.2). token은 떠나는 순간의 토큰이다. 곧바로 보내고, 줄 서기 응답을 기다리는 중이었으면 그 응답 뒤에 한 번 더 보낸다.
    * 나가기와 줄 서기는 따로 가는 요청이라 서버가 나가기를 먼저 처리하면 뒤이은 줄 서기가 떠난 사람을 입장시킨다. 두 번째 나가기가 그것을 바로잡고,
-   * 첫 나가기는 그사이 탭을 닫아도 간다(keepalive). 줄 서기가 401 AUTH_REQUIRED로 끝났으면 두 번째는 보내지 않는다(결정 0632·0634).
+   * 첫 나가기는 그사이 탭을 닫아도 간다(keepalive). 줄 서기가 401 AUTH_REQUIRED로 끝났거나, 그사이 같은 회차에 다시 들어와 새로 줄을 섰으면
+   * 두 번째는 보내지 않는다(결정 0632·0634·0635).
    */
   leave: (token: string | null) => void;
 }
 
 const JOINING: QueueView = { kind: 'joining', code: null };
+
+/** 응답을 기다리는 줄 서기와 그 차례. 차례는 화면(훅)을 가리지 않고 줄 서기를 보낼 때마다 늘어난다. */
+interface PendingJoin {
+  request: Promise<unknown>;
+  seq: number;
+}
+
+let joinCount = 0;
+/** 공연마다 가장 나중에 보낸 줄 서기의 차례. 같은 회차에 다시 들어와 새로 줄을 섰는지 떠난 화면이 알 수 있게 한다. */
+const latestJoin = new Map<string, number>();
 
 /**
  * enabled가 되면 줄을 서고(POST), 기다리는 동안 순서를 확인한다(GET, spec 6.17·7.13).
@@ -57,7 +68,7 @@ export function useQueue(performanceId: string, enabled: boolean, callbacks: Que
   const [round, setRound] = useState(0);
   const [, setFatal] = useState<null>(null);
   // 응답을 기다리는 줄 서기. 화면을 떠나도 응답이 올 때까지 남는다.
-  const pendingJoin = useRef<Promise<unknown> | null>(null);
+  const pendingJoin = useRef<PendingJoin | null>(null);
   const onAdmitted = useEffectEvent((afterWaiting: boolean) => callbacks.onAdmitted(afterWaiting));
 
   useEffect(() => {
@@ -100,9 +111,12 @@ export function useQueue(performanceId: string, enabled: boolean, callbacks: Que
     const join = async () => {
       let status: QueueStatus;
       const request = joinQueue(performanceId);
-      pendingJoin.current = request;
+      joinCount += 1;
+      const pending = { request, seq: joinCount };
+      latestJoin.set(performanceId, pending.seq);
+      pendingJoin.current = pending;
       const forget = () => {
-        if (pendingJoin.current === request) pendingJoin.current = null;
+        if (pendingJoin.current === pending) pendingJoin.current = null;
       };
       request.then(forget, forget);
       try {
@@ -167,12 +181,14 @@ export function useQueue(performanceId: string, enabled: boolean, callbacks: Que
     (token: string | null) => {
       const pending = pendingJoin.current;
       leaveQueueOnLeave(performanceId, token);
-      pending?.then(
-        () => leaveQueueOnLeave(performanceId, token),
-        (error: unknown) => {
-          if (!(error instanceof ApiError && error.code === 'AUTH_REQUIRED')) leaveQueueOnLeave(performanceId, token);
-        },
-      );
+      if (pending === null) return;
+      // 그사이 같은 회차에 다시 들어와 새로 줄을 섰으면 보내지 않는다. 늦게 간 나가기가 그 새 자리를 지운다(결정 0635).
+      const leaveAgain = () => {
+        if (latestJoin.get(performanceId) === pending.seq) leaveQueueOnLeave(performanceId, token);
+      };
+      pending.request.then(leaveAgain, (error: unknown) => {
+        if (!(error instanceof ApiError && error.code === 'AUTH_REQUIRED')) leaveAgain();
+      });
     },
     [performanceId],
   );

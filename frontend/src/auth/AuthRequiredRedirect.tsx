@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useMatches, useNavigate } from 'react-router';
 import { onAuthRequired } from './authRequired';
 import { LOGIN_PATH, loginRedirectState, requiresLogin } from './loginRedirect';
@@ -16,9 +16,10 @@ export function AuthRequiredRedirect() {
   const matches = useMatches();
   const onProtectedScreen = matches.some((match) => requiresLogin(match.handle));
   // 알림은 렌더링 밖에서 오므로 마지막으로 그린 화면의 경로와 로그인 필요 여부를 ref로 읽는다.
+  // 화면을 그리기 직전(layout effect)에 바꿔, 화면이 바뀐 바로 그 순간에 온 알림도 바뀐 화면으로 판단한다(그린 뒤의 effect는 늦게 돌 수 있다).
   const current = useRef({ location, onProtectedScreen });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     current.current = { location, onProtectedScreen };
   }, [location, onProtectedScreen]);
 
