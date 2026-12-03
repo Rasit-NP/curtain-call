@@ -696,6 +696,32 @@ describe('좌석 선택 화면: 떠날 때의 반납', () => {
     expect(page().getByText(GUIDE)).toBeInTheDocument();
   });
 
+  it('R12: 줄 서기 응답 전에 로그아웃한 뒤 다른 계정이 같은 회차에 줄을 서도, 떠난 사용자의 두 번째 나가기는 그 사용자의 토큰으로 보낸다(결정 0636)', async () => {
+    const joined = gate();
+    const { router, user, queue } = open({ join: [async () => (await joined.opened, admitted()), admitted] });
+    await page().findByText('불러오는 중입니다.');
+    await waitFor(() => expect(queue.count('POST')).toBe(1));
+    await user.click(header().getByRole('button', { name: '로그아웃' }));
+    await screen.findByRole('heading', { level: 1, name: '공연 목록' });
+    await waitFor(() => expect(queue.count('DELETE')).toBe(1));
+
+    // 같은 브라우저에서 다른 계정으로 로그인해 같은 회차에 들어간다.
+    saveAccessToken('token-2');
+    await act(() => router.navigate(SEAT_PATH));
+    await page().findByText(GUIDE);
+    joined.open();
+
+    await waitFor(() => expect(queue.count('DELETE')).toBe(2));
+    expect(queue.requests.filter((request) => request.method === 'DELETE').map((request) => request.authorization)).toEqual([
+      'Bearer token-1',
+      'Bearer token-1',
+    ]);
+    expect(queue.requests.filter((request) => request.method === 'POST').map((request) => request.authorization)).toEqual([
+      'Bearer token-1',
+      'Bearer token-2',
+    ]);
+  });
+
   it('R12: 줄 서기 응답을 받기 전에 로그아웃하면 기다리지 않고 토큰을 지우고, 나가기는 바로 한 번, 줄 서기 응답 뒤에 한 번 더 로그아웃 전의 토큰으로 보낸다', async () => {
     const joined = gate();
     const { user, queue } = open({ join: [async () => (await joined.opened, waiting(1)())], check: [waiting(1)] });

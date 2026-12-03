@@ -10,9 +10,12 @@ function queuePath(performanceId: string | number): ApiPath {
   return `/api/performances/${encodeURIComponent(String(performanceId))}/queue`;
 }
 
-/** 줄 서기(POST). 이미 줄에 있거나 입장해 있으면 그대로 내 상태다(새로고침·여러 창에서도 같은 자리). */
-export function joinQueue(performanceId: string | number): Promise<QueueStatus> {
-  return apiRequest<QueueStatus>(queuePath(performanceId), { method: 'POST', auth: true });
+/**
+ * 줄 서기(POST). 이미 줄에 있거나 입장해 있으면 그대로 내 상태다(새로고침·여러 창에서도 같은 자리).
+ * token은 붙일 토큰이다(기본은 지금 저장된 토큰). 부르는 쪽이 어느 사용자의 줄 서기인지 기억할 때 같은 값을 넘긴다.
+ */
+export function joinQueue(performanceId: string | number, token: string | null = getAccessToken()): Promise<QueueStatus> {
+  return apiRequest<QueueStatus>(queuePath(performanceId), { method: 'POST', auth: true, token: token ?? undefined });
 }
 
 /** 내 순서 확인(GET). 기다리는 사람의 '아직 기다린다' 신호도 된다. 줄에 없으면 404 NOT_FOUND다. */
