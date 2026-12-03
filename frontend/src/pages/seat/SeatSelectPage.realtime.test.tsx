@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse } from 'msw';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SeatStatus } from '../../api/types';
 import { saveAccessToken } from '../../auth/tokenStorage';
 import { aHold } from '../../test/data';
@@ -16,6 +16,7 @@ import {
   holdHandler,
   layout,
   page,
+  queueServer,
   SEAT_PAGE_PATH,
   seat,
   seatId,
@@ -27,6 +28,11 @@ import { server, settleRequests } from '../../test/server';
 // 좌석 알림(6.16)은 흉내 EventSource(src/test/eventSource.ts)로 서버 쪽 일을 일으킨다. 연결은 테스트가 열기 전에는 열리지 않는다.
 // 응답이나 화면 이동으로 화면이 바뀌어 연결을 닫는지 볼 때는, 바뀐 화면을 기다린 뒤에도 닫힐 때까지 waitFor로 기다린다(#132, 결정 0520).
 // 연결은 effect 정리에서 닫는데, act 밖에서 바뀐 화면은 React가 DOM을 그린 다음 작업에서 effect 정리를 실행한다.
+
+// 화면은 공연 상세를 받은 뒤 줄을 서고, 입장(ADMITTED)해야 배치도를 그린다(R13, spec 7.2). 대기열을 다루지 않는 테스트는 바로 입장한다.
+beforeEach(() => {
+  queueServer();
+});
 
 const SEAT_EVENTS_URL = '/api/performances/7/seat-events';
 const DISCONNECTED = '실시간 좌석 반영이 끊겼습니다. 다시 연결하는 중입니다.';
@@ -42,13 +48,15 @@ function taken(seats: string) {
 
 /**
  * 좌석 선택 화면을 연다. 공연 상세 요청(화면을 열 때, 맞추기, 409 뒤 다시 불러오기)은 responses로 차례로 응답한다(마지막을 되풀이).
- * 좌석이 그려질 때까지 기다린다. 알림 연결은 만들어졌지만 아직 열리지 않았다.
+ * 좌석이 그려지고 알림 연결이 만들어질 때까지 기다린다. 연결은 아직 열리지 않았다.
  */
 async function openSeatPage(...responses: Array<() => Response | Promise<Response>>) {
   saveAccessToken('token-1');
   const calls = detailSequence(...(responses.length > 0 ? responses : [detailResponse()]));
   const rendered = renderApp(SEAT_PAGE_PATH);
   await page().findByRole('button', { name: /^A1 / });
+  // 입장하면 배치도와 함께 연결을 켠다. 연결은 그린 뒤의 effect에서 만들므로 배치도가 보인 순간에는 아직 없을 수 있다(대기열, #156).
+  await waitFor(() => expect(eventSources().length).toBeGreaterThan(0));
   return { ...rendered, calls };
 }
 
@@ -149,6 +157,10 @@ describe('좌석 선택 화면: 좌석 알림 연결(R11)', () => {
 
     renderApp(SEAT_PAGE_PATH, { strict: true });
     await page().findByRole('button', { name: 'A1 선택 가능' });
+    // 입장하면 배치도와 함께 연결을 켜는데, 연결은 그린 뒤의 effect에서 만든다(대기열, #156). 그 effect가 돌 때까지 기다린 뒤,
+    // StrictMode가 effect를 두 번 돌려도 열린 연결이 하나로 남는지 한 번 더 본다(바쁜 기기에서 effect가 늦게 돌아 간헐 실패했다, #159).
+    await waitFor(() => expect(openEventSources().length).toBeGreaterThan(0));
+    await act(async () => {});
 
     expect(openEventSources()).toHaveLength(1);
     expect(liveEventSource().url).toBe(SEAT_EVENTS_URL);
@@ -247,13 +259,16 @@ describe('좌석 선택 화면: 맞추기(R11)', () => {
     expect(seat('A4 선택 가능')).toBeEnabled();
   });
 
-  it('R11: 화면을 열 때의 공연 상세를 기다리는 동안 받은 알림도 응답을 반영한 뒤 반영하고, 늦게 온 처음 응답이 더 새로 맞춘 상태를 덮지 않는다', async () => {
-    saveAccessToken('token-1');
-    const first = gate();
+  // 대기열(#156) 뒤로는 입장한 뒤에야 연결하므로(spec 7.2 '연결') 화면을 열 때의 공연 상세 응답 전에는 연결이 없다.
+  // 두 요청이 겹치는 경우는 409 SEAT_ALREADY_HELD 뒤 다시 불러오기와 다시 연결한 맞추기라, 그 두 요청으로 같은 순서 처리를 본다.
+  it('R11: 409 뒤 다시 불러온 공연 상세를 기다리는 동안 받은 알림도 응답을 반영한 뒤 반영하고, 늦게 온 먼저 보낸 응답이 더 새로 맞춘 상태를 덮지 않는다', async () => {
+    const reload = gate();
     const sync = gate();
-    const calls = detailSequence(
+    const { user, calls } = await openSeatPage(
+      detailResponse(),
+      detailResponse(),
       async () => {
-        await first.opened;
+        await reload.opened;
         return HttpResponse.json(layoutDetail());
       },
       async () => {
@@ -261,10 +276,17 @@ describe('좌석 선택 화면: 맞추기(R11)', () => {
         return HttpResponse.json(layoutDetail({ A2: 'HELD' }));
       },
     );
-    renderApp(SEAT_PAGE_PATH);
-    await waitFor(() => expect(eventSources()).toHaveLength(1));
+    await connect(calls, 2);
+    holdHandler(() => problem(409, 'SEAT_ALREADY_HELD'));
+    await user.click(seat('A1 선택 가능'));
+    await user.click(submitButton());
+    await waitFor(() => expect(calls.count).toBe(3));
+    act(() => liveEventSource().fail());
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
     act(() => liveEventSource().open());
-    await waitFor(() => expect(calls.count).toBe(2));
+    await waitFor(() => expect(calls.count).toBe(4));
     emitSeats({ A3: 'HELD' });
 
     // 맞추기 응답이 먼저 온다: A2 선점됨 위에 A3 알림.
@@ -272,41 +294,31 @@ describe('좌석 선택 화면: 맞추기(R11)', () => {
     expect(await page().findByRole('button', { name: 'A2 선택 불가' })).toBeDisabled();
     expect(seat('A3 선택 불가')).toBeDisabled();
 
-    // 화면을 열 때 보낸 요청의 응답(더 먼저 읽은 상태)이 늦게 와도 반영하지 않는다.
-    first.open();
+    // 먼저 보낸 다시 불러오기의 응답(더 먼저 읽은 상태)이 늦게 와도 반영하지 않는다.
+    reload.open();
     await act(() => settleRequests());
 
     expect(seat('A2 선택 불가')).toBeDisabled();
     expect(seat('A3 선택 불가')).toBeDisabled();
   });
 
-  it('R11: 화면을 열 때의 공연 상세 응답 전에 받은 알림은 그 응답을 반영한 뒤 반영한다', async () => {
-    saveAccessToken('token-1');
-    const first = gate();
-    const sync = gate();
-    const calls = detailSequence(
-      async () => {
-        await first.opened;
-        return HttpResponse.json(layoutDetail());
-      },
-      async () => {
-        await sync.opened;
-        return HttpResponse.json(layoutDetail({ A3: 'HELD' }));
-      },
-    );
-    renderApp(SEAT_PAGE_PATH);
-    await waitFor(() => expect(eventSources()).toHaveLength(1));
-    act(() => liveEventSource().open());
-    await waitFor(() => expect(calls.count).toBe(2));
+  it('R11: 409 뒤 다시 불러온 공연 상세 응답 전에 받은 알림은 그 응답을 반영한 뒤 반영한다', async () => {
+    const reload = gate();
+    const { user, calls } = await openSeatPage(detailResponse(), detailResponse(), async () => {
+      await reload.opened;
+      return HttpResponse.json(layoutDetail());
+    });
+    await connect(calls, 2);
+    holdHandler(() => problem(409, 'SEAT_ALREADY_HELD'));
+    await user.click(seat('A1 선택 가능'));
+    await user.click(submitButton());
+    await waitFor(() => expect(calls.count).toBe(3));
     emitSeats({ A3: 'HELD' });
 
-    first.open();
+    reload.open();
 
     expect(await page().findByRole('button', { name: 'A3 선택 불가' })).toBeDisabled();
     expect(seat('A1 선택 가능')).toBeEnabled();
-    sync.open();
-    await act(() => settleRequests());
-    expect(seat('A3 선택 불가')).toBeDisabled();
   });
 
   it('맞추려고 불러온 공연 상세가 404면 화면을 열 때의 404와 같이 안내 문구와 "공연 목록" 링크만 보여 주고 연결을 닫는다', async () => {
@@ -1063,6 +1075,9 @@ describe('좌석 선택 화면: 끊김 안내', () => {
     server.use(holdQueryHandler(aHold({ id: 31 })));
     const requests = holdHandler(() => HttpResponse.json(aHold({ id: 31 }), { status: 201 }));
     const { router } = renderApp(SEAT_PAGE_PATH);
+    // 줄 서기가 입장(ADMITTED)으로 끝나 배치도를 그리고 연결을 시작한 때부터 5초를 센다(대기열, #156).
+    await advance(0);
+    expect(seat('A1 선택 가능')).toBeInTheDocument();
     await advance(5000);
     expect(disconnectedNotice()).toBeDefined();
 

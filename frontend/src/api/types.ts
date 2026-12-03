@@ -180,3 +180,12 @@ export interface PaymentResult {
   /** 결제로 만든 예매 */
   reservation: Reservation;
 }
+
+/**
+ * 대기열의 내 자리(spec 5 QueueStatus, 6.17). WAITING은 줄에 서 있음, ADMITTED는 입장해 좌석을 선점할 수 있음(R13).
+ * ahead는 내 앞에 기다리는 사람 수(0 이상, 입장했으면 0)다. 입장 인원은 담기지 않는다(결정 0610의 2·8번).
+ */
+export interface QueueStatus {
+  status: 'WAITING' | 'ADMITTED';
+  ahead: number;
+}

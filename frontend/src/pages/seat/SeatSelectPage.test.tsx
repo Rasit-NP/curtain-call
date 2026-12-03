@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { getAccessToken, saveAccessToken } from '../../auth/tokenStorage';
 import { DEFAULT_POSTER_URL } from '../../components/Poster';
 import { aHold, aSeat } from '../../test/data';
@@ -24,11 +24,17 @@ import {
   layout,
   openPage,
   page,
+  queueServer,
   SEAT_PAGE_PATH as PAGE_PATH,
   seat,
   submitButton,
 } from '../../test/seatPage';
 import { server } from '../../test/server';
+
+// 화면은 공연 상세를 받은 뒤 줄을 서고, 입장(ADMITTED)해야 배치도를 그린다(R13, spec 7.2). 대기열을 다루지 않는 테스트는 바로 입장한다.
+beforeEach(() => {
+  queueServer();
+});
 
 async function login(user: ReturnType<typeof renderApp>['user'], token = 'token-1') {
   server.use(http.post('/api/auth/login', () => HttpResponse.json({ accessToken: token, expiresIn: 3600 })));

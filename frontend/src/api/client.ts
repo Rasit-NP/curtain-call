@@ -19,6 +19,11 @@ export interface ApiRequestOptions {
    */
   auth: boolean;
   headers?: Record<string, string>;
+  /**
+   * 화면(페이지)을 떠나도 요청이 끝까지 가게 한다(fetch keepalive). 응답을 기다리지 않고 떠나는 요청(대기열 나가기, spec 7.2)에 쓴다.
+   * 본문이 작은 요청만 쓸 수 있다(브라우저 제한 64KiB).
+   */
+  keepalive?: boolean;
 }
 
 /**
@@ -26,7 +31,8 @@ export interface ApiRequestOptions {
  * - 성공(2xx): JSON 본문을 돌려준다. 본문이 없으면(204) undefined.
  * - 오류 응답: ApiError(status, code). 본문에 오류 코드 표의 code가 없으면 INTERNAL_ERROR로 본다.
  *   단, code가 없는 502·503·504는 중간 서버(개발 서버 프록시 등)가 만든 응답이라 NO_RESPONSE로 본다(결정 0133).
- *   code가 AUTH_REQUIRED면 넘기기 전에 토큰을 지우고 로그인 화면으로 보내도록 알린다(handleAuthRequired).
+ *   code가 AUTH_REQUIRED면 넘기기 전에 공통 처리(handleAuthRequired)를 부른다. 보낸 토큰이 지금 토큰과 같을 때만 토큰을 지우고 알리며(결정 0043),
+ *   로그인 화면으로 보낼지는 지금 화면이 로그인이 필요한 화면인지로 정한다(AuthRequiredRedirect, 결정 0634).
  * - 응답 없음(네트워크 오류, 10초 시간 초과): ApiError(null, NO_RESPONSE)
  */
 export async function apiRequest<T>(path: ApiPath, options: ApiRequestOptions): Promise<T> {
@@ -51,6 +57,7 @@ export async function apiRequest<T>(path: ApiPath, options: ApiRequestOptions): 
     method: options.method ?? 'GET',
     headers,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    keepalive: options.keepalive ?? false,
     signal: controller.signal,
   });
 

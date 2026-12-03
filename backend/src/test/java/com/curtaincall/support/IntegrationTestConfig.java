@@ -4,10 +4,12 @@ import org.flywaydb.core.Flyway;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.curtaincall.auth.domain.UserRepository;
+import com.curtaincall.queue.infra.RedisQueueStore;
 
 @TestConfiguration(proxyBeanMethods = false)
 class IntegrationTestConfig {
@@ -37,6 +39,18 @@ class IntegrationTestConfig {
     @Bean
     TestPayments testPayments(JdbcTemplate jdbcTemplate) {
         return new TestPayments(jdbcTemplate);
+    }
+
+    /** 운영 대기열 저장소(Redis) 대신 주입된다. 실제 Redis로 넘기고, 입장 확인을 멈출 수 있다. */
+    @Bean
+    @Primary
+    ControllableQueueStore controllableQueueStore(RedisQueueStore redisQueueStore) {
+        return new ControllableQueueStore(redisQueueStore);
+    }
+
+    @Bean
+    TestQueues testQueues(StringRedisTemplate redis, MutableClock clock) {
+        return new TestQueues(redis, clock);
     }
 
     @Bean

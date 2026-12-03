@@ -6,7 +6,8 @@ const listeners = new Set<Listener>();
 
 /**
  * 401 AUTH_REQUIRED를 받았을 때 부를 함수를 등록하고, 등록을 끊는 함수를 돌려준다.
- * 라우터 안의 AuthRequiredRedirect가 등록해 로그인 화면으로 보낸다.
+ * 라우터 안의 AuthRequiredRedirect가 등록하고, 지금 화면이 로그인이 필요한 화면일 때만 로그인 화면으로 보낸다.
+ * 로그인이 필요 없는 화면이면 옮기지 않는다(떠난 화면이 보낸 요청의 늦은 응답, 결정 0634).
  */
 export function onAuthRequired(listener: Listener): () => void {
   listeners.add(listener);

@@ -50,7 +50,7 @@ public class PerformanceGenerator {
         Map<String, Long> workIds = new HashMap<>();
         int created = 0;
         for (PlannedPerformance planned : PerformanceSchedule.plan(clock.instant(), venueIds)) {
-            long workId = workIds.computeIfAbsent(planned.title(), title -> workIdOf(title, planned.posterUrl()));
+            long workId = workIds.computeIfAbsent(planned.title(), title -> workIdOf(title, planned.posterUrl(), planned.admissionCapacity()));
             List<Long> inserted = jdbcTemplate.queryForList("""
                     INSERT INTO performances (work_id, venue_id, starts_at, price) VALUES (?, ?, ?, ?)
                     ON CONFLICT (venue_id, starts_at) DO NOTHING
@@ -70,11 +70,12 @@ public class PerformanceGenerator {
     }
 
     /**
-     * 제목이 title인 작품의 id. 없으면 포스터 경로와 함께 만든다. 넣기와 읽기를 한 문장(CTE)으로 하지 않는다: 같은 제목을 넣는 다른 실행이 먼저 커밋하면
+     * 제목이 title인 작품의 id. 없으면 포스터 경로·입장 인원(R12)과 함께 만든다. 이미 있는 작품의 포스터·입장 인원은 바꾸지 않는다. 넣기와 읽기를 한 문장(CTE)으로 하지 않는다: 같은 제목을 넣는 다른 실행이 먼저 커밋하면
      * 이 문장은 그 행을 기다렸다가 넣지 않는데, 같은 문장 안의 읽기는 시작할 때의 스냅샷이라 그 행을 보지 못한다. 다음 문장의 읽기는 커밋된 행을 본다.
      */
-    private long workIdOf(String title, String posterUrl) {
-        jdbcTemplate.update("INSERT INTO works (title, poster_url) VALUES (?, ?) ON CONFLICT (title) DO NOTHING", title, posterUrl);
+    private long workIdOf(String title, String posterUrl, int admissionCapacity) {
+        jdbcTemplate.update("INSERT INTO works (title, poster_url, admission_capacity) VALUES (?, ?, ?) ON CONFLICT (title) DO NOTHING",
+                title, posterUrl, admissionCapacity);
         Long id = jdbcTemplate.queryForObject("SELECT id FROM works WHERE title = ?", Long.class, title);
         if (id == null) {
             throw new IllegalStateException("작품을 찾지 못했다: " + title);

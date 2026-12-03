@@ -3,9 +3,10 @@
 ## 기술 구성
 
 - Java 21, Spring Boot(start.spring.io에서 선택 가능한 최신 안정 버전), Gradle 래퍼(`./gradlew`)
-- Spring Web, Spring Data JPA, Spring Security, OAuth2 Resource Server(JWT), Validation, Flyway, Actuator, PostgreSQL 17
-- 테스트: JUnit, AssertJ, Spring Boot Test, Testcontainers(PostgreSQL), JaCoCo
-- 로컬 개발 DB는 루트 `compose.yaml`의 `db` 서비스로 띄운다. E2E DB는 실행마다 Testcontainers로 새로 띄운다(`bootE2eRun`, 결정 0161·0162).
+- Spring Web, Spring Data JPA, Spring Security, OAuth2 Resource Server(JWT), Validation, Flyway, Actuator, PostgreSQL 17,
+  Spring Data Redis(Lettuce, 대기열 저장소 Redis 8.10, Issue #155)
+- 테스트: JUnit, AssertJ, Spring Boot Test, Testcontainers(PostgreSQL, Redis), JaCoCo
+- 로컬 개발 DB·Redis는 루트 `compose.yaml`의 `db`·`redis` 서비스로 띄운다. E2E DB·Redis는 실행마다 Testcontainers로 새로 띄운다(`bootE2eRun`, 결정 0161·0162·0612).
   통합 테스트와 E2E에는 Docker가 필요하다.
 
 ## 명령 (`backend/`에서 실행)
@@ -14,9 +15,9 @@
 - 통합 테스트: `./gradlew integrationTest` (`@Tag("integration")` 테스트만)
 - 클래스 하나: `./gradlew test --tests '*HoldLimitTest'` / 메서드 하나: `--tests '*HoldLimitTest.methodName'`
 - 빌드와 커버리지: `./gradlew assemble jacocoTestReport`
-- 뮤테이션 테스트: `./gradlew pitest`(보통은 루트에서 `./scripts/verify.sh mutation`). 규칙 코드 27개 클래스(R11의 `SeatEventHub`는 안쪽 클래스 포함, 결정 0453. 토스 결제는 결정 0583)에 단위·통합 테스트를 모두 돌린다. Docker가 필요하고 이 Mac에서 15분 남짓 걸린다(7단계 재측정).
-- 로컬 실행: 루트에서 `docker compose up -d db` 후 `./gradlew bootRun`
-- E2E용 실행: `./gradlew bootE2eRun --args='--server.address=127.0.0.1 --server.port=<포트>'`(e2e 프로필, 실행마다 새 PostgreSQL 컨테이너).
+- 뮤테이션 테스트: `./gradlew pitest`(보통은 루트에서 `./scripts/verify.sh mutation`). 규칙 코드 30개 클래스(R11의 `SeatEventHub`는 안쪽 클래스 포함, 결정 0453. 토스 결제는 결정 0583. 대기열은 결정 0623)에 단위·통합 테스트를 모두 돌린다. Docker가 필요하고 이 Mac에서 15분 남짓 걸린다(7단계 재측정).
+- 로컬 실행: 루트에서 `docker compose up -d --wait db redis` 후 `./gradlew bootRun`
+- E2E용 실행: `./gradlew bootE2eRun --args='--server.address=127.0.0.1 --server.port=<포트>'`(e2e 프로필, 실행마다 새 PostgreSQL·Redis 컨테이너).
   보통은 E2E(`e2e/playwright.config.ts`)가 띄운다.
 - 컨테이너 이미지 확인: `scripts/check-image.sh`(아래 '컨테이너 이미지'). 이미지를 만들어 prod 프로필로 PostgreSQL 17에 붙여 띄우고 확인한 뒤 지운다.
 - 리포트: `build/reports/tests/test/`, `build/reports/tests/integrationTest/`, `build/reports/jacoco/test/html/`, `build/reports/pitest/`(`index.html`, `mutations.xml`)
@@ -54,6 +55,14 @@
   (PostgreSQL NOTIFY, 트랜잭션 밖에서는 부를 수 없다, 결정 0450). 좌석을 바꾸는 코드를 새로 만들어도 마찬가지다.
   공연별 상태와 판정(모아 보내기, 새 연결 15초, 만료·시작 알림, 연결 수 한도)은 `seatevent.application.SeatEventHub` 한 곳이고, 스레드 하나(`SeatEventLoop`)에서만 돈다(결정 0451).
   이 상태는 백엔드 한 대의 알림용 메모리 상태라 JVM 안에 두며, 좌석의 동시성은 여전히 DB가 보장한다. LISTEN은 연결 풀 밖의 DB 연결 하나(`SeatChangeListener`)다.
+- R12·R13(대기열, spec 2.6): 판정은 Redis의 Lua 스크립트 하나(`src/main/resources/queue/queue.lua`)에 있고, 동작(줄 서기·순서 확인·나가기·선점의 입장 확인·결제 뒤 반납)마다
+  `EVALSHA` 한 번이다. 정리(입장 끝남 → 2분 무응답) → 채우기 → 그 동작이 한 번에 끝나 입장 인원을 넘지 않는다. 현재 시각은 주입한 `Clock`의 값을 인자로 넘기고 Redis의 `TIME`은 쓰지 않는다.
+  키는 `queue:{공연 id}:seq|waiting|seen|admitted|ended`이고(`queue.infra.QueueKeys`), 청소용 수명은 주입한 시계로 센 '공연 시작 + 1시간까지 남은 시간'이다(결정 0611·0620).
+  Redis는 대기열에만 쓴다(`queue.domain.QueueStore` 뒤). 연결·명령 시간 제한 1초, 끊긴 동안의 명령은 바로 거절하고 자동으로 다시 보내지 않으며, 응답이 없으면 `503 QUEUE_UNAVAILABLE`이다.
+  상태 확인(`/actuator/health`)에는 Redis를 넣지 않는다(`management.health.redis.enabled: false`).
+  선점(`HoldService.create`)은 트랜잭션 밖에서 404 → R7 → 입장(R13)을 현재 시각 한 번으로 판정한 뒤 트랜잭션을 연다. DB 잠금을 쥔 채 Redis를 기다리지 않는다.
+  R7은 사용자 행을 잠근 뒤 다시 읽은 시각으로 한 번 더 본다(대기열 전과 같음, 결정 0632). 그 뒤 좌석 잠금을 기다리는 사이 시작하면 선점이 저장될 수 있고 결제가 R7로 막는다(결정 0636). 입장은 다시 보지 않는다.
+  결제 승인은 예매를 만든 그 트랜잭션이 커밋된 뒤(`afterCommit`) 입장을 반납하고, 반납이 실행 오류(`RuntimeException`, 대기열 응답 없음 포함)로 끝나면 기록만 하고 응답은 그대로다. JVM 오류(`Error`)는 잡지 않는다(결정 0632·0641). 입장 인원은 작품의 `admission_capacity`다(결정 0613·0620).
 
 ## API
 
@@ -69,11 +78,11 @@
 
 ## 프로필
 
-- `local`: 로컬 개발. `compose.yaml`의 DB와 시드 데이터를 쓴다.
-- `e2e`: 시드를 넣고 E2E 지원 엔드포인트가 켜진다. DB 주소를 정하지 않는다(초기화가 개발 DB를 지우지 않게).
-  E2E 실행기(`src/e2eRun`, `bootE2eRun`)가 실행마다 새 PostgreSQL 컨테이너를 붙여 띄운다(결정 0161, 0162).
-- `test`: 통합 테스트. Testcontainers DB를 쓰고 시드 데이터를 넣지 않는다.
-- `prod`: 배포용. DB 접속 정보와 `JWT_SECRET`은 환경변수로만 받는다. 시드(`db/seed`) 대신 운영 시연 데이터(`db/demo`)를 넣는다.
+- `local`: 로컬 개발. `compose.yaml`의 DB·Redis(`localhost:6379`)와 시드 데이터를 쓴다.
+- `e2e`: 시드를 넣고 E2E 지원 엔드포인트가 켜진다. DB·Redis 주소를 정하지 않는다(초기화가 개발 DB·Redis를 지우지 않게).
+  E2E 실행기(`src/e2eRun`, `bootE2eRun`)가 실행마다 새 PostgreSQL·Redis 컨테이너를 붙여 띄운다(결정 0161, 0162, 0612).
+- `test`: 통합 테스트. Testcontainers DB·Redis를 쓰고 시드 데이터를 넣지 않는다.
+- `prod`: 배포용. DB 접속 정보와 `JWT_SECRET`은 환경변수로만 받는다. Redis는 운영 Compose의 `redis:6379`(비밀번호 없음, 결정 0610의 10번)다. 시드(`db/seed`) 대신 운영 시연 데이터(`db/demo`)를 넣는다.
   컨테이너 이미지(`Dockerfile`)는 이 프로필로 고정돼 있다. 배포 서버의 DB는 초기화하지 않는다(결정 0211).
 - 공연 주기 생성(`performance.infra.PerformanceGenerationScheduler`, 결정 0234)은 `test`가 아닌 프로필에서 설정 없이 켜진다. 서버가 뜰 때(요청을 받기 전)와
   매일 한국 시간 00:05에 앞으로 7일의 공연을 채운다. `test`에서는 꺼져 있으므로 통합 테스트는 공연을 직접 만들거나 `PerformanceGenerator`를 직접 부른다.
@@ -91,6 +100,7 @@
 - 토큰이 없거나 잘못되면 `401 AUTH_REQUIRED`를 `ProblemDetail`로 돌려준다(인증 진입점을 바꿔 JSON으로 응답).
 - 세션을 만들지 않고(`STATELESS`) CSRF 보호는 끈다. 쿠키로 인증하지 않기 때문이다.
 - 인증 없이 열리는 경로: `POST /api/auth/login`, `POST /api/auth/signup`, `GET /api/performances/**`, `GET /api/works`(목록 경로 하나만), `GET /actuator/health`. 나머지는 인증이 필요하다.
+  대기열 `/api/performances/{id}/queue`는 `GET`도 인증이 필요하다(R6, spec 6.17). 보안 설정에서 공개 경로보다 앞에 둔다.
   좌석 알림(SSE) `GET /api/performances/{id}/seat-events`도 `GET /api/performances/**`에 들고, 비동기로 이어지는 응답(async dispatch)도 이 규칙으로 지난다.
 - 서명 키: `local`, `e2e`, `test`는 저장소에 둔 개발 전용 키(이름에 `dev` 포함, 32바이트 이상)를 쓴다.
   `prod`는 환경변수 `JWT_SECRET`만 쓰고, 값이 없으면 애플리케이션이 시작되지 않게 한다.
@@ -104,7 +114,7 @@
 
 - `e2e` 프로필에서만 `POST /api/test-support/reset` 컨트롤러를 등록한다(`@Profile("e2e")`).
   데이터를 비우고 시드를 다시 넣으며, 인증 없이 호출할 수 있다.
-  Flyway 이력을 뺀 모든 테이블을 한 트랜잭션에서 비우고 `db/seed`를 버전 순서로 다시 실행한 뒤 공연 주기 생성을 부른다(결정 0160, 0235).
+  Flyway 이력을 뺀 모든 테이블을 한 트랜잭션에서 비우고 `db/seed`를 버전 순서로 다시 실행한 뒤 공연 주기 생성을 부르고, Redis의 대기열 키(`queue:*`)를 모두 지운다(결정 0160, 0235, 0611).
 - 이 컨트롤러가 `e2e`가 아닌 프로필에서는 등록되지 않는 것을 테스트로 확인한다.
 - E2E 실행기는 테스트 소스와 따로 `src/e2eRun`에 둔다. 테스트 클래스(`@TestConfiguration`, 시험용 컨트롤러)가 클래스패스에 있으면
   컴포넌트 스캔에 걸려 E2E 서버에 들어간다. 그래서 `bootTestRun`(테스트 클래스패스로 띄우기)은 쓰지 않는다.
@@ -116,6 +126,8 @@
 - 공연은 작품(`works`)을 가리키고, 응답의 제목·포스터는 작품의 것이다(결정 0331). 공연 행의 `title`·`poster_url` 열은 main에 병합된 시드(V1002, V1004)가 쓰므로 남겼을 뿐 앱은 읽지도 쓰지도 않는다.
   공연을 넣는 코드(공연 주기 생성, 시드, 테스트의 `TestPerformances`)는 `work_id`를 넣는다. 빈 DB에서 V1002가 V9 뒤에 돌아 `work_id`에 NOT NULL을 걸 수 없다.
 - 시드 파일은 스키마 마이그레이션과 버전 번호가 겹치지 않게 `V1000__`부터 쓴다.
+- 작품의 입장 인원(R12, `works.admission_capacity`)은 V13이 이미 있는 작품에, 시드 V1007이 local·e2e의 작품에, 공연 주기 생성이 새 작품에 같은 값(인기 공연 하나만 2, 나머지 50)을 넣는다(결정 0613·0620).
+  빈 DB에서는 V13이 작품 시드(V1005)보다 먼저 돌기 때문에 시드에도 둔다.
 - local·e2e의 공연은 시드 파일과 공연 주기 생성을 합친 것이다(결정 0235). 시드 파일의 공연은 일시가 고정이라 날짜가 지나면 시작한 공연(R7)이 된다.
   운영(prod)의 공연은 공연 주기 생성만 만든다. 같은 공연장에 같은 시작 시각의 공연은 하나뿐이다(유니크 제약).
 - 운영 시연 데이터(시연 계정, 공연장·배치)는 `src/main/resources/db/demo/`에 반복 마이그레이션(`R__`)으로 두고 prod의 Flyway 위치에서만 읽는다(결정 0213).
@@ -139,7 +151,11 @@
 - 단위 테스트: 도메인 규칙과 서비스 로직. 스프링 컨텍스트 없이 돌리고, 시간은 `Clock.fixed(...)`로 고정한다.
 - 통합 테스트: `@Tag("integration")`을 붙이고 `@SpringBootTest`와 MockMvc로 API부터 DB까지 검증한다.
 - 통합 테스트에서 시간을 바꿔야 하면, 테스트용으로 시각을 옮길 수 있는 `Clock` 빈을 쓴다.
-- PostgreSQL 컨테이너는 모든 통합 테스트가 하나를 공유하고 `@ServiceConnection`으로 연결한다.
+- PostgreSQL 컨테이너는 모든 통합 테스트가 하나를 공유하고 `@ServiceConnection`으로 연결한다. Redis 컨테이너(`support.TestRedis`, 운영과 같은 판·설정, 호스트 포트 고정)도 하나를 공유하고
+  테스트마다 대기열 키를 지운다. Redis 멈춤·다시 시작은 `TestRedis.pause`·`restart`로 만들고 테스트가 끝나면 되살린다(결정 0621).
+- 선점은 입장한 사용자만 할 수 있다(R13). 선점 요청 도우미 `HoldRequests.hold`는 보내기 직전에 그 사용자를 그 시각으로 입장시킨다(`TestQueues.admit`, 입장 인원은 보지 않음).
+  입장을 보는 테스트(R12·R13)는 `HoldRequests.holdWithoutAdmission`과 줄 서기 API(`QueueRequests`)를 쓴다. 입장 확인을 멈추려면 `queueStore.pauseNextAdmission()`(`ControllableQueueStore`)이다.
+  Redis 이미지 판은 운영·로컬 Compose·E2E 실행기와 같아야 한다(`RedisImageTest`).
   - 예외: prod 프로필 테스트(`ProdProfileTest`)는 같은 컨테이너에 새 DB(`support.FreshDatabases`)를 만들어 운영과 같은 환경변수 이름(`DB_URL` 등)으로 넘긴다(결정 0215).
 - 통합 테스트에 `@Transactional` 롤백을 쓰지 않는다. 다른 스레드의 트랜잭션과 실제 커밋 동작을 가리기 때문이다.
   대신 각 테스트 전에 테이블을 비운다(Flyway 이력 테이블 제외).

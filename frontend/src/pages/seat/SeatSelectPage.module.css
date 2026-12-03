@@ -195,3 +195,10 @@
     font-size: var(--font-size-700);
   }
 }
+
+/* 입장 안내 줄('입장 후 5분 안에 좌석을 선택해 주세요.', spec 7.2). 평범한 글씨다. */
+.guide {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-400);
+}

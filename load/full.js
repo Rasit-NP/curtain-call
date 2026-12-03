@@ -13,6 +13,10 @@
 // 3. 끝난 뒤(teardown): 모든 공연의 좌석과 모든 계정의 예매를 읽어 한 좌석이 두 예매에 들어가지 않았는지, SOLD 좌석과 예매 좌석이 같은지,
 //    사용자마다 공연 하나에 4석을 넘지 않는지(R2) 본다.
 //
+// 대기열(R12·R13, Issue #155): 선점하려면 그 공연에 입장해야 한다. rush·churn은 선점 전에 줄을 서고(입장하면 바로, 기다리면 1초마다 순서를 확인),
+// 끝나면 나간다(rush는 결제 승인이 입장을 반납한다). 입장 인원은 API에 나오지 않으므로 setup에서 사용자 몇 명을 줄 세워 보아 줄이 생기는 공연
+// (입장 인원이 작은 인기 공연)은 측정 대상에서 뺀다. 이 측정은 좌석 DB 경로의 지연 시간을 지금과 같은 조건으로 재고, 대기열의 효과는 따로 잰다(결정 0622).
+//
 // 가상 사용자마다 계정을 따로 만든다(setup). 계정 하나로 부하를 걸면 사용자 행 잠금에서 요청이 줄을 선다(Issue #91 '이미 정한 정책').
 // 아이디와 닉네임에는 측정마다 다른 표지(시작 시각, 초 단위 36진수 6자)를 붙인다. 데이터가 남는 스테이징에서 다시 측정해도 겹치지 않는다(Issue #143).
 //
@@ -27,8 +31,8 @@ import exec from 'k6/execution';
 import { Counter, Trend } from 'k6/metrics';
 
 import {
-  availableSeatIds, body, code, confirmRequest, fakePaymentKey, getHold, holdRequest, listPerformances, myReservations,
-  performanceDetail, prepareRequest, release, send, sendBatch, signUpAll,
+  availableSeatIds, body, checkQueueRequest, code, confirmRequest, enterQueueRequest, fakePaymentKey, getHold, holdRequest, leaveQueueRequest,
+  listPerformances, myReservations, performanceDetail, prepareRequest, queueStatus, release, send, sendBatch, signUpAll,
 } from './lib/api.js';
 
 const RUSH_USERS = 200;
@@ -39,6 +43,8 @@ const RUSH_START = 25; // 초. 데우기(20초)가 끝난 뒤
 const CHURN_START = 60; // 초. rush가 끝난 뒤(매진은 보통 10초 안쪽, rush의 상한은 30초)
 const CHURN_STAGE_SECONDS = 30;
 const CHURN_STAGES = [100, 200, 400, 400]; // 단계마다 끝의 도착률(초당). 시작은 50
+const PROBE_USERS = 3; // 입장 인원이 작은 공연을 가려내려고 함께 줄 세워 보는 사용자 수
+const RUSH_QUEUE_WAIT_SECONDS = 15; // rush 사용자가 한 공연의 줄에서 기다리는 최대 시간
 const ACCOUNTS = WARMUP_VUS + RUSH_USERS + CHURN_MAX_VUS; // 시나리오 사이에 가상 사용자를 다시 쓰지 않아도 모자라지 않게
 
 const unexpected = new Counter('unexpected_responses');
@@ -53,6 +59,8 @@ const leftoverHolds = new Counter('leftover_held_seats');
 const auditedSeats = new Counter('audited_sold_seats');
 const soldBefore = new Counter('sold_before_run'); // 스테이징: 측정 전부터 팔린 좌석(확인에서 뺀다)
 const soldByOthers = new Counter('sold_by_others'); // 스테이징: 측정 중 이 측정 밖에서 팔린 좌석(기록만)
+const queueWaits = new Counter('queue_waits'); // 줄 서기가 바로 입장하지 못한 수(기록만)
+const queueGaveUp = new Counter('queue_gave_up'); // 기다리다 입장하지 못하고 나간 수(기록만)
 
 const SHARED = __ENV.TARGET === 'staging';
 
@@ -61,6 +69,7 @@ const SHARED = __ENV.TARGET === 'staging';
 const ENDPOINTS = [
   'GET /api/performances', 'GET /api/performances/{id}', 'POST /api/holds', 'GET /api/holds/{id}',
   'DELETE /api/holds/{id}', 'POST /api/payments', 'POST /api/payments/confirm', 'GET /api/reservations',
+  'POST /api/performances/{id}/queue', 'GET /api/performances/{id}/queue', 'DELETE /api/performances/{id}/queue',
 ];
 const recordOnly = {};
 function recordSubmetric(selector) {
@@ -152,25 +161,59 @@ function seatStatuses(performances) {
   return { statusBySeat, failed };
 }
 
+/** 대기열에 줄을 서서 입장할 때까지 기다린다(1초마다 순서 확인, 최대 waitSeconds초). 입장하면 true, 못 하면 줄에서 나가고 false. */
+function enterQueue(token, perf, waitSeconds) {
+  const entered = sendBatch([enterQueueRequest(token, perf)])[0];
+  if (!expect(entered, 'POST /api/performances/{id}/queue', ['200'])) return false;
+  if (queueStatus(entered) === 'ADMITTED 0') return true;
+  queueWaits.add(1);
+  for (let waited = 0; waited < waitSeconds; waited++) {
+    sleep(1);
+    const checked = sendBatch([checkQueueRequest(token, perf)])[0];
+    if (!expect(checked, 'GET /api/performances/{id}/queue', ['200'])) return false;
+    if (queueStatus(checked) === 'ADMITTED 0') return true;
+  }
+  leaveQueue(token, perf);
+  queueGaveUp.add(1);
+  return false;
+}
+
+function leaveQueue(token, perf) {
+  expect(sendBatch([leaveQueueRequest(token, perf)])[0], 'DELETE /api/performances/{id}/queue', ['204']);
+}
+
+/** 사용자 몇 명을 함께 줄 세워 줄이 생기는(입장 인원이 작은) 공연인지 본다. 본 뒤 모두 나간다. */
+function hasSmallCapacity(tokens, perf) {
+  const statuses = sendBatch(tokens.map((t) => enterQueueRequest(t, perf))).map(queueStatus);
+  sendBatch(tokens.map((t) => leaveQueueRequest(t, perf)));
+  if (statuses.some((st) => !st.startsWith('ADMITTED') && !st.startsWith('WAITING'))) {
+    throw new Error(`공연 ${perf}에 줄을 서지 못했다: ${statuses.join(', ')}`);
+  }
+  return statuses.some((st) => st !== 'ADMITTED 0');
+}
+
 export function setup() {
   // 측정마다 다른 표지: 아이디 'f' + 표지 6자 + 순번 3자리(4~20자 규칙), 닉네임 '부하' + 표지 6자 + 순번 36진수 2자(2~10자 규칙).
   const tag = Math.floor(Date.now() / 1000).toString(36).slice(-6);
   const pad = (n) => String(n).padStart(3, '0');
   const tokens = signUpAll(
-    Array.from({ length: ACCOUNTS }, (_, i) => ({ username: `f${tag}${pad(i)}`, nickname: `부하${tag}${i.toString(36).padStart(2, '0')}` })), 20);
-  const performances = listPerformances().map((p) => p.id);
+    Array.from({ length: ACCOUNTS + PROBE_USERS }, (_, i) => ({ username: `f${tag}${pad(i)}`, nickname: `부하${tag}${i.toString(36).padStart(2, '0')}` })), 20);
+  const probeTokens = tokens.splice(ACCOUNTS, PROBE_USERS);
+  const allPerformances = listPerformances().map((p) => p.id);
+  // 입장 인원이 작은 공연은 측정 대상(rush·churn)에서 뺀다. 끝난 뒤 정합성 확인은 모든 공연을 본다.
+  const performances = allPerformances.filter((id) => !hasSmallCapacity(probeTokens, id));
   if (performances.length <= HOT_PERFORMANCES) {
     throw new Error(`공연이 ${HOT_PERFORMANCES + 1}개 이상 있어야 한다: ${performances.length}개`);
   }
   let soldAtStart = [];
   if (SHARED) {
-    const before = seatStatuses(performances);
+    const before = seatStatuses(allPerformances);
     if (before.failed) throw new Error('측정 전 좌석 상태를 읽지 못했다');
     soldAtStart = Object.keys(before.statusBySeat).filter((id) => before.statusBySeat[id] === 'SOLD');
   }
   return {
     tokens,
-    performances,
+    performances: allPerformances,
     hot: performances.slice(0, HOT_PERFORMANCES),
     others: performances.slice(HOT_PERFORMANCES),
     soldAtStart,
@@ -186,14 +229,23 @@ export function rush(data) {
   const token = tokenOf(data);
   expect(send('GET', '/api/performances', 'GET /api/performances'), 'GET /api/performances', ['200']);
   const soldOut = {};
+  let queuedFor = null; // 입장해 있는 공연. 결제 승인이 입장을 반납한다(R12)
   for (let attempt = 1; attempt <= 15; attempt++) {
     const candidates = data.hot.filter((id) => !soldOut[id]);
     if (candidates.length === 0) {
+      if (queuedFor !== null) leaveQueue(token, queuedFor);
       rushSoldOut.add(1);
       rushAttempts.add(attempt - 1);
       return;
     }
     const perf = pick(candidates, 1)[0];
+    if (queuedFor !== perf) {
+      // 다른 공연으로 옮기면 앞 공연의 줄에서 나간다. 좌석 선택 화면에 들어가며 줄을 서는 것과 같다(R13).
+      if (queuedFor !== null) leaveQueue(token, queuedFor);
+      queuedFor = null;
+      if (!enterQueue(token, perf, RUSH_QUEUE_WAIT_SECONDS)) continue;
+      queuedFor = perf;
+    }
     const detail = performanceDetail(perf);
     if (!expect(detail, 'GET /api/performances/{id}', ['200'])) continue;
     const free = availableSeatIds(detail);
@@ -211,8 +263,9 @@ export function rush(data) {
     sleep(between(1, 2)); // 결제 정보를 입력하는 시간. 그동안 좌석은 HELD다
     const holdId = body(hold).id;
     if (SHARED) {
-      // 스테이징은 토스 테스트 모드라 결제창을 거칠 수 없다. 선점까지만 재고 해제한다(결정 0570의 6번).
+      // 스테이징은 토스 테스트 모드라 결제창을 거칠 수 없다. 선점까지만 재고 해제하고 줄에서 나간다(결정 0570의 6번).
       expect(release(token, holdId), 'DELETE /api/holds/{id}', ['204']);
+      leaveQueue(token, perf);
       rushHeldOnly.add(1);
       rushAttempts.add(attempt);
       return;
@@ -238,10 +291,14 @@ export function rush(data) {
     rushBookedAt.add(Date.now() - exec.scenario.startTime);
     return;
   }
+  if (queuedFor !== null) leaveQueue(token, queuedFor);
   rushAttempts.add(15);
 }
 
-/** 선점·해제 반복: 공연 목록 → 상세 → 선점 → 선점 조회 → 해제. 좌석을 소모하지 않는다. 데우기(warmup)도 이것을 쓴다. */
+/**
+ * 선점·해제 반복: 공연 목록 → 상세 → 줄 서기 → 선점 → 선점 조회 → 해제 → 나가기. 좌석을 소모하지 않는다. 데우기(warmup)도 이것을 쓴다.
+ * 줄 서기가 바로 입장하지 못하면(그 공연의 입장 인원이 찼다) 기다리지 않고 나간다(기록만).
+ */
 export function churn(data) {
   const token = tokenOf(data);
   if (exec.scenario.name === 'churn') {
@@ -255,11 +312,14 @@ export function churn(data) {
   if (!expect(detail, 'GET /api/performances/{id}', ['200'])) return;
   const free = availableSeatIds(detail);
   if (free.length === 0) return;
+  if (!enterQueue(token, perf, 0)) return;
   const hold = sendBatch([holdRequest(token, perf, pick(free, Math.random() < 0.5 ? 1 : 2))])[0];
-  if (!expect(hold, 'POST /api/holds', ['201', '409 SEAT_ALREADY_HELD']) || hold.status !== 201) return;
-  const holdId = body(hold).id;
-  expect(getHold(token, holdId), 'GET /api/holds/{id}', ['200']);
-  expect(release(token, holdId), 'DELETE /api/holds/{id}', ['204']);
+  if (expect(hold, 'POST /api/holds', ['201', '409 SEAT_ALREADY_HELD']) && hold.status === 201) {
+    const holdId = body(hold).id;
+    expect(getHold(token, holdId), 'GET /api/holds/{id}', ['200']);
+    expect(release(token, holdId), 'DELETE /api/holds/{id}', ['204']);
+  }
+  leaveQueue(token, perf);
 }
 
 /** 끝난 뒤 정합성: 중복 판매, SOLD 좌석과 예매 좌석의 일치, 사용자별 4석 한도(R2). 스테이징이면 측정 밖의 판매는 빼거나 기록만 한다. */
@@ -382,10 +442,12 @@ function report(data) {
     : `- 사용자 ${RUSH_USERS}명, 인기 공연 ${HOT_PERFORMANCES}개. 예매 성공 ${count(data, 'rush_booked')}명, 매진으로 포기 ${count(data, 'rush_sold_out')}명`);
   lines.push(`- 예매가 끝난 시각(시작부터): 중앙값 ${at ? (at.med / 1000).toFixed(1) : '-'}초, 마지막 ${at ? (at.max / 1000).toFixed(1) : '-'}초`);
   lines.push(`- 사용자당 시도: 평균 ${attempts ? attempts.avg.toFixed(1) : '-'}회, 최대 ${attempts ? attempts.max : '-'}회`);
+  lines.push(`- 대기열(R12·R13): 바로 입장하지 못한 줄 서기 ${count(data, 'queue_waits')}회, 기다리다 나간 사용자 ${count(data, 'queue_gave_up')}명(churn 포함, 기록만). `
+    + '입장 인원이 작은 공연은 측정 대상에서 뺐다(결정 0622)');
   lines.push('');
   lines.push('## churn(선점·해제 반복)');
   lines.push('');
-  lines.push(`- 도착률을 ${CHURN_STAGE_SECONDS}초마다 올린다(초당 50 → ${CHURN_STAGES.join(' → ')}회). 한 회는 요청 5개(목록, 상세, 선점, 선점 조회, 해제. 선점이 409면 3개)`);
+  lines.push(`- 도착률을 ${CHURN_STAGE_SECONDS}초마다 올린다(초당 50 → ${CHURN_STAGES.join(' → ')}회). 한 회는 요청 7개(목록, 상세, 줄 서기, 선점, 선점 조회, 해제, 나가기. 선점이 409면 5개)`);
   lines.push(`- 가상 사용자(최대 ${CHURN_MAX_VUS}명)가 모자라 버린 반복: ${count(data, 'dropped_iterations')}회(데우기 포함). 0이 아니면 그 단계의 도착률을 내지 못한 것이다`);
   lines.push('');
   lines.push('| 단계(끝의 도착률) | 요청 수 | 초당 요청 | 중앙값 | p95 | p99 | 최대 | 평균 |');

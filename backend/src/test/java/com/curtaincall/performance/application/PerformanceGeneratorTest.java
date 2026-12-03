@@ -126,6 +126,24 @@ class PerformanceGeneratorTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("R12: 공연 주기 생성이 새로 만드는 작품의 입장 인원은 일정표의 값이고, 한 작품만 나머지보다 작다(결정 0613)")
+    void createdWorksHaveScheduledAdmissionCapacity() {
+        for (int i = 2; i < PerformanceSchedule.productions().size(); i++) {
+            long venue = performances.createVenue("입장 인원 " + i + "관");
+            performances.addVenueSeat(venue, "A", 1, 1, 1);
+        }
+
+        generator.generateUpcoming();
+
+        assertThat(jdbcTemplate.queryForList("SELECT title || ' ' || admission_capacity FROM works ORDER BY id", String.class))
+                .containsExactlyElementsOf(PerformanceSchedule.productions().stream()
+                        .map(production -> production.title() + " " + production.admissionCapacity()).toList());
+        List<Integer> capacities = PerformanceSchedule.productions().stream().map(PerformanceSchedule.Production::admissionCapacity).sorted().toList();
+        assertThat(capacities.getFirst()).isPositive().isLessThan(capacities.get(1));
+        assertThat(capacities.subList(1, capacities.size())).containsOnly(capacities.getLast());
+    }
+
+    @Test
     @DisplayName("공연장이 작품 수만큼 있으면 작품마다 공연장 하나씩 회차가 생기고, 모든 작품에 포스터가 있다(Issue #96)")
     void everyProductionGetsVenueAndPoster() {
         for (int i = 2; i < PerformanceSchedule.productions().size(); i++) {

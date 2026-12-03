@@ -102,6 +102,26 @@ class PerformanceSeedTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("R12: 시드 뒤 모든 작품에 1 이상의 입장 인원이 있고, 한 작품만 나머지보다 작다(인기 공연, 제목에 기대지 않는다, spec 2.5, 결정 0613)")
+    void everySeedWorkHasAdmissionCapacityAndOnlyOneIsSmall() {
+        List<Integer> capacities = jdbcTemplate.queryForList("SELECT admission_capacity FROM works ORDER BY admission_capacity", Integer.class);
+        assertThat(capacities).hasSizeGreaterThanOrEqualTo(2).allSatisfy(capacity -> assertThat(capacity).isPositive());
+        int smallest = capacities.getFirst();
+        assertThat(capacities.stream().filter(capacity -> capacity == smallest)).as("가장 작은 입장 인원의 작품").hasSize(1);
+        assertThat(capacities.subList(1, capacities.size())).as("나머지 작품").containsOnly(capacities.getLast());
+    }
+
+    @Test
+    @DisplayName("R12: E2E 초기화처럼 시드를 비우고 다시 넣어도 한 작품만 입장 인원이 작다(작품 시드가 기본값으로 넣은 뒤 시드가 바꾼다)")
+    void admissionCapacityIsRestoredWhenSeedIsReapplied() throws IOException {
+        databaseCleaner.truncateAllTables();
+        SeedFiles.apply(dataSource);
+        generator.generateUpcoming();
+
+        everySeedWorkHasAdmissionCapacityAndOnlyOneIsSmall();
+    }
+
+    @Test
     @DisplayName("시드의 작품별 공연 목록(GET /api/works)에는 작품이 2개 이상이고, 작품마다 시작 전 회차가 있다(Issue #96)")
     void seedHasSeveralWorks() throws Exception {
         String works = mockMvc.perform(get("/api/works"))

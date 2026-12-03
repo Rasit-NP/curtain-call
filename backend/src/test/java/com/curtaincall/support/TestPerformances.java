@@ -40,6 +40,12 @@ public class TestPerformances {
         return insert("INSERT INTO works (title, poster_url) VALUES (?, ?) RETURNING id", title, posterUrl);
     }
 
+    /** 입장 인원(R12)이 admissionCapacity인 작품을 만들고 id를 돌려준다. */
+    public long createWork(String title, @Nullable String posterUrl, int admissionCapacity) {
+        return insert("INSERT INTO works (title, poster_url, admission_capacity) VALUES (?, ?, ?) RETURNING id", title, posterUrl,
+                admissionCapacity);
+    }
+
     /** 제목이 title인 작품(포스터 없음, 없으면 만든다)의 공연을 만들고 id를 돌려준다. 좌석은 {@link #addSeat}로 따로 더한다. */
     public long createPerformance(String title, long venueId, Instant startsAt, int price) {
         return createPerformance(title, venueId, startsAt, price, null);

@@ -5,10 +5,15 @@ import type { WorkSummary } from '../../api/types';
 import { getAccessToken, saveAccessToken } from '../../auth/tokenStorage';
 import { DEFAULT_POSTER_URL } from '../../components/Poster';
 import { aPerformanceDetail, aWork, aWorkPerformance } from '../../test/data';
-import { performanceDetailHandler, problem, WORKS_PATH, worksHandler } from '../../test/handlers';
+import { performanceDetailHandler, problem, queueHandlers, WORKS_PATH, worksHandler } from '../../test/handlers';
 import { expectDecorativePoster, posterIn } from '../../test/poster';
 import { renderApp } from '../../test/renderApp';
 import { server } from '../../test/server';
+
+// 시간 버튼으로 가는 좌석 선택 화면은 줄을 선다(spec 7.2). 대기열은 바로 입장으로 둔다.
+beforeEach(() => {
+  server.use(...queueHandlers());
+});
 
 /**
  * 회차가 다섯인 작품. 한국 시간으로 11. 30.(월) 19:30, 12. 1.(화) 14:00·19:30, 12. 3.(목) 00:30·19:30이다.

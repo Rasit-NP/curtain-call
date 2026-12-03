@@ -1,10 +1,19 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { expect } from 'vitest';
 import type { PerformanceDetail, Seat, SeatStatus } from '../api/types';
 import { saveAccessToken } from '../auth/tokenStorage';
 import { aPerformanceDetail, aSeat } from './data';
-import { HOLDS_PATH, PERFORMANCE_DETAIL_PATH, performanceDetailHandler, type HoldRequestBody } from './handlers';
+import { eventSources } from './eventSource';
+import {
+  HOLDS_PATH,
+  PERFORMANCE_DETAIL_PATH,
+  performanceDetailHandler,
+  queueHandlers,
+  type HoldRequestBody,
+  type QueueRequestRecord,
+  type QueueResponses,
+} from './handlers';
 import { renderApp } from './renderApp';
 import { server } from './server';
 
@@ -75,12 +84,28 @@ export function gate() {
   return { open, opened };
 }
 
-/** 토큰을 저장하고 좌석 선택 화면을 열어 좌석이 그려질 때까지 기다린다. */
+/**
+ * 대기열(spec 6.17)을 responses로 응답하고 받은 요청을 쌓는다. 기본은 줄 서기가 바로 입장(ADMITTED), 나가기가 204다.
+ * 좌석 선택 화면은 공연 상세를 받은 뒤 줄을 서야 배치도를 그리므로(R13), 좌석 선택 화면 테스트 파일은 beforeEach에서 기본값으로 부르고
+ * 다른 응답이 필요한 테스트는 다시 부른다(나중에 더한 핸들러가 먼저 쓰인다).
+ */
+export function queueServer(responses: QueueResponses = {}) {
+  const requests: QueueRequestRecord[] = [];
+  server.use(...queueHandlers(responses, requests));
+  return {
+    requests,
+    count: (method: QueueRequestRecord['method']) => requests.filter((request) => request.method === method).length,
+  };
+}
+
+/** 토큰을 저장하고 좌석 선택 화면을 열어 좌석이 그려질 때까지 기다린다. 대기열은 queueServer로 따로 둔다. */
 export async function openPage(performance: PerformanceDetail = detail(), options: Parameters<typeof renderApp>[1] = {}) {
   saveAccessToken('token-1');
   server.use(performanceDetailHandler(performance));
   const rendered = renderApp(SEAT_PAGE_PATH, options);
   await page().findByRole('button', { name: 'A1 선택 가능' });
+  // 입장하면 배치도와 함께 좌석 알림 연결을 켠다. 연결은 그린 뒤의 effect에서 만들므로 그때까지 기다린다(대기열, #156).
+  await waitFor(() => expect(eventSources().length).toBeGreaterThan(0));
   return rendered;
 }
 

@@ -305,6 +305,14 @@ test_load_runs_k6_after_docker() {
     assert_contains "$out" "리포트: load/results/full-report.md" || return 1
   [ "$(cat "$dir/load/run.calls")" = "full" ] || fail "load-full 모드의 run.sh 호출이 full 하나가 아님: $(cat "$dir/load/run.calls")" || return 1
 
+  # load-queue: 대기열 효과 측정(run.sh queue, 수동, Issue #159). 결과 보고서 경로를 보여 준다.
+  rm -f "$dir/load/run.calls"
+  out="$(cd "$dir" && FAKE_LOAD_EXIT=99 PATH="$dir/bin:$PATH" bash scripts/verify.sh load-queue 2>&1)"; code=$?
+  assert_exit "$code" 1 "$out" &&
+    assert_contains "$out" "FAIL  load-queue" &&
+    assert_contains "$out" "리포트: load/results/queue-report.md" || return 1
+  [ "$(cat "$dir/load/run.calls")" = "queue" ] || fail "load-queue 모드의 run.sh 호출이 queue 하나가 아님: $(cat "$dir/load/run.calls")" || return 1
+
   # all: E2E 뒤에 정확성 검사(check)만 돌린다. 전체 측정(full)은 넣지 않는다. quick에는 둘 다 없다.
   rm -f "$dir/load/run.calls"
   out="$(run_verify "$dir" all)"; code=$?
@@ -340,6 +348,14 @@ test_load_full_staging_target() {
   [ ! -f "$dir/docker.calls" ] || fail "스테이징 측정인데 Docker를 확인함: $(cat "$dir/docker.calls")" || return 1
   [ "$(cat "$dir/load/run.calls")" = full ] && [ "$(cat "$dir/load/run.targets")" = staging ] ||
     fail "run.sh 호출이 full·staging이 아님: $(cat "$dir/load/run.calls") / $(cat "$dir/load/run.targets")" || return 1
+
+  # 대기열 효과 측정(load-queue)도 같다: 스테이징이면 Docker를 확인하지 않고 run.sh queue에 대상을 넘긴다(Issue #159).
+  rm -f "$dir/load/run.calls" "$dir/load/run.targets"
+  out="$(run_verify "$dir" load-queue LOAD_TARGET=staging)"; code=$?
+  assert_exit "$code" 0 "$out" && assert_contains "$out" "PASS  load-queue" || return 1
+  [ ! -f "$dir/docker.calls" ] || fail "스테이징 대기열 측정인데 Docker를 확인함: $(cat "$dir/docker.calls")" || return 1
+  [ "$(cat "$dir/load/run.calls")" = queue ] && [ "$(cat "$dir/load/run.targets")" = staging ] ||
+    fail "run.sh 호출이 queue·staging이 아님: $(cat "$dir/load/run.calls") / $(cat "$dir/load/run.targets")" || return 1
 
   # PR마다 도는 정확성 검사(load, all)는 LOAD_TARGET이 있어도 늘 이 체크아웃의 임시 환경에서 돈다. 공유 서버에 걸지 않는다.
   rm -f "$dir/load/run.calls" "$dir/load/run.targets"
@@ -508,6 +524,15 @@ test_load_runner_staging_target() {
     assert_contains "$(cat "$dir/k6.args")" "TARGET=staging" &&
     assert_contains "$(cat "$dir/k6.args")" "load/full.js" || return 1
 
+  # 대기열 효과 측정(queue)도 스테이징이면 백엔드를 띄우지 않고 그 주소로 queue.js를 돌린다(Issue #159).
+  rm -f "$dir/k6.args"
+  out="$(run_load "$dir" queue K6="$dir/bin/k6" LOAD_TARGET=staging)"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  [ ! -f "$dir/backend/gradlew.args" ] || fail "스테이징 대기열 측정인데 백엔드를 띄움: $(cat "$dir/backend/gradlew.args")" || return 1
+  assert_contains "$(cat "$dir/k6.args")" "BASE_URL=https://staging.curtain-call.cloud" &&
+    assert_contains "$(cat "$dir/k6.args")" "TARGET=staging" &&
+    assert_contains "$(cat "$dir/k6.args")" "load/queue.js" || return 1
+
   # 스테이징이 응답하지 않으면 k6를 돌리지 않고 실패한다.
   rm -f "$dir/k6.args"
   out="$(run_load "$dir" full K6="$dir/bin/k6" LOAD_TARGET=staging FAKE_STAGING_DOWN=1)"; code=$?
@@ -526,12 +551,14 @@ test_load_runner_rejects_other_targets() {
   local dir out code target
   dir="$(new_load_repo load-targets)"
   # 대상은 임시 환경(local)과 스테이징 둘뿐이다. 운영 주소나 그 밖의 값, 주소 직접 입력은 받지 않는다(운영에는 부하를 걸지 않는다, 결정 0554).
-  for target in production prod curtain-call.cloud https://curtain-call.cloud https://staging.curtain-call.cloud http://127.0.0.1:8080 STAGING; do
-    rm -f "$dir/k6.args" "$dir/curl.log"
-    out="$(run_load "$dir" full K6="$dir/bin/k6" LOAD_TARGET="$target")"; code=$?
-    assert_exit "$code" 2 "$out" && assert_contains "$out" "LOAD_TARGET" || return 1
-    [ ! -f "$dir/k6.args" ] && [ ! -f "$dir/backend/gradlew.args" ] && [ ! -s "$dir/curl.log" ] ||
-      fail "받지 않는 대상(${target})인데 백엔드·k6·curl을 부름" || return 1
+  for mode in full queue; do
+    for target in production prod curtain-call.cloud https://curtain-call.cloud https://staging.curtain-call.cloud http://127.0.0.1:8080 STAGING; do
+      rm -f "$dir/k6.args" "$dir/curl.log"
+      out="$(run_load "$dir" "$mode" K6="$dir/bin/k6" LOAD_TARGET="$target")"; code=$?
+      assert_exit "$code" 2 "$out" && assert_contains "$out" "LOAD_TARGET" || return 1
+      [ ! -f "$dir/k6.args" ] && [ ! -f "$dir/backend/gradlew.args" ] && [ ! -s "$dir/curl.log" ] ||
+        fail "받지 않는 대상(${mode}, ${target})인데 백엔드·k6·curl을 부름" || return 1
+    done
   done
   # PR마다 도는 정확성 검사(check)는 스테이징에 걸지 않는다.
   out="$(run_load "$dir" check K6="$dir/bin/k6" LOAD_TARGET=staging)"; code=$?
@@ -1301,14 +1328,14 @@ EOF
 test_prod_compose_waits_for_db_and_opens_only_web() {
   local svc block deps
   [ -f "$COMPOSE_PROD" ] || fail "deploy/compose.prod.yaml이 없음" || return 1
-  for svc in db backend web; do
+  for svc in db redis backend web; do
     block="$(yaml_block "$COMPOSE_PROD" 2 "$svc")"
     [ -n "$block" ] || fail "서비스 ${svc}가 없음" || return 1
     # 시작에 실패하거나 메모리가 모자라 끝나도 다시 띄운다(결정 0214).
     printf '%s\n' "$block" | grep -qE '^    restart:[[:space:]]*(unless-stopped|always)[[:space:]]*$' ||
       fail "${svc}에 재시작 정책(unless-stopped 또는 always)이 없음" || return 1
     if [ "$svc" != web ] && printf '%s\n' "$block" | grep -qE '^    (ports|network_mode):'; then
-      fail "${svc}가 바깥에 포트를 연다(백엔드·DB는 열지 않는다, 결정 0210)"
+      fail "${svc}가 바깥에 포트를 연다(백엔드·DB·Redis는 열지 않는다, 결정 0210·0612)"
       return 1
     fi
   done
@@ -1332,6 +1359,34 @@ test_prod_compose_waits_for_db_and_opens_only_web() {
     fail "CURTAINCALL_ENVIRONMENT를 web 밖에서도 씀"
     return 1
   fi
+}
+
+test_prod_compose_runs_redis_for_queue() {
+  local block deps cmd
+  [ -f "$COMPOSE_PROD" ] || fail "deploy/compose.prod.yaml이 없음" || return 1
+  block="$(yaml_block "$COMPOSE_PROD" 2 redis | grep -vE '^[[:space:]]*#')"
+  [ -n "$block" ] || fail "서비스 redis가 없음(대기열 저장소, 결정 0612)" || return 1
+  # 판과 다이제스트로 고정한다(DB 이미지와 같은 방식). 서버가 Docker Hub에서 받는다.
+  printf '%s\n' "$block" | grep -qE '^    image:[[:space:]]*redis:[0-9]+\.[0-9]+\.[0-9]+[^@[:space:]]*@sha256:[0-9a-f]{64}[[:space:]]*$' ||
+    fail "redis 이미지가 판과 다이제스트로 고정돼 있지 않음" || return 1
+  # 다시 시작해도 줄과 입장을 남긴다(AOF, 1초마다 기록, 데이터 폴더는 볼륨). 메모리 64MB, 넘치면 내보내지 않고 쓰기를 거절한다(결정 0610의 6번·0612).
+  cmd="$(printf '%s\n' "$block" | grep -E '^    command:')"
+  for want in '--appendonly yes' '--appendfsync everysec' '--maxmemory 64mb' '--maxmemory-policy noeviction'; do
+    printf '%s\n' "$cmd" | tr -d '[]",' | tr -s ' ' | grep -qF -- "$want" || fail "redis command에 '${want}'가 없음" || return 1
+  done
+  printf '%s\n' "$block" | grep -qE '^      - redis-data:/data[[:space:]]*$' || fail "redis의 데이터 폴더(/data)가 볼륨 redis-data에 있지 않음" || return 1
+  grep -qE '^  redis-data:' "$COMPOSE_PROD" || fail "볼륨 redis-data가 정의돼 있지 않음" || return 1
+  # 비밀번호를 두지 않는다(사람이 정함, 결정 0610의 10번). 내부 망에만 있고 포트를 열지 않는다(위 시험).
+  if printf '%s\n' "$block" | grep -qiE 'requirepass|REDIS_PASSWORD'; then
+    fail "redis에 비밀번호를 둔다(두지 않기로 했다, 결정 0610의 10번)"
+    return 1
+  fi
+  printf '%s\n' "$block" | grep -qE 'redis-cli.*ping' || fail "redis의 상태 확인이 redis-cli ping이 아님" || return 1
+  printf '%s\n' "$block" | grep -qE '^    logging:[[:space:]]*\*logging[[:space:]]*$' || fail "redis 로그가 10MB × 3개 설정(*logging)을 쓰지 않음" || return 1
+  # 백엔드는 Redis 상태 확인이 통과한 뒤 시작한다.
+  deps="$(yaml_block "$COMPOSE_PROD" 2 backend | awk '/^    depends_on:/ { d = 1; next } d && /^    [^ ]/ { exit } d')"
+  printf '%s\n' "$deps" | grep -A2 -E '^      redis:' | grep -qE 'condition:[[:space:]]*service_healthy' ||
+    fail "backend가 redis의 service_healthy를 기다리지 않음" || return 1
 }
 
 test_prod_compose_passes_toss_keys_only_to_backend() {
@@ -1883,15 +1938,15 @@ run_test "verify.sh: 실패 상세에 로그 앞쪽의 첫 오류 줄을 줄 번
 run_test "verify.sh: E2E는 개발 DB를 띄우지 않고 Docker 확인·프론트엔드 의존성·타입 검사 뒤 Playwright를 돌리며, 실패하면 리포트 경로를 보여 준다" test_e2e_runs_playwright_without_dev_db
 run_test "verify.sh: 전체 검증은 하네스 테스트를 실행하고, 실패하면 전체를 실패로 본다" test_all_runs_harness_tests
 run_test "verify.sh: mutation은 Docker 확인 뒤 백엔드 PIT만 돌리고 실패하면 리포트 경로를 보여 주며, all·quick에는 PIT가 없다" test_mutation_runs_pit_only
-run_test "verify.sh: load는 Docker 확인 뒤 k6 정확성 검사(run.sh check)를, load-full은 전체 측정(run.sh full)을 돌리고, all은 E2E 뒤에 정확성 검사만 넣으며(앞 단계 실패면 건너뜀) quick에는 없다" test_load_runs_k6_after_docker
-run_test "verify.sh: load-full의 대상이 스테이징이면 Docker를 확인하지 않고 run.sh full에 대상을 넘기며, 정확성 검사(load, all)에는 대상을 넘기지 않는다" test_load_full_staging_target
+run_test "verify.sh: load는 Docker 확인 뒤 k6 정확성 검사(run.sh check)를, load-full은 전체 측정(run.sh full)을, load-queue는 대기열 효과 측정(run.sh queue)을 돌리고, all은 E2E 뒤에 정확성 검사만 넣으며(앞 단계 실패면 건너뜀) quick에는 없다" test_load_runs_k6_after_docker
+run_test "verify.sh: load-full·load-queue의 대상이 스테이징이면 Docker를 확인하지 않고 run.sh full·queue에 대상을 넘기며, 정확성 검사(load, all)에는 대상을 넘기지 않는다" test_load_full_staging_target
 run_test "verify.sh: 색을 켜는 환경(CI, FORCE_COLOR)에서도 단계 명령에 NO_COLOR=1만 넘겨(FORCE_COLOR는 지움) 로그에 색 코드를 남기지 않는다" test_steps_run_without_color
 run_test "부하 실행기: 이 체크아웃의 백엔드를 bootE2eRun으로 127.0.0.1의 빈 포트(또는 준 포트)에 띄우고, 그 주소로 k6(check.js·full.js)를 사용 통계 없이 돌린 뒤 백엔드를 내린다" test_load_runner_starts_backend_and_runs_k6
 run_test "부하 실행기: k6의 종료 코드(임계값 실패 99)를 그대로 돌려주고 백엔드를 내린다" test_load_runner_returns_k6_exit_and_stops_backend
 run_test "부하 실행기: 백엔드가 뜨지 못하면 k6를 돌리지 않고 로그 끝을 보여 주며 실패한다" test_load_runner_fails_fast_when_backend_does_not_start
 run_test "부하 실행기: 받은 k6의 SHA-256이 고정값과 다르면 쓰지 않고 캐시에 넣지 않으며 백엔드도 띄우지 않는다" test_load_runner_rejects_k6_with_bad_checksum
-run_test "부하 실행기: 전체 측정의 대상이 스테이징이면 백엔드를 띄우지 않고 스테이징 API를 확인한 뒤 그 주소로 full.js를 돌리며, 응답이 없으면 k6를 돌리지 않는다" test_load_runner_staging_target
-run_test "부하 실행기: 대상은 임시 환경(local)과 스테이징만 받는다. 운영 주소·그 밖의 값과 정확성 검사의 스테이징 대상은 거절하고, 실행기에 운영 주소가 없다" test_load_runner_rejects_other_targets
+run_test "부하 실행기: 전체 측정·대기열 측정의 대상이 스테이징이면 백엔드를 띄우지 않고 스테이징 API를 확인한 뒤 그 주소로 full.js·queue.js를 돌리며, 응답이 없으면 k6를 돌리지 않는다" test_load_runner_staging_target
+run_test "부하 실행기: 대상은 임시 환경(local)과 스테이징만 받는다(전체 측정·대기열 측정). 운영 주소·그 밖의 값과 정확성 검사의 스테이징 대상은 거절하고, 실행기에 운영 주소가 없다" test_load_runner_rejects_other_targets
 run_test "Stop 훅: settings.json에 등록돼 있고 훅 스크립트를 실행할 수 있다" test_hook_registered
 run_test "Stop 훅: verify.sh가 통과하면 아무것도 출력하지 않고 멈춤을 허용한다" test_hook_passes_silently
 run_test "Stop 훅: verify.sh가 실패하면 종료 코드 2로 멈춤을 막고 결과를 에이전트에게 준다" test_hook_blocks_on_failure
@@ -1926,6 +1981,7 @@ run_test "배포 잡: CD에서 verify가 통과한 뒤 운영(deploy)은 main pu
 run_test "배포 잡: 운영과 스테이징 배포 잡은 대상(DEPLOY_TARGET) 한 줄 말고 단계가 같다" test_deploy_jobs_same_steps
 run_test "배포 잡: 비밀값과 환경 변수는 CD 워크플로의 두 배포 잡에서만 쓴다(검증 잡과 다른 워크플로는 쓰지 않는다)" test_secrets_only_in_deploy_job
 run_test "운영 Compose: 백엔드는 DB 상태 확인(pg_isready)을 기다리고, 모두 재시작 정책이 있으며, 바깥에는 웹(80·443)만 열고, 서버 종류(없으면 production)는 웹만 받는다" test_prod_compose_waits_for_db_and_opens_only_web
+run_test "운영 Compose: 대기열 Redis는 판·다이제스트 고정, AOF(1초마다)·64MB·쓰기 거절, 데이터 볼륨, 비밀번호 없음, 상태 확인과 로그 제한이 있고, 백엔드는 그 상태 확인을 기다린다" test_prod_compose_runs_redis_for_queue
 run_test "운영 Compose: 토스 테스트 키 둘은 백엔드에만 서버 .env에서 넘기고(기본값 없음), 없으면 문서 위치를 알리며 멈춘다" test_prod_compose_passes_toss_keys_only_to_backend
 run_test "서버 준비 스크립트: 새 .env에는 도메인·서버 종류·무작위 비밀값만 쓰고(토스 키 줄 없음, 600) 값은 출력하지 않으며, 토스 키 두 이름을 알린다. 다시 실행해도 그대로다" test_setup_server_creates_env_without_toss_keys
 run_test "서버 준비 스크립트: 다시 실행하면 도메인만 제자리에서 바꾸고 비밀값·사람이 더한 토스 키는 한 바이트도 바꾸지 않으며, 키가 다 있으면 알리지 않는다" test_setup_server_rerun_keeps_secrets_and_toss_keys

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 커튼콜 검증 스크립트: 모든 검증의 단일 진입점
 #
-# 사용법: ./scripts/verify.sh [quick|harness|backend|frontend|e2e|load|mutation|load-full|all]
+# 사용법: ./scripts/verify.sh [quick|harness|backend|frontend|e2e|load|mutation|load-full|load-queue|all]
 #   quick     백엔드 단위 테스트 + 프론트엔드 테스트 (작업 중 수시로, Stop 훅)
 #   harness   검증 스크립트와 Stop 훅 자체 테스트 (scripts/harness.test.sh)
 #   backend   백엔드 단위·통합 테스트, 빌드, 커버리지
@@ -11,6 +11,7 @@
 #   mutation  백엔드 규칙 코드의 뮤테이션 테스트(PIT, 이 Mac 15분 남짓·CI 20분 남짓). 점수가 기준값보다 낮으면 실패한다. all·quick에는 넣지 않는다(결정 0202)
 #   load-full k6 전체 측정(수동, 5분 남짓). 정합성이 깨지면 실패하고 지연 시간은 기록만 한다. all·quick에는 넣지 않는다(결정 0312)
 #             대상은 LOAD_TARGET: local(기본, 이 체크아웃의 백엔드·임시 DB) 또는 staging(스테이징 서버, Issue #143)
+#   load-queue k6 대기열 효과 측정(수동, 몇 분, Issue #159). 정확성(입장 인원 초과 등)이 깨지면 실패하고 나머지는 기록만 한다. 대상은 load-full과 같다
 #   all       harness → backend → frontend → e2e → load (기본값, PR 전에 반드시 통과)
 #
 # - 단계별 전체 로그는 .verify-logs/<단계>.log 에 남는다.
@@ -140,18 +141,18 @@ frontend_all() {
 }
 
 # k6 부하 테스트(load/run.sh)는 이 체크아웃의 백엔드를 임시 DB와 함께 띄우므로 백엔드와 Docker가 필요하다(결정 0311).
-# 전체 측정(full)은 LOAD_TARGET=staging이면 스테이징 서버에 건다(Issue #143). 백엔드를 띄우지 않으므로 Docker를 확인하지 않는다.
+# 전체 측정(full)과 대기열 측정(queue)은 LOAD_TARGET=staging이면 스테이징 서버에 건다(Issue #143·#159). 백엔드를 띄우지 않으므로 Docker를 확인하지 않는다.
 # 정확성 검사(check, PR CI와 전체 검증)는 LOAD_TARGET과 관계없이 늘 임시 환경에서 돈다. 받지 않는 대상은 run.sh가 거절한다.
 # load_step <단계 이름> <run.sh 모드> <리포트 경로>
 load_step() {
   area_ready load load/run.sh || return 0
   area_ready load backend/gradlew || return 0
-  if [ "$2" = full ] && [ "${LOAD_TARGET:-}" = staging ]; then
+  if [ "$2" != check ] && [ "${LOAD_TARGET:-}" = staging ]; then
     run_step "$1" load "$3" bash run.sh "$2"
     return
   fi
   run_step load-docker . "-" docker info || return 1
-  if [ "$2" = full ]; then
+  if [ "$2" != check ]; then
     run_step "$1" load "$3" bash run.sh "$2"
   else
     run_step "$1" load "$3" env -u LOAD_TARGET bash run.sh "$2"
@@ -170,9 +171,9 @@ e2e_all() {
 }
 
 case "$MODE" in
-  quick|harness|backend|frontend|e2e|load|mutation|load-full|all) ;;
+  quick|harness|backend|frontend|e2e|load|mutation|load-full|load-queue|all) ;;
   *)
-    echo "사용법: $0 [quick|harness|backend|frontend|e2e|load|mutation|load-full|all]" >&2
+    echo "사용법: $0 [quick|harness|backend|frontend|e2e|load|mutation|load-full|load-queue|all]" >&2
     exit 2
     ;;
 esac
@@ -204,6 +205,9 @@ case "$MODE" in
     ;;
   load-full)
     load_step load-full full "load/results/full-report.md (백엔드 로그: load/results/full-backend.log)"
+    ;;
+  load-queue)
+    load_step load-queue queue "load/results/queue-report.md (백엔드 로그: load/results/queue-backend.log)"
     ;;
   all)
     harness_all

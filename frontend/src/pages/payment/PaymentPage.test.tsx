@@ -26,14 +26,16 @@ import {
   performanceDetailHandler,
   preparePaymentHandler,
   problem,
+  queueHandlers,
   reservationsHandler,
+  type QueueRequestRecord,
   worksHandler,
   type PaymentRequestRecord,
 } from '../../test/handlers';
 import { expectDecorativePoster, posterIn } from '../../test/poster';
 import { renderApp } from '../../test/renderApp';
 import { TOSS_LOAD_TIMEOUT_MS } from './tossCheckout';
-import { server } from '../../test/server';
+import { server, settleRequests } from '../../test/server';
 
 // 토스 결제창 SDK(npm @tosspayments/tosspayments-sdk)는 흉내 낸다. 실제 토스 스크립트를 불러오지 않는다(결정 0573).
 const toss = vi.hoisted(() => ({
@@ -44,6 +46,8 @@ const toss = vi.hoisted(() => ({
 vi.mock('@tosspayments/tosspayments-sdk', () => ({ ANONYMOUS: '@@ANONYMOUS', loadTossPayments: toss.loadTossPayments }));
 
 beforeEach(() => {
+  // 좌석 선택 화면은 줄을 서고(spec 7.2), 결제 화면은 떠날 때 줄을 나간다(spec 7.3). 대기열은 바로 입장, 나가기는 204로 둔다.
+  server.use(...queueHandlers());
   toss.loadTossPayments.mockReset().mockImplementation(() => Promise.resolve({ payment: toss.payment }));
   toss.payment.mockReset().mockImplementation(() => ({ requestPayment: toss.requestPayment }));
   // Redirect 방식의 결제창은 돌아올 주소로 페이지를 옮기므로, 열린 동안 약속이 끝나지 않는 것으로 흉내 낸다.
@@ -1183,6 +1187,123 @@ describe('결제 화면: 떠날 때 선점 해제', () => {
 
     expect(released).toEqual([]);
     expect(payButton()).toBeEnabled();
+  });
+});
+
+describe('결제 화면: 떠날 때 입장 반납(R12)', () => {
+  /** 선점 해제와 대기열 나가기를 받은 순서대로 쌓는다. 토큰 없이 오면 401이고 쌓지 않는다. */
+  function leaves() {
+    const log: string[] = [];
+    server.use(
+      http.delete(HOLD_PATH, ({ request, params }) => {
+        if (request.headers.get('Authorization') === null) return problem(401, 'AUTH_REQUIRED');
+        log.push(`release ${String(params.holdId)}`);
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.delete('/api/performances/:performanceId/queue', ({ request, params }) => {
+        if (request.headers.get('Authorization') === null) return problem(401, 'AUTH_REQUIRED');
+        log.push(`leave ${String(params.performanceId)}`);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    return log;
+  }
+
+  it.each([
+    ['내 예매', '/reservations', '내 예매'],
+    ['커튼콜', '/', '공연 목록'],
+  ])('R12: 헤더의 "%s"로 떠나면 선점 해제 뒤 그 공연(선점의 공연)의 대기열 나가기를 보낸다', async (link, path, title) => {
+    server.use(reservationsHandler([]), worksHandler([]));
+    const log = leaves();
+    const { router, user } = await openPage();
+
+    await user.click(header().getByRole('link', { name: link }));
+
+    await screen.findByRole('heading', { level: 1, name: title });
+    expect(router.state.location.pathname).toBe(path);
+    await waitFor(() => expect(log).toEqual(['release 31', 'leave 7']));
+  });
+
+  it('R12·R7: 409 PERFORMANCE_STARTED 뒤 "공연 목록" 링크로 떠나도 해제 뒤 나가기를 보낸다', async () => {
+    server.use(worksHandler([]));
+    prepares(() => problem(409, 'PERFORMANCE_STARTED'));
+    const log = leaves();
+    const { user } = await openPage();
+    await user.click(payButton());
+
+    await user.click(await page().findByRole('link', { name: '공연 목록' }));
+
+    await screen.findByRole('heading', { level: 1, name: '공연 목록' });
+    await waitFor(() => expect(log).toEqual(['release 31', 'leave 7']));
+  });
+
+  it('R12: 로그아웃하면 선점 해제와 대기열 나가기를 토큰을 지우기 전에(토큰을 붙여) 보내고 공연 목록으로 간다', async () => {
+    server.use(worksHandler([]));
+    const log = leaves();
+    const { router, user } = await openPage();
+
+    await user.click(header().getByRole('button', { name: '로그아웃' }));
+
+    await screen.findByRole('heading', { level: 1, name: '공연 목록' });
+    expect(router.state.location.pathname).toBe('/');
+    expect(getAccessToken()).toBeNull();
+    await waitFor(() => expect(log).toEqual(['release 31', 'leave 7']));
+  });
+
+  it('R12: "뒤로 가기"로 좌석 선택 화면에 돌아가면 선점만 해제하고 나가기는 보내지 않으며, 줄 서기가 ADMITTED라 다시 기다리지 않고 배치도를 본다', async () => {
+    const log = leaves();
+    const queue: QueueRequestRecord[] = [];
+    server.use(...queueHandlers({}, queue));
+    const { router, user } = await arriveFromSeatSelect();
+
+    await user.click(backButton());
+
+    await page().findByRole('button', { name: 'A1 선택 가능' });
+    expect(router.state.location.pathname).toBe(SEAT_PATH);
+    expect(page().getByText('입장 후 5분 안에 좌석을 선택해 주세요.')).toBeInTheDocument();
+    expect(page().queryByText('입장을 기다리고 있습니다')).not.toBeInTheDocument();
+    expect(log).toEqual(['release 31']);
+    expect(queue.map((request) => request.method)).toEqual(['POST', 'POST']);
+  });
+
+  it('R12: 브라우저 뒤로가기로 좌석 선택 화면에 돌아가도 나가기를 보내지 않는다', async () => {
+    server.use(performanceDetailHandler(aPerformanceDetail({ ...performance, seats: [aSeat()] })));
+    const log = leaves();
+    const { router } = await openPage([SEAT_PATH, PAGE_PATH]);
+
+    await act(() => router.navigate(-1));
+
+    await page().findByRole('button', { name: 'A1 선택 가능' });
+    await act(() => settleRequests());
+    expect(log).toEqual(['release 31']);
+  });
+
+  it('R12: 결제가 승인된 뒤 "내 예매"로 가면 나가기를 보내지 않는다(서버가 이미 반납했다)', async () => {
+    server.use(reservationsHandler([]));
+    const log = leaves();
+    confirms(() => HttpResponse.json(approved, { status: 201 }));
+    const { user } = await openPage(SUCCESS_PATH);
+    await page().findByRole('heading', { level: 1, name: '예매 완료' });
+
+    await user.click(page().getByRole('link', { name: '내 예매' }));
+
+    await screen.findByRole('heading', { level: 1, name: '내 예매' });
+    await act(() => settleRequests());
+    expect(log).toEqual([]);
+  });
+
+  it('R12: 선점을 불러오지 못해(404) 공연을 모르면 해제만 보내고 나가기는 보내지 않는다', async () => {
+    server.use(reservationsHandler([]), holdHandler(hold({ id: 99 })));
+    const log = leaves();
+    saveAccessToken('token-1');
+    const { user } = renderApp(PAGE_PATH);
+    await page().findByRole('alert');
+
+    await user.click(page().getByRole('link', { name: '내 예매' }));
+
+    await screen.findByRole('heading', { level: 1, name: '내 예매' });
+    await act(() => settleRequests());
+    expect(log).toEqual(['release 31']);
   });
 });
 
