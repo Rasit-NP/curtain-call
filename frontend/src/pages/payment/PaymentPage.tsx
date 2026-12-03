@@ -4,6 +4,7 @@ import { errorMessage, isShownOnScreen } from '../../api/errorMessages';
 import { ApiError, NO_RESPONSE, type ApiErrorCode } from '../../api/errors';
 import { getHold, releaseHoldOnLeave } from '../../api/holds';
 import { confirmPayment, preparePayment } from '../../api/payments';
+import { leaveQueueOnLeave } from '../../api/queue';
 import type { Hold, PaymentConfirmRequest, PaymentPreparation, PaymentResult, PerformanceSummary, SeatRef } from '../../api/types';
 import { getAccessToken } from '../../auth/tokenStorage';
 import { Button } from '../../components/Button';
@@ -68,6 +69,8 @@ const UNKNOWN_RESULT_CODES: ReadonlySet<ApiErrorCode> = new Set(['PAYMENT_GATEWA
  * - 결제가 승인되기 전에 앱 안의 다른 화면으로 가면 선점을 해제한 뒤 이동한다. 떠나는지는 라우터 이동(useBlocker, 경로가 바뀔 때만)과
  *   로그아웃 확인(registerLeaveGuard)으로 판단한다. 결제창으로 오가는 것(쿼리만 바뀜, 토스로의 페이지 이동)은 떠나는 것이 아니다.
  *   useEffect 정리 함수로 판단하면 StrictMode에서 들어오자마자 해제된다.
+ * - 결제 화면에 있는 동안에도 그 공연의 입장은 그대로다(R12). 그 공연의 좌석 선택 화면이 아닌 곳으로 떠나면(로그아웃 포함) 해제 뒤 대기열 나가기도 보낸다.
+ *   좌석 선택 화면으로 돌아가면 입장 5분 안에는 다시 기다리지 않는다. 결제가 승인되면 서버가 반납하므로 보내지 않는다(spec 7.3 '입장 반납').
  * - 401 AUTH_REQUIRED는 따로 처리하지 않고 공통 처리에 맡긴다(결정 0043). 그때는 토큰이 지워져 해제하지 않고,
  *   로그인 화면은 결과가 붙은 주소 그대로 돌려보내 다시 로그인하면 같은 값으로 승인을 다시 보낸다.
  */
@@ -101,6 +104,8 @@ function PaymentPage({ holdId }: { holdId: string }) {
   const leavingRef = useRef(false);
   // 결제가 승인됐거나 해제를 마쳤다. 그 뒤의 이동은 막지 않는다.
   const settledRef = useRef(false);
+  // 불러온 선점의 공연 번호. 떠날 때 그 공연의 대기열을 나간다. 불러오지 못했으면 모르므로 보내지 않는다.
+  const performanceIdRef = useRef<number | null>(null);
   // 들어올 때의 결제창 결과를 처리했다. StrictMode가 effect를 한 번 더 실행해도 승인을 한 번만 보낸다(spec 7.3 '구현 주의').
   const handledEntry = useRef(false);
   const [, setFatal] = useState<null>(null);
@@ -149,21 +154,31 @@ function PaymentPage({ holdId }: { holdId: string }) {
     if (code === 'PERFORMANCE_STARTED') setStarted(true);
   }
 
+  useEffect(() => {
+    if (state.status === 'success') performanceIdRef.current = state.data.performance.id;
+  }, [state]);
+
   /**
    * 화면을 떠나기 전에 부른다. 떠나도 되면 true, 지금은 떠나면 안 되면 false다(결정 0131).
+   * nextPath는 가려는 경로다(로그아웃이면 없다). 그 공연의 좌석 선택 화면이 아니면 해제 뒤 대기열 나가기를 보낸다(응답은 기다리지 않는다).
    * - 결제가 승인됐거나 해제를 마쳤으면, 또는 저장된 토큰이 없으면(AUTH_REQUIRED, 로그아웃 뒤) 해제 없이 떠난다.
    * - 결제 준비·승인 요청 중이거나 이미 해제 중이면 떠나지 않는다. 결제와 해제가 경쟁하지 않고 사용자가 결과를 보고 떠나게 한다.
    * - 그 밖에는 해제를 보내고 응답(또는 실패)을 받은 뒤 떠난다. 그동안 '결제하기'를 막는다.
    */
-  const releaseBeforeLeaving = useCallback(async (): Promise<boolean> => {
-    if (settledRef.current || getAccessToken() === null) return true;
-    if (payingRef.current || leavingRef.current) return false;
-    leavingRef.current = true;
-    setLeaving(true);
-    await releaseHoldOnLeave(holdId);
-    settledRef.current = true;
-    return true;
-  }, [holdId]);
+  const releaseBeforeLeaving = useCallback(
+    async (nextPath?: string): Promise<boolean> => {
+      if (settledRef.current || getAccessToken() === null) return true;
+      if (payingRef.current || leavingRef.current) return false;
+      leavingRef.current = true;
+      setLeaving(true);
+      await releaseHoldOnLeave(holdId);
+      const performanceId = performanceIdRef.current;
+      if (performanceId !== null && nextPath !== performancePath(performanceId)) leaveQueueOnLeave(performanceId);
+      settledRef.current = true;
+      return true;
+    },
+    [holdId],
+  );
 
   // 라우터 이동(뒤로가기, 링크, 헤더 메뉴, '뒤로 가기')은 막아 두고 releaseBeforeLeaving으로 판단한다.
   // 같은 화면 안의 이동(경로가 같음: 결제창 결과 붙이기·지우기)과 해제가 필요 없는 이동은 막지 않는다.
@@ -183,7 +198,7 @@ function PaymentPage({ holdId }: { holdId: string }) {
   useEffect(() => {
     if (blocker.state !== 'blocked' || handlingBlock.current) return;
     handlingBlock.current = true;
-    void releaseBeforeLeaving().then((ok) => {
+    void releaseBeforeLeaving(blocker.location.pathname).then((ok) => {
       handlingBlock.current = false;
       // 기다리는 동안 다른 이동(예: AUTH_REQUIRED 공통 처리)이 이 막음을 풀었을 수 있으므로 지금 막음을 다시 본다.
       const current = blockerRef.current;
@@ -194,7 +209,7 @@ function PaymentPage({ holdId }: { holdId: string }) {
   }, [blocker, releaseBeforeLeaving]);
 
   // 로그아웃은 토큰을 지운 뒤 이동하므로, 토큰을 지우기 전에 이 화면에 먼저 묻는다(spec 7.8).
-  useEffect(() => registerLeaveGuard(releaseBeforeLeaving), [releaseBeforeLeaving]);
+  useEffect(() => registerLeaveGuard(() => releaseBeforeLeaving()), [releaseBeforeLeaving]);
 
   /** '결제하기': 결제 준비(새 주문) → gateway에 따라 토스 결제창 또는 가짜 결제창(spec 7.3). */
   async function pay(hold: Hold) {
