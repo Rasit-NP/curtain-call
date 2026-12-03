@@ -50,11 +50,10 @@
 - 좌석 선택 화면은 공연 상세를 받은 뒤 대기열에 줄을 서고(`src/api/queue.ts`, spec 6.17·7.2, R12·R13) 입장(`ADMITTED`)해야 배치도를 그리고 좌석 알림에 연결한다.
   줄 서기·3초마다 순서 확인(앞 응답 뒤, 탭이 보이면 바로)은 `src/pages/seat/useQueue.ts`, 대기 표시(7.13)는 `QueueDisplay.tsx`, 입장이 끝난 선점 거절과 '다시 줄 서기'는 `seatScreen.ts`의 `admissionEnded`다(결정 0631).
   앱 안의 다른 화면으로 떠나면(결제 화면으로 가는 것 빼고) `useBlocker`로 막았다 곧바로 이동하고 나가기(`DELETE`, `keepalive`, 응답을 기다리지 않음)를 보낸다. 로그아웃은 `registerLeaveGuard`로 토큰을 지우기 전에 보낸다.
-  줄 서기 응답 전이면 나가기는 그 응답 뒤에, 떠나는 순간 잡아 둔 토큰으로 보낸다(`useQueue.joinSettled`, `leaveQueueOnLeave(id, token)`). 로그아웃은 기다리지 않는다.
-  나가기와 줄 서기의 401은 토큰만 지우고(`redirectOnAuthRequired: false`) 줄 서기는 아직 그 화면이면 화면이 로그인 화면으로 보낸다. 그렇게 지운 토큰으로 이미 보낸 다른 요청의 401은
-  `authRequired.ts`가 기억해 지금처럼 로그인 화면으로 보낸다(결정 0632·0633).
+  나가기는 떠나는 순간 잡아 둔 토큰으로 곧바로 보내고, 줄 서기 응답 전이었으면 그 응답 뒤에 한 번 더 보낸다(`useQueue.leave`, `leaveQueueOnLeave(id, token)`, 결정 0633·0634). 로그아웃은 기다리지 않는다.
   결제 화면은 해제 뒤 그 공연의 좌석 선택 화면이 아닌 곳으로 가면 나가기를 보낸다. 작품 화면의 시간 링크는 '대기 취소'가 돌아갈 수 있게 `FROM_WORK_STATE`를 담는다.
-- `401 AUTH_REQUIRED`를 받으면 저장된 토큰을 지우고 로그인 화면으로 보낸다.
+- `401 AUTH_REQUIRED`를 받으면 저장된 토큰을 지우고, 지금 화면이 로그인이 필요한 화면(가드 `RequireAuth` 라우트의 handle `REQUIRES_LOGIN`)이면 로그인 화면으로 보낸다.
+  로그인이 필요 없는 화면이면 옮기지 않는다(떠난 화면이 보낸 요청의 늦은 응답, `AuthRequiredRedirect`, 결정 0634).
   로그인 실패(`401 INVALID_CREDENTIALS`)에는 적용하지 않고, 로그인 화면에 안내 문구만 보여 준다(`docs/spec.md`).
 
 ## 인증 토큰

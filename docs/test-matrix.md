@@ -1001,9 +1001,9 @@ R1~R13에 직접 속하지 않지만 명세에 정한 동작이다. 테스트 �
 | 대기열과 입장(7.2, #156) | 기다리다 입장해 다시 불러온 공연 상세가 그 밖의 오류면 처음 불러온 좌석으로 배치도를 열고 좌석 알림의 맞추기에 맡기며, 409면 시작한 공연으로 막는다(결정 0630의 3번) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
 | 대기 표시(7.13, #156) | '대기 취소'는 작품 화면의 시간 버튼으로 왔거나 로그인을 거쳐 왔어도 작품 화면으로 돌아간다(결정 0630의 4번) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
 | 대기열과 입장(7.2, #156) | 좌석이 하나도 없는 공연과 공연 상세가 오류인 공연은 줄을 서지 않고, 떠날 때 나가기도 보내지 않는다(결정 0631) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
-| 떠날 때의 반납(7.2, 7.8, #156) | 줄 서기 응답 전에 떠나면 이동은 곧바로 하고 나가기는 줄 서기 응답 뒤에 떠난 순간의 토큰으로 보내며, 로그아웃은 기다리지 않고 토큰을 지운다. 떠난 뒤 새 화면에서 로그아웃해도 나가기가 간다(결정 0632의 2번, 0633의 1·2번) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`, `frontend/src/api/queue.test.ts`) |
-| 떠날 때의 반납(3.3, 7.2, #156) | 나가기가 401 AUTH_REQUIRED면 토큰만 지우고 로그인 화면으로 보내지 않는다. 순서 확인의 401은 지금처럼 로그인 화면이다(결정 0632의 3번) | 프론트 | 작성(`frontend/src/api/queue.test.ts`, `frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
-| 떠날 때의 반납(3.3, 7.2, #156) | 로그인이 만료된 채 '내 예매'로 떠나면 나가기의 401은 화면을 옮기지 않지만 내 예매 요청의 401은 로그인 화면으로 보내 빈 화면에 남지 않고, 응답 전에 떠난 줄 서기의 401은 고른 화면에 둔다(결정 0633의 3·4번) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`, `frontend/src/api/queue.test.ts`) |
+| 떠날 때의 반납(7.2, 7.8, #156) | 줄 서기 응답 전에 떠나면 이동은 곧바로 하고 나가기를 바로 한 번, 줄 서기 응답 뒤에 한 번 더 떠난 순간의 토큰으로 보내며(줄 서기가 401이면 두 번째 없음), 로그아웃은 기다리지 않고 토큰을 지운다(결정 0633·0634) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`, `frontend/src/api/queue.test.ts`) |
+| 떠날 때의 반납(3.3, 7.2, #156) | 공연 목록으로 떠난 뒤 나가기·줄 서기·순서 확인이 401이면 공연 목록에 그대로 있고 로그인만 지운다(결정 0632의 3번, 0634) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
+| 401 공통 처리(3.3, #156) | 로그인이 필요 없는 화면에서 받은 AUTH_REQUIRED는 토큰만 지우고 화면을 옮기지 않으며(헤더 '로그인'), 그 뒤 로그인이 필요한 화면에 가면 로그인 화면이다. 로그인이 만료된 채 좌석 선택에서 '내 예매'로 가면 로그인 화면이다(결정 0634) | 프론트 | 작성(`frontend/src/auth/AuthRequiredRedirect.test.tsx`, `frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
 | 대기열과 입장(7.2, #156) | 줄 서기가 실패해 다시 보내기를 기다리는 동안 문구 아래에 '나가기'가 있고, 처음 응답을 기다리는 동안에는 없다(결정 0632의 4번) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
 | 대기 표시(7.13, 7.5, #153) | 360px에서 대기 표시가 가로 스크롤 없이 보인다(시나리오 5) | E2E | 미작성 |
 
