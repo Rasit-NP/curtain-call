@@ -595,6 +595,7 @@ E2E 행(#92)은 실제 서버가 준 409를 화면이 그 칸 아래에 보여 �
 | 정상 | R12: 대기열은 공연마다 따로다(한 공연의 입장과 줄이 다른 공연의 입장 수·ahead에 들지 않는다) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/queue/QueueApiTest.java`) |
 | 실패 | R12: 결제 승인의 저장한 응답을 다시 받으면(6.7.1) 입장을 반납하지 않는다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/queue/AdmissionHoldApiTest.java`) |
 | 실패 | R12: 결제 승인 뒤 반납이 예상하지 못한 오류로 끝나도 결제 응답은 201이고 예매가 남는다(#156, 결정 0632) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/queue/AdmissionHoldApiTest.java`) |
+| 실패 | R12: 결제 뒤 반납할 범위를 만들다 예외가 나도 넘기지 않고 저장소를 부르지 않는다(#156, 결정 0633의 5번) | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/queue/application/QueueServiceTest.java`) |
 | 실패 | R12: 같은 사용자의 줄 서기를 여러 창에서 동시에 보내도 자리는 하나다(모두 같은 상태, 뒤 사용자의 ahead가 하나만 는다) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/queue/QueueConcurrencyTest.java`) |
 | 실패 | R12: 입장 자리가 하나 남았을 때 여러 사용자의 줄 서기·순서 확인이 동시에 와도 입장 수는 입장 인원을 넘지 않는다(반복) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/queue/QueueConcurrencyTest.java`) |
 | 정상 | R12: 여러 사용자가 동시에 줄 서면 순번이 모두 다르고, 반납할 때마다 먼저 줄 선 사람부터 입장한다 | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/queue/QueueConcurrencyTest.java`) |
@@ -1000,8 +1001,9 @@ R1~R13에 직접 속하지 않지만 명세에 정한 동작이다. 테스트 �
 | 대기열과 입장(7.2, #156) | 기다리다 입장해 다시 불러온 공연 상세가 그 밖의 오류면 처음 불러온 좌석으로 배치도를 열고 좌석 알림의 맞추기에 맡기며, 409면 시작한 공연으로 막는다(결정 0630의 3번) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
 | 대기 표시(7.13, #156) | '대기 취소'는 작품 화면의 시간 버튼으로 왔거나 로그인을 거쳐 왔어도 작품 화면으로 돌아간다(결정 0630의 4번) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
 | 대기열과 입장(7.2, #156) | 좌석이 하나도 없는 공연과 공연 상세가 오류인 공연은 줄을 서지 않고, 떠날 때 나가기도 보내지 않는다(결정 0631) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
-| 떠날 때의 반납(7.2, 7.8, #156) | 줄 서기 응답 전에 떠나면 이동은 곧바로 하고 나가기는 줄 서기 응답 뒤에 보내며, 로그아웃은 응답을 기다렸다가 토큰을 붙여 보낸 뒤 토큰을 지운다(결정 0632의 2번) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
+| 떠날 때의 반납(7.2, 7.8, #156) | 줄 서기 응답 전에 떠나면 이동은 곧바로 하고 나가기는 줄 서기 응답 뒤에 떠난 순간의 토큰으로 보내며, 로그아웃은 기다리지 않고 토큰을 지운다. 떠난 뒤 새 화면에서 로그아웃해도 나가기가 간다(결정 0632의 2번, 0633의 1·2번) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`, `frontend/src/api/queue.test.ts`) |
 | 떠날 때의 반납(3.3, 7.2, #156) | 나가기가 401 AUTH_REQUIRED면 토큰만 지우고 로그인 화면으로 보내지 않는다. 순서 확인의 401은 지금처럼 로그인 화면이다(결정 0632의 3번) | 프론트 | 작성(`frontend/src/api/queue.test.ts`, `frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
+| 떠날 때의 반납(3.3, 7.2, #156) | 로그인이 만료된 채 '내 예매'로 떠나면 나가기의 401은 화면을 옮기지 않지만 내 예매 요청의 401은 로그인 화면으로 보내 빈 화면에 남지 않고, 응답 전에 떠난 줄 서기의 401은 고른 화면에 둔다(결정 0633의 3·4번) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`, `frontend/src/api/queue.test.ts`) |
 | 대기열과 입장(7.2, #156) | 줄 서기가 실패해 다시 보내기를 기다리는 동안 문구 아래에 '나가기'가 있고, 처음 응답을 기다리는 동안에는 없다(결정 0632의 4번) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
 | 대기 표시(7.13, 7.5, #153) | 360px에서 대기 표시가 가로 스크롤 없이 보인다(시나리오 5) | E2E | 미작성 |
 
