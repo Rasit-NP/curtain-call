@@ -1001,9 +1001,7 @@ R1~R13에 직접 속하지 않지만 명세에 정한 동작이다. 테스트 �
 | 대기열과 입장(7.2, #156) | 기다리다 입장해 다시 불러온 공연 상세가 그 밖의 오류면 처음 불러온 좌석으로 배치도를 열고 좌석 알림의 맞추기에 맡기며, 409면 시작한 공연으로 막는다(결정 0630의 3번) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
 | 대기 표시(7.13, #156) | '대기 취소'는 작품 화면의 시간 버튼으로 왔거나 로그인을 거쳐 왔어도 작품 화면으로 돌아간다(결정 0630의 4번) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
 | 대기열과 입장(7.2, #156) | 좌석이 하나도 없는 공연과 공연 상세가 오류인 공연은 줄을 서지 않고, 떠날 때 나가기도 보내지 않는다(결정 0631) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
-| 떠날 때의 반납(7.2, 7.8, #156) | 줄 서기 응답 전에 떠나면 이동은 곧바로 하고 나가기를 바로 한 번, 줄 서기 응답 뒤에 한 번 더 떠난 순간의 토큰으로 보내며(줄 서기가 401이면 두 번째 없음), 로그아웃은 기다리지 않고 토큰을 지운다(결정 0633·0634) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`, `frontend/src/api/queue.test.ts`) |
-| 떠날 때의 반납(7.2, #156) | 줄 서기 응답 전에 떠났다가 같은 회차에 다시 들어와 줄을 섰으면 앞 줄 서기의 응답 뒤에 두 번째 나가기를 보내지 않는다(결정 0635의 1번) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
-| 떠날 때의 반납(7.2, #156) | 줄 서기 응답 전에 로그아웃한 뒤 다른 계정이 같은 회차에 줄을 서도 떠난 사용자의 두 번째 나가기는 그 사용자의 토큰으로 보낸다(결정 0636의 2번) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
+| 떠날 때의 반납(7.2, 7.8, #156) | 줄 서기 응답 전에 떠나도 곧바로 이동하고 나가기를 한 번만 보내며, 로그아웃은 줄 서기 응답을 기다리지 않고 토큰을 지우기 전에 보낸다(결정 0637) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
 | 떠날 때의 반납(3.3, 7.2, #156) | 공연 목록으로 떠난 뒤 나가기·줄 서기·순서 확인이 401이면 공연 목록에 그대로 있고 로그인만 지운다(결정 0632의 3번, 0634) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
 | 401 공통 처리(3.3, #156) | 로그인이 필요 없는 화면에서 받은 AUTH_REQUIRED는 토큰만 지우고 화면을 옮기지 않으며(헤더 '로그인'), 그 뒤 로그인이 필요한 화면에 가면 로그인 화면이다. 로그인이 만료된 채 좌석 선택에서 '내 예매'로 가면 로그인 화면이다(결정 0634) | 프론트 | 작성(`frontend/src/auth/AuthRequiredRedirect.test.tsx`, `frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
 | 401 공통 처리(3.3, #156) | 로그인이 필요한 화면으로 옮겨 가는 바로 그 순간에 온 AUTH_REQUIRED도 옮겨 간 화면으로 판단해 로그인 화면으로 보낸다(결정 0635의 2번) | 프론트 | 작성(`frontend/src/auth/AuthRequiredRedirect.test.tsx`) |
