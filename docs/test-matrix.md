@@ -354,6 +354,7 @@ R1~R13(루트 `CLAUDE.md`)마다 정상·실패·경계값 테스트를 어느 �
 | 경계 | R7: 기다리는 중에 공연이 시작하면 순서 확인이 409 PERFORMANCE_STARTED이고 그 사용자는 줄에서 빠진다(시작 1초 전의 확인은 200, #153) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/queue/QueueApiTest.java`) |
 | 실패 | R7: 시작한 공연의 선점은 입장해 있어도, 입장하지 않았어도 409 PERFORMANCE_STARTED다(공연 확인이 입장 확인보다 먼저, spec 6.4, #153) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/queue/AdmissionHoldApiTest.java`) |
 | 실패 | R7: 대기 표시 중 순서 확인이 409 PERFORMANCE_STARTED면 확인을 멈추고 대기 표시 대신 시작한 공연 안내와 '공연 목록' 링크를 보여 주며, 줄 서기가 409면 공연 상세의 409와 같이 보여 준다(spec 7.2, 7.13, #153) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
+| 경계 | R7: 공연 시작 직전에 확인을 통과한 선점도 사용자 행 잠금을 기다리는 사이 공연이 시작하면 잠근 뒤의 현재 시각으로 409 PERFORMANCE_STARTED이고 좌석을 잡지 않는다(#156, 결정 0632) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/queue/QueueConcurrencyTest.java`) |
 
 ## R8. 같은 아이디·닉네임으로 동시에 가입하면 한 명만 성공
 
@@ -593,6 +594,7 @@ E2E 행(#92)은 실제 서버가 준 409를 화면이 그 칸 아래에 보여 �
 | 실패 | R12: 무응답으로 빠졌거나 입장이 끝난 사용자가 다시 줄 서면 맨 뒤에 선다(이전 순번을 쓰지 않는다) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/queue/QueueApiTest.java`) |
 | 정상 | R12: 대기열은 공연마다 따로다(한 공연의 입장과 줄이 다른 공연의 입장 수·ahead에 들지 않는다) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/queue/QueueApiTest.java`) |
 | 실패 | R12: 결제 승인의 저장한 응답을 다시 받으면(6.7.1) 입장을 반납하지 않는다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/queue/AdmissionHoldApiTest.java`) |
+| 실패 | R12: 결제 승인 뒤 반납이 예상하지 못한 오류로 끝나도 결제 응답은 201이고 예매가 남는다(#156, 결정 0632) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/queue/AdmissionHoldApiTest.java`) |
 | 실패 | R12: 같은 사용자의 줄 서기를 여러 창에서 동시에 보내도 자리는 하나다(모두 같은 상태, 뒤 사용자의 ahead가 하나만 는다) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/queue/QueueConcurrencyTest.java`) |
 | 실패 | R12: 입장 자리가 하나 남았을 때 여러 사용자의 줄 서기·순서 확인이 동시에 와도 입장 수는 입장 인원을 넘지 않는다(반복) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/queue/QueueConcurrencyTest.java`) |
 | 정상 | R12: 여러 사용자가 동시에 줄 서면 순번이 모두 다르고, 반납할 때마다 먼저 줄 선 사람부터 입장한다 | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/queue/QueueConcurrencyTest.java`) |
@@ -998,6 +1000,9 @@ R1~R13에 직접 속하지 않지만 명세에 정한 동작이다. 테스트 �
 | 대기열과 입장(7.2, #156) | 기다리다 입장해 다시 불러온 공연 상세가 그 밖의 오류면 처음 불러온 좌석으로 배치도를 열고 좌석 알림의 맞추기에 맡기며, 409면 시작한 공연으로 막는다(결정 0630의 3번) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
 | 대기 표시(7.13, #156) | '대기 취소'는 작품 화면의 시간 버튼으로 왔거나 로그인을 거쳐 왔어도 작품 화면으로 돌아간다(결정 0630의 4번) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
 | 대기열과 입장(7.2, #156) | 좌석이 하나도 없는 공연과 공연 상세가 오류인 공연은 줄을 서지 않고, 떠날 때 나가기도 보내지 않는다(결정 0631) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
+| 떠날 때의 반납(7.2, 7.8, #156) | 줄 서기 응답 전에 떠나면 이동은 곧바로 하고 나가기는 줄 서기 응답 뒤에 보내며, 로그아웃은 응답을 기다렸다가 토큰을 붙여 보낸 뒤 토큰을 지운다(결정 0632의 2번) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
+| 떠날 때의 반납(3.3, 7.2, #156) | 나가기가 401 AUTH_REQUIRED면 토큰만 지우고 로그인 화면으로 보내지 않는다. 순서 확인의 401은 지금처럼 로그인 화면이다(결정 0632의 3번) | 프론트 | 작성(`frontend/src/api/queue.test.ts`, `frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
+| 대기열과 입장(7.2, #156) | 줄 서기가 실패해 다시 보내기를 기다리는 동안 문구 아래에 '나가기'가 있고, 처음 응답을 기다리는 동안에는 없다(결정 0632의 4번) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
 | 대기 표시(7.13, 7.5, #153) | 360px에서 대기 표시가 가로 스크롤 없이 보인다(시나리오 5) | E2E | 미작성 |
 
 - 토스 결제(#147): 위 '결제(6.7)' 백엔드 행은 결제 준비 → 결제 승인으로 바꿨다. '결제 화면(7.3)' 프론트 행 중 `POST /api/payments`(holdId)로 바로 결제하거나 멱등 키 헤더를 보는 행은 프론트엔드 Issue #148이 결제 준비 → 결제창 → 승인으로 바꿨다. 결제창 취소·카드 거절 E2E(시나리오 13)는 그 뒤 E2E Issue #150이 썼다(결정 0600).
