@@ -714,21 +714,23 @@ describe('좌석 선택 화면: 떠날 때의 반납', () => {
   });
 
   it('R6: 기다리는 중의 순서 확인 응답 전에 공연 목록으로 떠났는데 그 확인이 401 AUTH_REQUIRED면 공연 목록에 그대로 있다(결정 0634)', async () => {
+    useFakeTimers();
     const checked = gate();
-    const { router, user, queue } = open({
+    const { router, queue } = open({
       join: [waiting(1)],
       check: [async () => (await checked.opened, problem(401, 'AUTH_REQUIRED'))],
-      leave: [() => new HttpResponse(null, { status: 204 })],
     });
-    await page().findByText(WAITING);
-    await waitFor(() => expect(queue.count('GET')).toBe(1), { timeout: 4000 });
-    await user.click(header().getByRole('link', { name: '커튼콜' }));
-    await screen.findByRole('heading', { level: 1, name: '공연 목록' });
+    await advance(0);
+    await advance(3000);
+    expect(queue.count('GET')).toBe(1);
 
+    fireEvent.click(header().getByRole('link', { name: '커튼콜' }));
+    await advance(0);
+    expect(screen.getByRole('heading', { level: 1, name: '공연 목록' })).toBeInTheDocument();
     checked.open();
+    await advance(0);
 
-    await waitFor(() => expect(getAccessToken()).toBeNull());
-    await act(async () => {});
+    expect(getAccessToken()).toBeNull();
     expect(router.state.location.pathname).toBe('/');
     expect(screen.getByRole('heading', { level: 1, name: '공연 목록' })).toBeInTheDocument();
   });

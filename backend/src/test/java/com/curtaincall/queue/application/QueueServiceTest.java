@@ -30,13 +30,23 @@ class QueueServiceTest {
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-20T09:00:00Z"), ZoneOffset.UTC);
 
     @Test
-    @DisplayName("R12: 결제 뒤 반납할 범위를 만들다 예외가 나도(저장하지 않아 번호가 없는 공연) 넘기지 않고 저장소를 부르지 않는다")
+    @DisplayName("R12: 결제 뒤 반납할 범위를 만들다 예외가 나도(공연의 작품을 읽지 못함) 넘기지 않고 저장소를 부르지 않는다")
     void releaseAfterPaymentSwallowsScopeFailure() {
         RecordingStore store = new RecordingStore();
         QueueService service = new QueueService(CLOCK, null, store);
-        Performance unsaved = new Performance(new Work("반납 작품", null), new Venue("반납홀"), Instant.parse("2026-12-20T10:00:00Z"), 30000);
+        Performance broken = new Performance(new Work("반납 작품", null), new Venue("반납홀"), Instant.parse("2026-12-20T10:00:00Z"), 30000) {
+            @Override
+            public Long getId() {
+                return 7L;
+            }
 
-        assertThatCode(() -> service.releaseAfterPayment(1L, unsaved)).doesNotThrowAnyException();
+            @Override
+            public Work getWork() {
+                throw new IllegalStateException("작품을 읽지 못함");
+            }
+        };
+
+        assertThatCode(() -> service.releaseAfterPayment(1L, broken)).doesNotThrowAnyException();
         assertThat(store.released).isEmpty();
     }
 
