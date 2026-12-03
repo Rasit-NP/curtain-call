@@ -128,6 +128,35 @@ describe('401 AUTH_REQUIRED 공통 처리', () => {
     expect(await screen.findByText(`경로: ${PROTECTED_TEST_PATH}?page=2`)).toBeInTheDocument();
   });
 
+  it('R6: 로그인이 필요 없는 화면(공연 목록)에서 받은 AUTH_REQUIRED는 토큰만 지우고 화면을 옮기지 않으며, 헤더가 "로그인"으로 바뀐다(떠난 화면이 보낸 늦은 응답, 결정 0634)', async () => {
+    saveAccessToken('token-1');
+    server.use(http.get('/api/works', () => HttpResponse.json([])));
+    reservationsRespond(401, 'AUTH_REQUIRED');
+    const { router } = renderApp('/');
+    await screen.findByRole('heading', { level: 1, name: '공연 목록' });
+
+    await act(() => apiRequest('/api/reservations', { auth: true }).catch(() => undefined));
+
+    expect(getAccessToken()).toBeNull();
+    expect(router.state.location.pathname).toBe('/');
+    expect(screen.getByRole('heading', { level: 1, name: '공연 목록' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '로그인' })).toBeInTheDocument();
+  });
+
+  it('R6: 그 뒤 로그인이 필요한 화면으로 가면 로그인 화면으로 간다', async () => {
+    saveAccessToken('token-1');
+    server.use(http.get('/api/works', () => HttpResponse.json([])));
+    reservationsRespond(401, 'AUTH_REQUIRED');
+    const { router, user } = renderApp('/');
+    await screen.findByRole('heading', { level: 1, name: '공연 목록' });
+    await act(() => apiRequest('/api/reservations', { auth: true }).catch(() => undefined));
+
+    await user.click(screen.getByRole('link', { name: '내 예매' }));
+
+    await screen.findByRole('heading', { level: 1, name: '로그인' });
+    expect(router.state.location.pathname).toBe('/login');
+  });
+
   it('R6: 인증이 필요한 API의 다른 401(INVALID_CREDENTIALS)에는 토큰을 지우거나 화면을 옮기지 않는다', async () => {
     saveAccessToken('token-1');
     reservationsRespond(401, 'INVALID_CREDENTIALS');

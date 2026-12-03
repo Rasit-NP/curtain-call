@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ApiError, type ApiErrorCode } from '../../api/errors';
-import { checkQueue, joinQueue } from '../../api/queue';
-import { handleAuthRequired } from '../../auth/authRequired';
-import { getAccessToken } from '../../auth/tokenStorage';
+import { checkQueue, joinQueue, leaveQueueOnLeave } from '../../api/queue';
 import type { QueueStatus } from '../../api/types';
 
 /** 순서 확인 간격과 줄 서기를 다시 보내는 간격(spec 7.2·7.13). 앞 요청의 응답을 받은 뒤부터 센다. */
@@ -36,10 +34,11 @@ export interface Queue {
   /** '다시 줄 서기': 맨 뒤로 다시 줄을 선다. 응답이 올 때까지 '불러오는 중입니다.'다. */
   rejoin: () => void;
   /**
-   * 보낸 줄 서기의 응답(또는 실패)을 받으면 끝난다. 보낸 것이 없으면 곧바로 끝난다. 화면을 떠난 뒤에도 쓸 수 있다.
-   * 떠날 때의 나가기를 이 뒤에 보내, 서버가 나가기를 줄 서기보다 먼저 처리해 떠난 사람이 입장하는 일을 막는다(결정 0632).
+   * 화면을 떠날 때의 나가기(spec 7.2). token은 떠나는 순간의 토큰이다. 곧바로 보내고, 줄 서기 응답을 기다리는 중이었으면 그 응답 뒤에 한 번 더 보낸다.
+   * 나가기와 줄 서기는 따로 가는 요청이라 서버가 나가기를 먼저 처리하면 뒤이은 줄 서기가 떠난 사람을 입장시킨다. 두 번째 나가기가 그것을 바로잡고,
+   * 첫 나가기는 그사이 탭을 닫아도 간다(keepalive). 줄 서기가 401 AUTH_REQUIRED로 끝났으면 두 번째는 보내지 않는다(결정 0632·0634).
    */
-  joinSettled: () => Promise<void>;
+  leave: (token: string | null) => void;
 }
 
 const JOINING: QueueView = { kind: 'joining', code: null };
@@ -49,17 +48,9 @@ const JOINING: QueueView = { kind: 'joining', code: null };
  * - 확인은 앞 요청의 응답(또는 시간 제한 10초)을 받은 뒤 3초를 센다. 겹쳐 보내지 않는다.
  *   탭이 숨겨져도 멈추지 않고(브라우저가 늦출 수는 있다), 다시 보이면 기다리지 않고 바로 확인한다.
  * - 줄 서기의 503·응답 없음·그 밖의 오류는 문구를 보이며 3초 뒤 다시 보낸다(결정 0630의 2번). 409 PERFORMANCE_STARTED와 404는 closed다.
- * - 401 AUTH_REQUIRED는 공통 처리가 로그인 화면으로 보내므로 아무것도 바꾸지 않는다.
- * - 화면을 떠나면(또는 enabled가 false가 되면) 기다리던 요청과 타이머를 버린다. 줄 나가기(DELETE)는 화면이 라우터 이동으로 판단해 보낸다.
+ * - 401 AUTH_REQUIRED는 공통 처리(spec 3.3)가 맡으므로 아무것도 바꾸지 않는다.
+ * - 화면을 떠나면(또는 enabled가 false가 되면) 기다리던 요청과 타이머를 버린다. 줄 나가기는 화면이 라우터 이동으로 판단해 leave로 보낸다.
  */
-/** 성공이든 실패든 promise가 끝나면 끝난다. */
-function settled(promise: Promise<unknown>): Promise<void> {
-  return promise.then(
-    () => undefined,
-    () => undefined,
-  );
-}
-
 export function useQueue(performanceId: string, enabled: boolean, callbacks: QueueCallbacks): Queue {
   const [view, setView] = useState<QueueView>(JOINING);
   // '다시 줄 서기'마다 늘린다. 바뀌면 줄 서기부터 다시 시작한다.
@@ -108,19 +99,18 @@ export function useQueue(performanceId: string, enabled: boolean, callbacks: Que
 
     const join = async () => {
       let status: QueueStatus;
-      const sentToken = getAccessToken();
       const request = joinQueue(performanceId);
       pendingJoin.current = request;
-      void settled(request).then(() => {
+      const forget = () => {
         if (pendingJoin.current === request) pendingJoin.current = null;
-      });
+      };
+      request.then(forget, forget);
       try {
         status = await request;
       } catch (error) {
         if (!active) return;
         if (!(error instanceof ApiError)) return crash(error);
-        // 줄 서기의 401은 토큰만 지운 채 온다. 아직 이 화면이면 지금처럼 로그인 화면으로 보내고, 떠났으면 고른 화면에 둔다(결정 0632).
-        if (error.code === 'AUTH_REQUIRED') return handleAuthRequired(sentToken);
+        if (error.code === 'AUTH_REQUIRED') return;
         if (error.code === 'PERFORMANCE_STARTED' || error.code === 'NOT_FOUND') {
           setView({ kind: 'closed', code: error.code });
           return;
@@ -173,15 +163,24 @@ export function useQueue(performanceId: string, enabled: boolean, callbacks: Que
     };
   }, [performanceId, enabled, round]);
 
-  // 줄 서기가 끝나면(성공, 실패 모두) 위에서 pendingJoin을 비운다. 그사이 더 나중에 보낸 줄 서기가 있으면 그것도 기다린다.
-  const joinSettled = useCallback(async () => {
-    while (pendingJoin.current !== null) await settled(pendingJoin.current);
-  }, []);
+  const leave = useCallback(
+    (token: string | null) => {
+      const pending = pendingJoin.current;
+      leaveQueueOnLeave(performanceId, token);
+      pending?.then(
+        () => leaveQueueOnLeave(performanceId, token),
+        (error: unknown) => {
+          if (!(error instanceof ApiError && error.code === 'AUTH_REQUIRED')) leaveQueueOnLeave(performanceId, token);
+        },
+      );
+    },
+    [performanceId],
+  );
 
   const rejoin = useCallback(() => {
     setView(JOINING);
     setRound((current) => current + 1);
   }, []);
 
-  return { view, rejoin, joinSettled };
+  return { view, rejoin, leave };
 }

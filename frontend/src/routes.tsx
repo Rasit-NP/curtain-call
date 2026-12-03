@@ -1,6 +1,6 @@
 import type { RouteObject } from 'react-router';
 import { RequireAuth } from './auth/RequireAuth';
-import { LOGIN_PATH, SIGNUP_PATH } from './auth/loginRedirect';
+import { LOGIN_PATH, REQUIRES_LOGIN, SIGNUP_PATH } from './auth/loginRedirect';
 import { RootLayout } from './components/RootLayout';
 import { LoginPage } from './pages/login/LoginPage';
 import { PerformanceListPage } from './pages/performances/PerformanceListPage';
@@ -38,7 +38,11 @@ export function createRoutes({ protectedChildren = [] }: CreateRoutesOptions = {
     {
       path: '/',
       element: <RootLayout />,
-      children: [...publicRoutes, { element: <RequireAuth />, children: [...protectedRoutes, ...protectedChildren] }],
+      children: [
+        ...publicRoutes,
+        // handle의 requiresLogin: 401 AUTH_REQUIRED 공통 처리가 지금 화면이 로그인이 필요한 화면인지 본다(AuthRequiredRedirect, 결정 0634).
+        { element: <RequireAuth />, handle: REQUIRES_LOGIN, children: [...protectedRoutes, ...protectedChildren] },
+      ],
     },
   ];
 }

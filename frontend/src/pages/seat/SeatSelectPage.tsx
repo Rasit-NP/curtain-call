@@ -4,7 +4,6 @@ import { errorMessage } from '../../api/errorMessages';
 import { ApiError, type ApiErrorCode } from '../../api/errors';
 import { createHold, releaseHoldOnLeave } from '../../api/holds';
 import { getPerformance } from '../../api/performances';
-import { leaveQueueOnLeave } from '../../api/queue';
 import type { PerformanceDetail, Seat } from '../../api/types';
 import { getAccessToken } from '../../auth/tokenStorage';
 import { Button } from '../../components/Button';
@@ -133,7 +132,7 @@ function SeatSelectPage({ performanceId }: { performanceId: string }) {
     },
   });
   const admitted = queue.view.kind === 'admitted';
-  const { joinSettled } = queue;
+  const { leave } = queue;
   // 한 번이라도 줄을 섰으면 떠날 때 나간다. 줄을 서지 않은 화면(공연 없음 등)은 나갈 자리가 없다.
   const joined = useRef(false);
   useEffect(() => {
@@ -152,28 +151,29 @@ function SeatSelectPage({ performanceId }: { performanceId: string }) {
   );
   const blocker = useBlocker(shouldBlock);
   const leaving = useRef(false);
+  /**
+   * 줄을 선 적이 있으면 나가기를 보낸다(useQueue.leave: 곧바로, 줄 서기 응답 전이었으면 그 뒤에 한 번 더, 결정 0634).
+   * 토큰은 떠나는 지금 잡아 넘긴다. 그 뒤 새 화면에서 로그아웃하거나 다른 계정으로 로그인해도 떠난 사용자의 나가기로 간다(결정 0633).
+   */
+  const leaveQueue = useCallback(() => {
+    if (joined.current) leave(getAccessToken());
+  }, [leave]);
+
   useEffect(() => {
     if (blocker.state !== 'blocked' || leaving.current) return;
     leaving.current = true;
-    // 줄 서기 응답 전이면 그 뒤에 보낸다. 나가기가 먼저 처리되면 뒤이은 줄 서기가 떠난 사람을 입장시킨다(결정 0632). 이동은 기다리지 않는다.
-    // 토큰은 떠나는 지금 잡아 둔다. 기다리는 사이 새 화면에서 로그아웃하거나 다른 계정으로 로그인해도 떠난 사용자의 나가기로 간다.
-    const token = getAccessToken();
-    void joinSettled().then(() => leaveQueueOnLeave(performanceId, token));
+    leaveQueue();
     blocker.proceed();
-  }, [blocker, performanceId, joinSettled]);
+  }, [blocker, leaveQueue]);
 
-  // 로그아웃은 토큰을 지운 뒤 이동하므로, 토큰을 지우기 전에 나가기를 보낸다(spec 7.8).
+  // 로그아웃은 토큰을 지운 뒤 이동하므로, 토큰을 지우기 전에 나가기를 보낸다(spec 7.8). 로그아웃은 줄 서기 응답을 기다리지 않는다.
   useEffect(
     () =>
       registerLeaveGuard(async () => {
-        // 토큰을 지우기 전에 잡아 두고, 줄 서기 응답 전이면 그 응답 뒤에 그 토큰으로 보낸다. 로그아웃은 기다리지 않는다.
-        if (joined.current) {
-          const token = getAccessToken();
-          void joinSettled().then(() => leaveQueueOnLeave(performanceId, token));
-        }
+        leaveQueue();
         return true;
       }),
-    [performanceId, joinSettled],
+    [leaveQueue],
   );
 
   /** '대기 취소'·'나가기': 작품 화면에서 왔으면 뒤로가기처럼 작품 화면으로, 아니면 공연 목록으로 간다(spec 7.13, 결정 0614). 나가기는 위의 이동 확인이 보낸다. */

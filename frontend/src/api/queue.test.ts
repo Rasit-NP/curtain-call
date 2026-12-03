@@ -5,7 +5,6 @@ import { clearAccessToken, getAccessToken, saveAccessToken } from '../auth/token
 import { problem, QUEUE_PATH, queueHandlers, queueStatus, type QueueRequestRecord } from '../test/handlers';
 import { server, settleRequests } from '../test/server';
 import { ApiError } from './errors';
-import { apiRequest } from './client';
 import { checkQueue, joinQueue, leaveQueueOnLeave } from './queue';
 
 describe('대기열 API(spec 6.17)', () => {
@@ -80,24 +79,6 @@ describe('떠날 때의 대기열 나가기(spec 7.2·7.3·7.8)', () => {
     expect(unhandled).not.toHaveBeenCalled();
   });
 
-  it('R6: 로그인이 만료돼 401 AUTH_REQUIRED면 저장된 토큰만 지우고 로그인 화면으로 보내는 공통 처리는 부르지 않는다(결정 0632)', async () => {
-    saveAccessToken('token-1');
-    const redirect = vi.fn();
-    const stop = onAuthRequired(redirect);
-    try {
-      server.use(http.delete(QUEUE_PATH, () => problem(401, 'AUTH_REQUIRED')));
-
-      leaveQueueOnLeave(7);
-      await settleRequests();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    } finally {
-      stop();
-    }
-
-    expect(getAccessToken()).toBeNull();
-    expect(redirect).not.toHaveBeenCalled();
-  });
-
   it('R6: 순서 확인의 401 AUTH_REQUIRED는 지금처럼 공통 처리로 로그인 화면에 보낸다', async () => {
     saveAccessToken('token-1');
     const redirect = vi.fn();
@@ -114,35 +95,6 @@ describe('떠날 때의 대기열 나가기(spec 7.2·7.3·7.8)', () => {
     expect(redirect).toHaveBeenCalledTimes(1);
   });
 
-  it('R6: 나가기의 401로 토큰을 지운 뒤에도, 같은 토큰으로 이미 보낸 다른 요청의 401은 로그인 화면으로 보내는 공통 처리를 부른다(결정 0632)', async () => {
-    saveAccessToken('token-1');
-    const redirect = vi.fn();
-    const stop = onAuthRequired(redirect);
-    let answer!: () => void;
-    const answered = new Promise<void>((resolve) => (answer = resolve));
-    server.use(
-      http.delete(QUEUE_PATH, () => problem(401, 'AUTH_REQUIRED')),
-      http.get('/api/reservations', async () => {
-        await answered;
-        return problem(401, 'AUTH_REQUIRED');
-      }),
-    );
-    try {
-      const reservations = apiRequest('/api/reservations', { auth: true });
-      leaveQueueOnLeave(7);
-      await settleRequests();
-      expect(getAccessToken()).toBeNull();
-      expect(redirect).not.toHaveBeenCalled();
-
-      answer();
-      await expect(reservations).rejects.toEqual(new ApiError('AUTH_REQUIRED', 401));
-    } finally {
-      stop();
-    }
-
-    expect(redirect).toHaveBeenCalledTimes(1);
-  });
-
   it('R6: 떠난 순간의 토큰을 넘기면 그사이 로그아웃해도 그 토큰으로 보낸다', async () => {
     clearAccessToken();
     const requests: QueueRequestRecord[] = [];
@@ -152,22 +104,6 @@ describe('떠날 때의 대기열 나가기(spec 7.2·7.3·7.8)', () => {
     await settleRequests();
 
     expect(requests).toEqual([{ method: 'DELETE', performanceId: '7', authorization: 'Bearer token-1' }]);
-  });
-
-  it('R6: 줄 서기의 401은 토큰만 지우고 공통 처리는 부르지 않는다(로그인 화면으로 보낼지는 화면이 정한다)', async () => {
-    saveAccessToken('token-1');
-    const redirect = vi.fn();
-    const stop = onAuthRequired(redirect);
-    try {
-      server.use(...queueHandlers({ join: [() => problem(401, 'AUTH_REQUIRED')] }));
-
-      await expect(joinQueue(7)).rejects.toEqual(new ApiError('AUTH_REQUIRED', 401));
-    } finally {
-      stop();
-    }
-
-    expect(getAccessToken()).toBeNull();
-    expect(redirect).not.toHaveBeenCalled();
   });
 
   it('저장된 토큰이 없으면(로그아웃 뒤, AUTH_REQUIRED) 보내지 않는다', async () => {

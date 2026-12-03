@@ -7,6 +7,17 @@ export const LOGIN_PATH = '/login';
 /** 회원가입 화면 경로(spec 7.1·7.10). 가입하면 곧바로 로그인되므로 로그인 화면과 같은 돌아갈 화면(state)을 쓴다. */
 export const SIGNUP_PATH = '/signup';
 
+/**
+ * 로그인이 필요한 화면들을 묶는 라우트(가드 RequireAuth)의 handle. 이 표시가 있는 라우트 아래가 로그인이 필요한 화면이다.
+ * 401 AUTH_REQUIRED 공통 처리가 지금 화면이 로그인이 필요한 화면일 때만 로그인 화면으로 보낸다(AuthRequiredRedirect, 결정 0634).
+ */
+export const REQUIRES_LOGIN = { requiresLogin: true } as const;
+
+/** 라우트의 handle이 로그인이 필요한 화면의 표시인지 */
+export function requiresLogin(handle: unknown): boolean {
+  return isRecord(handle) && handle.requiresLogin === true;
+}
+
 /** 로그인 뒤 돌아갈 화면이 없을 때 가는 곳. 공연 목록이다(spec 7.1). */
 export const DEFAULT_RETURN_PATH = '/';
 

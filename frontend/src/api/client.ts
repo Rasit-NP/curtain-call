@@ -25,13 +25,8 @@ export interface ApiRequestOptions {
    */
   keepalive?: boolean;
   /**
-   * 401 AUTH_REQUIRED를 받았을 때 로그인 화면으로 보낼지. 기본은 보낸다(spec 3.3). false면 토큰만 지운다.
-   * 화면을 떠난 뒤 응답을 기다리지 않고 보낸 요청(대기열 나가기)이 사용자를 고른 화면에서 끌고 가지 않게 한다(결정 0632).
-   */
-  redirectOnAuthRequired?: boolean;
-  /**
    * 저장된 토큰 대신 붙일 토큰(auth가 true일 때). 화면을 떠난 순간의 토큰을 잡아 두었다가 나중에 보내는 요청(대기열 나가기)에 쓴다.
-   * 그사이 로그아웃하거나 다른 계정으로 로그인해도 떠난 사용자의 요청으로 간다(결정 0632).
+   * 그사이 로그아웃하거나 다른 계정으로 로그인해도 떠난 사용자의 요청으로 간다(결정 0633).
    */
   token?: string;
 }
@@ -83,7 +78,7 @@ export async function apiRequest<T>(path: ApiPath, options: ApiRequestOptions): 
       const code = (await errorCodeOf(response)) ?? fallbackCodeOf(response.status);
       // 토큰 삭제와 로그인 이동은 code로만 판단한다. 로그인 실패(INVALID_CREDENTIALS)도 401이기 때문이다(spec 3.3, 결정 0008).
       if (code === 'AUTH_REQUIRED') {
-        handleAuthRequired(sentToken, options.redirectOnAuthRequired ?? true);
+        handleAuthRequired(sentToken);
       }
       throw new ApiError(code, response.status);
     }
