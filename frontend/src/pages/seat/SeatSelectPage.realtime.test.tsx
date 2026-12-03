@@ -157,6 +157,10 @@ describe('좌석 선택 화면: 좌석 알림 연결(R11)', () => {
 
     renderApp(SEAT_PAGE_PATH, { strict: true });
     await page().findByRole('button', { name: 'A1 선택 가능' });
+    // 입장하면 배치도와 함께 연결을 켜는데, 연결은 그린 뒤의 effect에서 만든다(대기열, #156). 그 effect가 돌 때까지 기다린 뒤,
+    // StrictMode가 effect를 두 번 돌려도 열린 연결이 하나로 남는지 한 번 더 본다(바쁜 기기에서 effect가 늦게 돌아 간헐 실패했다, #159).
+    await waitFor(() => expect(openEventSources().length).toBeGreaterThan(0));
+    await act(async () => {});
 
     expect(openEventSources()).toHaveLength(1);
     expect(liveEventSource().url).toBe(SEAT_EVENTS_URL);

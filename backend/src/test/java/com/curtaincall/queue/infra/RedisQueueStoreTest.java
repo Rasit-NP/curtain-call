@@ -32,7 +32,7 @@ class RedisQueueStoreTest {
     private static final QueueScope SCOPE = new QueueScope(7, 2, Instant.parse("2026-12-01T10:00:00Z"), Instant.parse("2026-12-20T10:00:00Z"));
 
     @Test
-    @DisplayName("스크립트 결과를 자리로 바꾼다: ADMITTED는 입장, WAITING은 내 앞 사람 수, NONE은 줄에 없음(순서 확인)")
+    @DisplayName("R12·R13: 스크립트 결과를 자리로 바꾼다: ADMITTED는 입장, WAITING은 내 앞 사람 수, NONE은 줄에 없음(순서 확인)")
     void mapsPositions() {
         assertThat(storeReturning(() -> List.of("ADMITTED", 0L)).enter(SCOPE, 1)).isEqualTo(QueuePosition.admitted());
         assertThat(storeReturning(() -> List.of("WAITING", 3L)).enter(SCOPE, 1)).isEqualTo(QueuePosition.waiting(3));
@@ -49,7 +49,7 @@ class RedisQueueStoreTest {
     }
 
     @Test
-    @DisplayName("스크립트 결과가 맞지 않으면(없음, 개수, 종류, 모르는 상태, 줄 서기 뒤에 자리 없음) 응답 없음이 아니라 예상하지 못한 오류다")
+    @DisplayName("R12·R13: 스크립트 결과가 맞지 않으면(없음, 개수, 종류, 모르는 상태, 줄 서기 뒤에 자리 없음) 응답 없음이 아니라 예상하지 못한 오류다")
     void rejectsMalformedResults() {
         for (Supplier<@Nullable List<?>> result : List.<Supplier<@Nullable List<?>>>of(
                 () -> null, () -> List.of("WAITING"), () -> List.of("WAITING", 1L, 2L), () -> List.of(1L, 1L), () -> List.of("WAITING", "1"),
@@ -62,7 +62,7 @@ class RedisQueueStoreTest {
     }
 
     @Test
-    @DisplayName("Redis에 연결하지 못하거나 시간 안에 답이 없으면 대기열 응답 없음이다(모든 동작)")
+    @DisplayName("R13: Redis에 연결하지 못하거나 시간 안에 답이 없으면 대기열 응답 없음이다(모든 동작)")
     void redisFailuresAreUnavailable() {
         for (RuntimeException failure : List.of(new RedisConnectionFailureException("연결 실패"), new QueryTimeoutException("시간 초과"),
                 new RedisCommandTimeoutException("시간 초과"))) {

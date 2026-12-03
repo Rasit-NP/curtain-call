@@ -16,13 +16,18 @@
 - `full.js`: 전체 측정(데우기 → rush → churn → 끝난 뒤 정합성 확인, 결정 0313). 수동으로 돌린다(결정 0312). 결과 해석은 `docs/load-testing.md`.
   rush·churn은 선점 전에 줄을 서고(rush는 입장할 때까지 1초마다 순서 확인, churn은 바로 입장하지 못하면 나감) 끝나면 나간다. 입장 인원이 작은 공연은 setup에서 가려 측정 대상에서 뺀다(결정 0622).
   rush의 결제는 결제 준비 → 승인이고 승인의 30%를 같은 주문 번호로 다시 보낸다. 임시 환경의 결제는 가짜 토스라 결제 키를 검사하지 않아 측정이 만든 값(`fake_{주문 번호}`)을 쓴다(결정 0573·0585).
-- 측정 대상(`LOAD_TARGET`, Issue #143, 결정 0565): `local`(기본, 위의 임시 환경) 또는 `staging`(전체 측정만). `staging`이면 실행기가 백엔드를 띄우지 않고
-  `run.sh`에 적은 스테이징 주소(`https://staging.curtain-call.cloud`) 하나로 `full.js`를 돌린다. 주소를 직접 받지 않고, 그 밖의 값과 운영 주소는 거절한다(2로 끝남).
+- `queue.js`: 대기열 효과 측정(수동, Issue #159, 결정 0640·0643). 같은 날의 입장 인원이 큰 회차와 작은 회차에 60명씩 1초 안에 줄을 세워 화면처럼 움직인다(기다리면 3초마다 순서 확인, 입장하면 1~2석 선점 → 1~3초 → 해제 → 나가기, 결제하지 않음).
+  가상 사용자(VU) 하나가 한 회차의 사용자 모두를 흉내 내며 할 일이 온 요청을 `http.batch`로 함께 보내, 모든 사용자의 입장·나가기 시각을 한곳에서 안다. 그래서 '입장해 있는 사람 수'로 입장 인원 초과를 판정하고 자리 넘김 시간을 잰다.
+  입장 인원은 API에 나오지 않으므로 측정 전(setup)에 두 회차 모두 사용자를 한 명씩 차례로 줄 세워 몇 번째에서 기다리는지 보고 그 값과 견준다(작은 회차는 사용자 셋, 큰 회차는 측정에 쓸 60명).
+  줄 세워 본 사람은 나가기가 204일 때까지 1초 간격으로 세 번까지 보내고, 그래도 남으면 측정을 시작하지 않고 멈춘다(남은 입장이 자리를 차지해 결과가 틀어지므로).
+  두 회차를 끝까지 쟀는지도 판정한다(`phases_completed`, 중간에 멈추면 실패). 결과는 `queue-report.md`, `queue-summary.json`.
+- 측정 대상(`LOAD_TARGET`, Issue #143, 결정 0565): `local`(기본, 위의 임시 환경) 또는 `staging`(전체 측정·대기열 측정만). `staging`이면 실행기가 백엔드를 띄우지 않고
+  `run.sh`에 적은 스테이징 주소(`https://staging.curtain-call.cloud`) 하나로 `full.js`·`queue.js`를 돌린다. 주소를 직접 받지 않고, 그 밖의 값과 운영 주소는 거절한다(2로 끝남).
   정확성 검사(`check`)는 늘 임시 환경이다. 스테이징에는 측정 밖의 데이터가 있어 `full.js`는 `TARGET=staging`이면 측정 전에 팔린 좌석을 끝난 뒤 확인에서 빼고,
   측정 중 다른 사람이 판 좌석은 기록으로만 센다. 측정이 남긴 가상 사용자는 지우지 않는다(결정 0561, 초기화는 `docs/deploy.md` '스테이징 서버').
   스테이징의 결제는 늘 토스 테스트 모드라 측정 도구가 결제창을 거칠 수 없다. 그래서 `TARGET=staging`의 rush는 선점 → 1~2초 → 해제까지만 하고 결제하지 않으며 R5 검사도 없다(결정 0570의 6번, 0585).
 - `lib/api.js`: 두 시나리오가 함께 쓰는 API 도우미(요청 모양, 대기열 줄 서기·순서 확인·나가기와 모두 입장시키기 `admitAll`, 결제 준비 `prepareRequest`·승인 `confirmRequest`·가짜 결제 키 `fakePaymentKey`, 5xx 세기, 계정 만들기, 요청마다 기대 상태 정하기 `expecting`).
-- 결과는 `load/results/`(git에 넣지 않음)에 남는다: `<check|full>-backend.log`(Gradle·백엔드 출력), `full-report.md`, `full-summary.json`.
+- 결과는 `load/results/`(git에 넣지 않음)에 남는다: `<check|full|queue>-backend.log`(Gradle·백엔드 출력), `full-report.md`, `full-summary.json`, `queue-report.md`, `queue-summary.json`.
   실행마다 그 모드의 파일을 지우고 새로 쓴다.
 
 ## 명령 (루트에서 실행)
@@ -31,7 +36,8 @@
 - 전체 측정: `./scripts/verify.sh load-full`(약 3분 30초). CI에서는 수동 실행 워크플로 `Load`(`gh workflow run load.yml --ref <브랜치>`)
 - 스테이징 전체 측정: `LOAD_TARGET=staging ./scripts/verify.sh load-full`, CI에서는 `gh workflow run load.yml --ref <브랜치> -f target=staging`.
   스테이징에는 그때 develop의 마지막 배포가 올라가 있다(고른 브랜치의 코드가 아니다). 시나리오(`full.js`)만 고른 브랜치의 것이다
-- 실행기만: `bash load/run.sh check|full`. 포트를 정하려면 `LOAD_BACKEND_PORT=<포트>`
+- 대기열 효과 측정: `./scripts/verify.sh load-queue`(몇 분), 스테이징은 `LOAD_TARGET=staging ./scripts/verify.sh load-queue`(Docker 불필요). 워크플로는 없다(이 Mac에서 돌린다, 결정 0643)
+- 실행기만: `bash load/run.sh check|full|queue`. 포트를 정하려면 `LOAD_BACKEND_PORT=<포트>`
 
 ## 시나리오 작성
 

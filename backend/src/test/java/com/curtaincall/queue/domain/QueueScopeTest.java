@@ -22,7 +22,7 @@ class QueueScopeTest {
     }
 
     @Test
-    @DisplayName("키는 공연 시작 + 1시간에 지운다: 남은 시간은 현재 시각부터 센다")
+    @DisplayName("R12: 키는 공연 시작 + 1시간에 지운다: 남은 시간은 현재 시각부터 센다")
     void cleanupIsOneHourAfterStart() {
         assertThat(scopeAt(STARTS_AT.minus(Duration.ofDays(1))).timeToCleanup()).isEqualTo(Duration.ofHours(25));
         assertThat(scopeAt(STARTS_AT).timeToCleanup()).isEqualTo(Duration.ofHours(1));
@@ -30,7 +30,7 @@ class QueueScopeTest {
     }
 
     @Test
-    @DisplayName("공연 시작 + 1시간이 지난 뒤(나가기만 온다)에는 남은 시간이 1ms다(Redis는 0 이하의 수명을 받지 않는다)")
+    @DisplayName("R12: 공연 시작 + 1시간이 지난 뒤(나가기만 온다)에는 남은 시간이 1ms다(Redis는 0 이하의 수명을 받지 않는다)")
     void cleanupIsAtLeastOneMillisecond() {
         assertThat(scopeAt(STARTS_AT.plus(Duration.ofHours(1)).minusMillis(1)).timeToCleanup()).isEqualTo(Duration.ofMillis(1));
         assertThat(scopeAt(STARTS_AT.plus(Duration.ofHours(1))).timeToCleanup()).isEqualTo(Duration.ofMillis(1));
@@ -38,7 +38,7 @@ class QueueScopeTest {
     }
 
     @Test
-    @DisplayName("입장한 자리는 내 앞 사람 수가 0이고, 내 앞 사람 수는 음수일 수 없다")
+    @DisplayName("R12: 입장한 자리는 내 앞 사람 수가 0이고, 내 앞 사람 수는 음수일 수 없다")
     void positionInvariants() {
         assertThat(QueuePosition.admitted()).isEqualTo(new QueuePosition(QueueState.ADMITTED, 0));
         assertThat(QueuePosition.waiting(0)).isEqualTo(new QueuePosition(QueueState.WAITING, 0));

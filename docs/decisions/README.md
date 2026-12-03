@@ -295,3 +295,9 @@
 | [0635](0635-queue-rejoin-and-auth-timing-adopted.md) | 같은 회차에 다시 줄을 섰으면 떠난 화면의 두 번째 나가기를 보내지 않음, 로그인 필요 판단은 화면을 그리기 직전의 화면으로, 탭을 닫는 순간의 순서 뒤집힘은 남김 | 채택 |
 | [0636](0636-queue-review4-fixes-adopted.md) | 선점의 공연 시작 판정이 지키는 범위를 문서에 바로잡음(동작은 대기열 전과 같음), 두 번째 나가기는 같은 사용자가 다시 줄을 섰을 때만 생략 | 채택 |
 | [0637](0637-queue-leave-once-adopted.md) | 떠날 때 나가기는 한 번만 보내고 줄 서기와의 순서 뒤집힘은 서버의 2분·5분 정리에 맡김(두 번째 나가기와 그 장치를 걷어 냄) | 채택 |
+| [0640](0640-queue-measure-plan-and-relogin-adopted.md) | 스테이징 대기열 측정 계획(입장 인원 2명·50명 회차에 60명씩 몰림, 이 Mac에서, 메모리는 배포 키로 읽기만)과 줄 서기·순서 확인 중 다른 탭에서 다시 로그인했으면 곧바로 다시 보냄 | 채택 |
+| [0641](0641-release-after-payment-error-scope.md) | 결제 승인 뒤 입장 반납이 잡는 오류의 범위를 코드와 맞게 바로잡음: 실행 오류(RuntimeException)까지, JVM 오류(Error)는 잡지 않음 | 에이전트 결정 |
+| [0642](0642-e2e-queue-scenario.md) | E2E 대기열: 입장 인원이 작은 회차는 시험 지원 API 없이 줄을 세워 보아 찾음, 시나리오 14는 새 파일 queue.spec.ts, 대기 표시 360px는 시나리오 5의 일곱 번째 테스트 | 에이전트 결정 |
+| [0643](0643-staging-queue-measure-tool.md) | 대기열 효과 측정 도구: load/queue.js(가상 사용자 하나가 회차의 60명을 batch로 흉내), verify.sh load-queue·run.sh queue(local·staging), 입장 인원 초과는 입장 응답~나가기 전송으로 센 사람 수로, 워크플로 없이 이 Mac에서 | 에이전트 결정 |
+| [0644](0644-admission-capacity-kept-adopted.md) | 입장 인원 값은 측정 뒤에도 그대로: 인기 공연 2명, 나머지 작품 50명(새 마이그레이션 없음) | 채택 |
+| [0645](0645-queue-auth-logout-other-tab-adopted.md) | 줄 서기·순서 확인 중 다른 탭에서 로그아웃했으면(토큰 없음) 로그인 화면으로 보냄 | 채택 |

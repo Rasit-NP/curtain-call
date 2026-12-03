@@ -22,7 +22,7 @@ describe('대기열 API(spec 6.17)', () => {
     ]);
   });
 
-  it('공연 번호는 경로 한 칸으로만 들어가게 인코딩한다', async () => {
+  it('R12: 공연 번호는 경로 한 칸으로만 들어가게 인코딩한다', async () => {
     saveAccessToken('token-1');
     let path = '';
     server.use(
@@ -37,11 +37,27 @@ describe('대기열 API(spec 6.17)', () => {
     expect(path).toBe('/api/performances/7%2F..%2F1/queue');
   });
 
-  it('오류 응답이면 code를 담은 ApiError로 넘긴다', async () => {
+  it('R12·R13: 오류 응답이면 code를 담은 ApiError로 넘긴다', async () => {
     saveAccessToken('token-1');
     server.use(...queueHandlers({ check: [() => problem(503, 'QUEUE_UNAVAILABLE')] }));
 
     await expect(checkQueue('7')).rejects.toEqual(new ApiError('QUEUE_UNAVAILABLE', 503));
+  });
+
+  it('R6: 순서 확인의 401 AUTH_REQUIRED는 저장된 토큰을 지우고 공통 처리에 한 번 알린다(로그인 화면으로 보낼지는 공통 처리가 지금 화면으로 정한다)', async () => {
+    saveAccessToken('token-1');
+    const redirect = vi.fn();
+    const stop = onAuthRequired(redirect);
+    try {
+      server.use(...queueHandlers({ check: [() => problem(401, 'AUTH_REQUIRED')] }));
+
+      await expect(checkQueue(7)).rejects.toEqual(new ApiError('AUTH_REQUIRED', 401));
+    } finally {
+      stop();
+    }
+
+    expect(getAccessToken()).toBeNull();
+    expect(redirect).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -60,7 +76,7 @@ describe('떠날 때의 대기열 나가기(spec 7.2·7.3·7.8)', () => {
     expect(request.keepalive).toBe(true);
   });
 
-  it('실패해도(오류 응답, 응답 없음) 실패를 넘기지 않는다', async () => {
+  it('R12: 실패해도(오류 응답, 응답 없음) 실패를 넘기지 않는다', async () => {
     saveAccessToken('token-1');
     const unhandled = vi.fn();
     process.on('unhandledRejection', unhandled);
@@ -79,23 +95,7 @@ describe('떠날 때의 대기열 나가기(spec 7.2·7.3·7.8)', () => {
     expect(unhandled).not.toHaveBeenCalled();
   });
 
-  it('R6: 순서 확인의 401 AUTH_REQUIRED는 지금처럼 공통 처리로 로그인 화면에 보낸다', async () => {
-    saveAccessToken('token-1');
-    const redirect = vi.fn();
-    const stop = onAuthRequired(redirect);
-    try {
-      server.use(...queueHandlers({ check: [() => problem(401, 'AUTH_REQUIRED')] }));
-
-      await expect(checkQueue(7)).rejects.toEqual(new ApiError('AUTH_REQUIRED', 401));
-    } finally {
-      stop();
-    }
-
-    expect(getAccessToken()).toBeNull();
-    expect(redirect).toHaveBeenCalledTimes(1);
-  });
-
-  it('저장된 토큰이 없으면(로그아웃 뒤, AUTH_REQUIRED) 보내지 않는다', async () => {
+  it('R6·R12: 저장된 토큰이 없으면(로그아웃 뒤, AUTH_REQUIRED) 보내지 않는다', async () => {
     clearAccessToken();
     // 핸들러를 두지 않는다. 요청을 보내면 '핸들러 없는 요청'으로 테스트가 실패한다.
 

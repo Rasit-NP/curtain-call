@@ -11,7 +11,7 @@ import io.lettuce.core.ClientOptions;
 class RedisConfigTest {
 
     @Test
-    @DisplayName("연결이 끊긴 동안의 명령은 쌓아 두었다 보내지 않고 바로 거절한다(자동으로 다시 보내지 않는다)")
+    @DisplayName("R13: 연결이 끊긴 동안의 명령은 쌓아 두었다 보내지 않고 바로 거절한다(자동으로 다시 보내지 않는다)")
     void rejectsCommandsWhileDisconnected() {
         ClientOptions.Builder builder = ClientOptions.builder();
         new RedisConfig().rejectCommandsWhileDisconnected().customize(builder);
