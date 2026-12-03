@@ -117,14 +117,14 @@ class QueueRedisOutageTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("Redis가 멈춰도 상태 확인(GET /actuator/health)은 {\"status\":\"UP\"}이다")
+    @DisplayName("R13: Redis가 멈춰도 상태 확인(GET /actuator/health)은 {\"status\":\"UP\"}이다")
     void healthIgnoresRedis() throws Exception {
         pauseRedis();
         mockMvc.perform(get("/actuator/health")).andExpect(status().isOk()).andExpect(content().json("{\"status\":\"UP\"}", true));
     }
 
     @Test
-    @DisplayName("AOF를 켠 Redis를 다시 시작해도 기다림 순서와 입장이 남는다")
+    @DisplayName("R12·R13: AOF를 켠 Redis를 다시 시작해도 기다림 순서와 입장이 남는다")
     void restartKeepsOrderAndAdmissions() throws Exception {
         expectQueue(enter(alice, performance), "ADMITTED 0");
         expectQueue(enter(bob, performance), "ADMITTED 0");

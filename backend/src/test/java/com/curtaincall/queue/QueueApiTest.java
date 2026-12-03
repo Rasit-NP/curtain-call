@@ -291,7 +291,7 @@ class QueueApiTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("순서 확인은 줄에 없으면(서지 않음, 나감) 404 NOT_FOUND다")
+    @DisplayName("R12: 순서 확인은 줄에 없으면(서지 않음, 나감) 404 NOT_FOUND다")
     void checkWithoutPlaceIsNotFound() throws Exception {
         expectNotInLine(a);
         lineUp(a);
@@ -300,7 +300,7 @@ class QueueApiTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("나가기는 줄에 없어도, 두 번 보내도, 시작한 공연이어도 204다")
+    @DisplayName("R12: 나가기는 줄에 없어도, 두 번 보내도, 시작한 공연이어도 204다")
     void leaveIsAlwaysNoContent() throws Exception {
         mockMvc.perform(leave(a, popular)).andExpect(status().isNoContent());
         lineUp(a, b, c);
@@ -314,7 +314,7 @@ class QueueApiTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("대기열 API의 오류 순서: 400(공연 id가 정수가 아님) → 404(공연 없음, 0과 음수 포함) → 409 PERFORMANCE_STARTED")
+    @DisplayName("R12·R7: 대기열 API의 오류 순서: 400(공연 id가 정수가 아님) → 404(공연 없음, 0과 음수 포함) → 409 PERFORMANCE_STARTED")
     void errorOrder() throws Exception {
         for (MockHttpServletRequestBuilder request : List.of(
                 post("/api/performances/abc/queue").with(AuthRequests.asUser(a)),
@@ -379,7 +379,7 @@ class QueueApiTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("대기열 키에 공연 시작 + 1시간의 자동 만료가 걸린다(현재 시각에서 남은 시간, 청소만. 판정은 주입한 시각)")
+    @DisplayName("R12: 대기열 키에 공연 시작 + 1시간의 자동 만료가 걸린다(현재 시각에서 남은 시간, 청소만. 판정은 주입한 시각)")
     void keysExpireOneHourAfterStart() throws Exception {
         lineUp(a, b, c);
         long expected = Duration.between(clock.instant(), STARTS_AT.plus(Duration.ofHours(1))).toMillis();
