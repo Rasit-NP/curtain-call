@@ -678,20 +678,85 @@ describe('좌석 선택 화면: 떠날 때의 반납', () => {
     expect(queue.requests.map((request) => request.method)).toEqual(['POST', 'DELETE']);
   });
 
-  it('R12: 줄 서기 응답을 받기 전에 로그아웃하면 줄 서기 응답을 받은 뒤 토큰을 붙여 나가기를 보내고 토큰을 지운다', async () => {
+  it('R12: 줄 서기 응답을 받기 전에 로그아웃하면 기다리지 않고 토큰을 지우고, 나가기는 줄 서기 응답 뒤에 로그아웃 전의 토큰으로 보낸다', async () => {
     const joined = gate();
     const { user, queue } = open({ join: [async () => (await joined.opened, waiting(1)())], check: [waiting(1)] });
     await page().findByText('불러오는 중입니다.');
     await waitFor(() => expect(queue.count('POST')).toBe(1));
 
     await user.click(header().getByRole('button', { name: '로그아웃' }));
-    joined.open();
 
+    // 로그아웃은 줄 서기 응답을 기다리지 않는다. 나가기는 떠날 때의 토큰으로 줄 서기 응답 뒤에 보낸다.
     await screen.findByRole('heading', { level: 1, name: '공연 목록' });
     expect(getAccessToken()).toBeNull();
+    expect(queue.count('DELETE')).toBe(0);
+    joined.open();
+    await waitFor(() => expect(queue.count('DELETE')).toBe(1));
     expect(queue.requests.filter((request) => request.method === 'DELETE')).toEqual([
       { method: 'DELETE', performanceId: '7', authorization: 'Bearer token-1' },
     ]);
+  });
+
+  it('R12: 줄 서기 응답 전에 떠난 뒤 새 화면에서 로그아웃해도, 나가기는 떠날 때의 토큰으로 줄 서기 응답 뒤에 보낸다', async () => {
+    const joined = gate();
+    const { user, queue } = open({ join: [async () => (await joined.opened, admitted())] });
+    await page().findByText('불러오는 중입니다.');
+    await waitFor(() => expect(queue.count('POST')).toBe(1));
+    await user.click(header().getByRole('link', { name: '커튼콜' }));
+    await screen.findByRole('heading', { level: 1, name: '공연 목록' });
+
+    await user.click(header().getByRole('button', { name: '로그아웃' }));
+    await waitFor(() => expect(getAccessToken()).toBeNull());
+    joined.open();
+
+    await waitFor(() => expect(queue.count('DELETE')).toBe(1));
+    expect(queue.requests.filter((request) => request.method === 'DELETE')).toEqual([
+      { method: 'DELETE', performanceId: '7', authorization: 'Bearer token-1' },
+    ]);
+  });
+
+  it('R6: 줄 서기 응답 전에 떠났는데 그 줄 서기가 401 AUTH_REQUIRED면 고른 화면에 그대로 있고 저장된 로그인만 지운다(결정 0632)', async () => {
+    const joined = gate();
+    const { router, user, queue } = open({ join: [async () => (await joined.opened, problem(401, 'AUTH_REQUIRED'))] });
+    await page().findByText('불러오는 중입니다.');
+    await waitFor(() => expect(queue.count('POST')).toBe(1));
+    await user.click(header().getByRole('link', { name: '커튼콜' }));
+    await screen.findByRole('heading', { level: 1, name: '공연 목록' });
+
+    joined.open();
+
+    await waitFor(() => expect(getAccessToken()).toBeNull());
+    await act(async () => {});
+    expect(router.state.location.pathname).toBe('/');
+    expect(header().getByRole('link', { name: '로그인' })).toBeInTheDocument();
+  });
+
+  it('R6: 로그인이 만료된 채 "내 예매"로 떠나면 나가기의 401은 화면을 옮기지 않지만, 내 예매 요청의 401은 지금처럼 로그인 화면으로 보낸다(빈 화면에 남지 않는다)', async () => {
+    let leaveAnswered!: () => void;
+    const leaveDone = new Promise<void>((resolve) => (leaveAnswered = resolve));
+    const { router, user } = open({
+      leave: [
+        () => {
+          setTimeout(leaveAnswered, 0);
+          return problem(401, 'AUTH_REQUIRED');
+        },
+      ],
+    });
+    // 내 예매 요청은 같은(만료된) 토큰으로 가고, 나가기의 401이 토큰을 지운 뒤에 401을 받는다.
+    server.use(
+      http.get('/api/reservations', async () => {
+        await leaveDone;
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        return problem(401, 'AUTH_REQUIRED');
+      }),
+    );
+    await page().findByText(GUIDE);
+
+    await user.click(header().getByRole('link', { name: '내 예매' }));
+
+    await screen.findByRole('heading', { level: 1, name: '로그인' });
+    expect(router.state.location.pathname).toBe('/login');
+    expect(getAccessToken()).toBeNull();
   });
 
   it('R6: 로그인이 만료된 채 떠나 나가기가 401 AUTH_REQUIRED면 고른 화면에 그대로 있고, 저장된 로그인만 지운다(결정 0632)', async () => {

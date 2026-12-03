@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ApiError, type ApiErrorCode } from '../../api/errors';
 import { checkQueue, joinQueue } from '../../api/queue';
+import { handleAuthRequired } from '../../auth/authRequired';
+import { getAccessToken } from '../../auth/tokenStorage';
 import type { QueueStatus } from '../../api/types';
 
 /** 순서 확인 간격과 줄 서기를 다시 보내는 간격(spec 7.2·7.13). 앞 요청의 응답을 받은 뒤부터 센다. */
@@ -50,6 +52,14 @@ const JOINING: QueueView = { kind: 'joining', code: null };
  * - 401 AUTH_REQUIRED는 공통 처리가 로그인 화면으로 보내므로 아무것도 바꾸지 않는다.
  * - 화면을 떠나면(또는 enabled가 false가 되면) 기다리던 요청과 타이머를 버린다. 줄 나가기(DELETE)는 화면이 라우터 이동으로 판단해 보낸다.
  */
+/** 성공이든 실패든 promise가 끝나면 끝난다. */
+function settled(promise: Promise<unknown>): Promise<void> {
+  return promise.then(
+    () => undefined,
+    () => undefined,
+  );
+}
+
 export function useQueue(performanceId: string, enabled: boolean, callbacks: QueueCallbacks): Queue {
   const [view, setView] = useState<QueueView>(JOINING);
   // '다시 줄 서기'마다 늘린다. 바뀌면 줄 서기부터 다시 시작한다.
@@ -98,15 +108,19 @@ export function useQueue(performanceId: string, enabled: boolean, callbacks: Que
 
     const join = async () => {
       let status: QueueStatus;
+      const sentToken = getAccessToken();
       const request = joinQueue(performanceId);
       pendingJoin.current = request;
-      forgetWhenSettled(request);
+      void settled(request).then(() => {
+        if (pendingJoin.current === request) pendingJoin.current = null;
+      });
       try {
         status = await request;
       } catch (error) {
         if (!active) return;
         if (!(error instanceof ApiError)) return crash(error);
-        if (error.code === 'AUTH_REQUIRED') return;
+        // 줄 서기의 401은 토큰만 지운 채 온다. 아직 이 화면이면 지금처럼 로그인 화면으로 보내고, 떠났으면 고른 화면에 둔다(결정 0632).
+        if (error.code === 'AUTH_REQUIRED') return handleAuthRequired(sentToken);
         if (error.code === 'PERFORMANCE_STARTED' || error.code === 'NOT_FOUND') {
           setView({ kind: 'closed', code: error.code });
           return;
@@ -116,17 +130,6 @@ export function useQueue(performanceId: string, enabled: boolean, callbacks: Que
         return;
       }
       if (active) apply(status, false);
-    };
-    // 줄 서기가 끝나면(성공, 실패 모두) 기다리던 나가기를 풀어 준다. 더 나중에 보낸 줄 서기가 있으면 joinSettled가 그것을 기다린다.
-    const forgetWhenSettled = (request: Promise<unknown>) => {
-      void request.then(
-        () => {
-          if (pendingJoin.current === request) pendingJoin.current = null;
-        },
-        () => {
-          if (pendingJoin.current === request) pendingJoin.current = null;
-        },
-      );
     };
 
     const check = async () => {
@@ -170,13 +173,9 @@ export function useQueue(performanceId: string, enabled: boolean, callbacks: Que
     };
   }, [performanceId, enabled, round]);
 
+  // 줄 서기가 끝나면(성공, 실패 모두) 위에서 pendingJoin을 비운다. 그사이 더 나중에 보낸 줄 서기가 있으면 그것도 기다린다.
   const joinSettled = useCallback(async () => {
-    while (pendingJoin.current !== null) {
-      await pendingJoin.current.then(
-        () => undefined,
-        () => undefined,
-      );
-    }
+    while (pendingJoin.current !== null) await settled(pendingJoin.current);
   }, []);
 
   const rejoin = useCallback(() => {

@@ -29,6 +29,11 @@ export interface ApiRequestOptions {
    * 화면을 떠난 뒤 응답을 기다리지 않고 보낸 요청(대기열 나가기)이 사용자를 고른 화면에서 끌고 가지 않게 한다(결정 0632).
    */
   redirectOnAuthRequired?: boolean;
+  /**
+   * 저장된 토큰 대신 붙일 토큰(auth가 true일 때). 화면을 떠난 순간의 토큰을 잡아 두었다가 나중에 보내는 요청(대기열 나가기)에 쓴다.
+   * 그사이 로그아웃하거나 다른 계정으로 로그인해도 떠난 사용자의 요청으로 간다(결정 0632).
+   */
+  token?: string;
 }
 
 /**
@@ -49,7 +54,7 @@ export async function apiRequest<T>(path: ApiPath, options: ApiRequestOptions): 
     headers.set('Content-Type', 'application/json');
   }
   // 보낸 토큰을 기억해 두고, AUTH_REQUIRED를 받았을 때 그 사이 다시 로그인했는지 판단한다(handleAuthRequired).
-  const sentToken = options.auth ? getAccessToken() : null;
+  const sentToken = options.auth ? (options.token ?? getAccessToken()) : null;
   if (sentToken !== null) {
     headers.set('Authorization', `Bearer ${sentToken}`);
   }

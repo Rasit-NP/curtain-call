@@ -156,7 +156,9 @@ function SeatSelectPage({ performanceId }: { performanceId: string }) {
     if (blocker.state !== 'blocked' || leaving.current) return;
     leaving.current = true;
     // 줄 서기 응답 전이면 그 뒤에 보낸다. 나가기가 먼저 처리되면 뒤이은 줄 서기가 떠난 사람을 입장시킨다(결정 0632). 이동은 기다리지 않는다.
-    void joinSettled().then(() => leaveQueueOnLeave(performanceId));
+    // 토큰은 떠나는 지금 잡아 둔다. 기다리는 사이 새 화면에서 로그아웃하거나 다른 계정으로 로그인해도 떠난 사용자의 나가기로 간다.
+    const token = getAccessToken();
+    void joinSettled().then(() => leaveQueueOnLeave(performanceId, token));
     blocker.proceed();
   }, [blocker, performanceId, joinSettled]);
 
@@ -164,10 +166,10 @@ function SeatSelectPage({ performanceId }: { performanceId: string }) {
   useEffect(
     () =>
       registerLeaveGuard(async () => {
-        // 토큰을 지우기 전에 보내야 하므로, 줄 서기 응답 전이면 그 응답을 기다렸다가(보통 1초 안) 보낸다.
+        // 토큰을 지우기 전에 잡아 두고, 줄 서기 응답 전이면 그 응답 뒤에 그 토큰으로 보낸다. 로그아웃은 기다리지 않는다.
         if (joined.current) {
-          await joinSettled();
-          leaveQueueOnLeave(performanceId);
+          const token = getAccessToken();
+          void joinSettled().then(() => leaveQueueOnLeave(performanceId, token));
         }
         return true;
       }),
