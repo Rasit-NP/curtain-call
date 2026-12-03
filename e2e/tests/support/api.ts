@@ -212,12 +212,100 @@ export async function getReservationDetail(
 
 /**
  * 선점하려면 그 공연에 입장해 있어야 한다(R13). 같은 토큰으로 줄을 서서(spec 6.17) 바로 입장(ADMITTED)했는지 본다.
- * 이미 입장해 있으면 그대로 ADMITTED다. 입장 인원은 시드에서 50이고 '다락방의 갈매기' 회차만 2다(결정 0613).
+ * 이미 입장해 있으면 그대로 ADMITTED다. 입장 인원이 작은 회차(인기 공연)는 바로 입장하지 못할 수 있어, 그런 회차는 findCrowdedPerformance로 따로 찾는다.
  */
 async function admit(request: APIRequestContext, account: Account, token: string, performanceId: number): Promise<void> {
   const response = await request.post(`/api/performances/${performanceId}/queue`, { headers: { Authorization: `Bearer ${token}` } });
   expect(response.status(), `${account.username}의 POST /api/performances/${performanceId}/queue`).toBe(200);
   expect(await response.json(), `${account.username}의 줄 서기 결과(바로 입장해야 한다)`).toEqual({ status: 'ADMITTED', ahead: 0 });
+}
+
+/** 대기열의 내 자리(spec 5 QueueStatus). ahead는 내 앞 사람 수이고 입장하면 0이다. */
+export interface QueueStatus {
+  status: 'WAITING' | 'ADMITTED';
+  ahead: number;
+}
+
+/** account로 그 공연의 대기열에 줄을 선다(spec 6.17 POST). 200이어야 한다. 다른 사용자의 줄 서기를 브라우저 없이 만든다. */
+export async function joinQueue(request: APIRequestContext, account: Account, performanceId: number): Promise<QueueStatus> {
+  const token = await logIn(request, account);
+  const response = await request.post(`/api/performances/${performanceId}/queue`, { headers: { Authorization: `Bearer ${token}` } });
+  expect(response.status(), `${account.username}의 POST /api/performances/${performanceId}/queue`).toBe(200);
+  return (await response.json()) as QueueStatus;
+}
+
+/** account가 그 공연의 줄에서 나가거나 입장을 반납한다(spec 6.17 DELETE). 204여야 한다. 앞사람이 좌석 선택을 마치고 나가는 것을 만든다. */
+export async function leaveQueue(request: APIRequestContext, account: Account, performanceId: number): Promise<void> {
+  const token = await logIn(request, account);
+  const response = await request.delete(`/api/performances/${performanceId}/queue`, { headers: { Authorization: `Bearer ${token}` } });
+  expect(response.status(), `${account.username}의 DELETE /api/performances/${performanceId}/queue`).toBe(204);
+}
+
+/** 오류 응답의 상태와 code(spec 3.1). 성공이면 code는 null이다. */
+export interface ApiOutcome {
+  status: number;
+  code: string | null;
+}
+
+/**
+ * account로 줄을 서지 않고 좌석 묶음 선점(spec 6.4)을 보내 본다. 성공을 기대하지 않는다.
+ * 줄을 건너뛴 선점이 거절되는지(R13) 실제 서버로 볼 때 쓴다. 선점을 만드는 준비에는 holdSeats(줄을 서서 입장한 뒤 선점)를 쓴다.
+ */
+export async function tryHoldWithoutQueue(
+  request: APIRequestContext,
+  account: Account,
+  performanceId: number,
+  seatIds: number[],
+): Promise<ApiOutcome> {
+  const token = await logIn(request, account);
+  const response = await request.post('/api/holds', { headers: { Authorization: `Bearer ${token}` }, data: { performanceId, seatIds } });
+  if (response.ok()) return { status: response.status(), code: null };
+  const body = (await response.json()) as { code?: string };
+  return { status: response.status(), code: body.code ?? null };
+}
+
+/** 줄이 생기는(입장 인원이 작은) 회차와 그 줄의 사람들 */
+export interface CrowdedPerformance {
+  performance: ChosenPerformance;
+  /** 줄 선 순서대로 입장한 사용자. 입장 인원이 이 수만큼 찼다. */
+  admitted: Account[];
+  /** 입장 인원이 차서 기다렸던 사용자. 찾은 뒤 줄에서 나가 있다(다시 줄을 세우면 맨 뒤에 선다). */
+  waited: Account;
+}
+
+/**
+ * 줄이 생기는 회차를 화면의 순서(작품, 날짜, 시간)대로 찾는다. 빈 좌석이 minAvailable석 이상인 회차마다 accounts를 한 명씩 차례로 줄 세워
+ * 누군가 기다리면(WAITING) 그 회차다. 앞에 선 사람들은 입장한 채 두고 기다린 사람은 나가게 해, 다음에 줄 서는 사람이 맨 앞('다음 차례')이 된다.
+ * 줄이 생기지 않은 회차는 모두 나가게 한다.
+ * 입장 인원은 API에 나오지 않고 작품 제목·시드 값에 기대지 않으므로(결정 0613), k6처럼 줄을 세워 보아 안다(결정 0622). accounts가 n명이면 입장 인원이 n − 1 이하인 회차를 찾는다.
+ */
+export async function findCrowdedPerformance(
+  request: APIRequestContext,
+  accounts: Account[],
+  minAvailable: number,
+): Promise<CrowdedPerformance> {
+  const works = await listWorks(request);
+  for (const work of works) {
+    for (const [dateIndex, day] of performanceDays(work).entries()) {
+      for (const [timeIndex, listed] of day.entries()) {
+        const availableSeats = await availableSeatsOf(request, listed.id);
+        if (availableSeats.length < minAvailable) continue;
+        const admitted: Account[] = [];
+        for (const account of accounts) {
+          const status = await joinQueue(request, account, listed.id);
+          if (status.status === 'ADMITTED') {
+            admitted.push(account);
+            continue;
+          }
+          await leaveQueue(request, account, listed.id);
+          const performance = { id: listed.id, title: work.title, dateIndex, timeIndex, price: listed.price, availableSeats };
+          return { performance, admitted, waited: account };
+        }
+        for (const account of admitted) await leaveQueue(request, account, listed.id);
+      }
+    }
+  }
+  throw new Error(`사용자 ${accounts.length}명을 줄 세워 줄이 생기는 공연이 없다(작품 ${works.length}개)`);
 }
 
 async function hold(

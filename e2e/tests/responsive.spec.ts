@@ -1,6 +1,18 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { OTHER_USER, USER, type NewAccount } from './support/accounts';
-import { getReservationDetail, holdSeats, listPerformances, listWorks, reserveSeats, resetData, signUp, type Seat } from './support/api';
+import {
+  findCrowdedPerformance,
+  getReservationDetail,
+  holdSeats,
+  joinQueue,
+  leaveQueue,
+  listPerformances,
+  listWorks,
+  reserveSeats,
+  resetData,
+  signUp,
+  type Seat,
+} from './support/api';
 import { appDialog, approveFakeCheckout, dateButtons, logIn, logOut, screenRegion, seatButton, seatList, seatName, timeLinks, workStrip } from './support/ui';
 
 // 시나리오 5(대응표 'E2E 시나리오 대응'): 휴대폰 폭(360px)의 반응형(Issue #84, 결정 0281·0285)
@@ -561,6 +573,45 @@ test('360px 폭: 좌석 선택의 끊김 안내(배치도 위)와 두 줄 안내
         expect(await overflowing(line), `${label}: 글자가 넘친 줄`).toEqual([]);
         expect(await clippedByAncestor(line), `${label}: 잘린 줄`).toBeNull();
       }
+    }
+  }
+});
+
+/** 대기 표시 검사에서 줄을 채우는 다른 사용자들(회원가입 API로 만든다, 결정 0320). 시드의 다른 사용자와 함께 API로만 행동한다. */
+const QUEUE_FANS: NewAccount[] = [
+  { username: 'queue-fan1', password: 'queue-pass1', nickname: '줄선관객하나' },
+  { username: 'queue-fan2', password: 'queue-pass2', nickname: '줄선관객둘' },
+];
+
+test("360px 폭: 대기 표시('내 앞에 1명'·'다음 차례입니다')와 '대기 취소'가 가로로 넘치거나 잘리지 않는다(Issue #159)", async ({ page, request }) => {
+  for (const fan of QUEUE_FANS) await signUp(request, fan);
+  // 입장 인원을 채운 회차에서 기다렸던 사람이 다시 줄을 서면 맨 앞에 선다. 그 뒤에 화면으로 들어온 사용자는 '내 앞에 1명'이다(spec 7.13).
+  const { performance, waited } = await findCrowdedPerformance(request, [OTHER_USER, ...QUEUE_FANS], 1);
+  expect(await joinQueue(request, waited, performance.id), '앞에 다시 줄 선 사람').toEqual({ status: 'WAITING', ahead: 0 });
+  await logIn(page, USER);
+  await page.goto(`/performances/${performance.id}`);
+  const seatScreen = screenRegion(page, '좌석 선택');
+  const display = seatScreen.getByRole('status').filter({ hasText: '입장을 기다리고 있습니다' });
+  const cancel = seatScreen.getByRole('button', { name: '대기 취소' });
+
+  const views = [
+    { position: '내 앞에 1명', hint: '차례가 되면 좌석 선택 화면이 열립니다.' },
+    { position: '다음 차례입니다', hint: '앞사람이 좌석 선택을 마치면 바로 입장합니다.' },
+  ];
+  for (const [index, view] of views.entries()) {
+    if (index === 1) await leaveQueue(request, waited, performance.id);
+    // 고정 대기가 아니라, 3초 간격의 순서 확인 뒤 바뀌는 표시를 기본(5초)보다 긴 시간 동안 기다린다.
+    await expect(display).toContainText(view.position, { timeout: 15_000 });
+    const label = `대기 표시(${view.position})`;
+    await expectNoHorizontalScroll(page, label);
+    for (const part of [display, cancel]) {
+      await expect(part).toBeInViewport({ ratio: 1 });
+      expect(await overflowing(part), `${label}: 화면 폭을 넘거나 글자가 넘친 상자`).toEqual([]);
+    }
+    for (const text of ['입장을 기다리고 있습니다', view.position, view.hint]) {
+      const line = display.getByText(text, { exact: true });
+      expect(await overflowing(line), `${label}: 글자가 넘친 줄 '${text}'`).toEqual([]);
+      expect(await clippedByAncestor(line), `${label}: 잘린 줄 '${text}'`).toBeNull();
     }
   }
 });
