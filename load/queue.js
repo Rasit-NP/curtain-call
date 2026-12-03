@@ -8,12 +8,13 @@
 // 동시에 몰리는 것은 그대로 만들고, 모든 사용자의 입장·나가기 시각을 한곳에서 알아 '입장해 있는 사람 수'와 '자리 넘김 시간'을 잰다.
 // - 입장 시각은 ADMITTED 응답을 받은 때(서버가 입장시킨 때보다 늦다), 나간 시각은 나가기를 보내기 직전이다. 서버는 나가기를 처리한 뒤에야 다음 사람을 들이므로
 //   이 두 시각으로 센 '입장해 있는 사람 수'는 실제보다 크게 나오지 않는다. 그래서 이 수가 입장 인원을 넘으면 서버가 넘긴 것이다(입장 인원 초과).
-// - 입장 인원은 API에 나오지 않는다(spec 5장). 작은 회차는 setup에서 사용자 셋을 차례로 줄 세워 본 값(결정 0622와 같은 방법)과 견준다.
-//   큰 회차는 처음 누군가 기다리게 된 순간의 입장해 있는 사람 수를 입장 인원으로 보고 그 뒤 입장해 있는 사람 수와 견준다.
-//   (빈 좌석이 없어 곧바로 나간 사람의 자리로 다음 사람이 바로 들어올 수 있어 '바로 입장한 수'로는 보지 않는다.)
+// - 입장 인원은 API에 나오지 않는다(spec 5장). 그래서 측정 전(setup)에 두 회차 모두 사용자를 한 명씩 차례로 줄 세워 몇 번째에서 기다리게 되는지 보고
+//   (그 앞까지 입장한 수 = 입장 인원, 결정 0622와 같은 방법) 모두 내보낸다. 한 명씩 보내므로 몰려들 때의 서버 실수가 끼지 않고,
+//   측정 중 입장해 있는 사람 수를 그 값과 견주므로 몰려드는 첫 순간의 넘침도 잡는다. 큰 회차는 측정에 쓸 USERS명으로 본다(새 계정 없음).
+//   USERS명이 모두 바로 입장하면(입장 인원이 USERS 이상) 넘칠 수 없어 보지 않는다.
 // - 스테이징에 측정 밖의 사람이 이미 입장해 있으면 입장 인원을 작게 보아 초과로 잘못 알릴 수 있다(놓치는 쪽이 아니다).
 //
-// 판정(임계값)은 정확성만 둔다: 5xx·연결 실패, 정해지지 않은 응답, 입장 인원 초과, 같은 좌석을 두 사용자가 잡음(R1), 끝까지 입장하지 못한 사용자.
+// 판정(임계값)은 정확성만 둔다: 5xx·연결 실패, 정해지지 않은 응답, 입장 인원 초과, 같은 좌석을 두 사용자가 잡음(R1), 끝까지 입장하지 못한 사용자, 두 회차를 끝까지 잼.
 // 지연 시간·기다린 시간·거절 비율은 기록만 한다(load/results/queue-report.md, queue-summary.json). 해석은 docs/load-testing.md '대기열 효과'.
 // 측정이 남긴 가상 사용자(가입)는 지우지 않는다(결정 0561). 좌석은 모두 해제하고 줄에서도 나간다.
 
@@ -58,7 +59,7 @@ PHASES.forEach((phase) => {
   ['admitted_now', 'queue_wait', 'queue_handoff', 'first_ahead', 'phase_duration'].forEach((m) => {
     recordOnly[`${m}{phase:${phase}}`] = ['max>=0'];
   });
-  ['admitted_at_once', 'holds_ok', 'holds_taken', 'hold_gave_up', 'never_admitted'].forEach((m) => {
+  ['admitted_at_once', 'holds_ok', 'holds_taken', 'hold_gave_up', 'never_admitted', 'queue_over_capacity'].forEach((m) => {
     recordOnly[`${m}{phase:${phase}}`] = ['count>=0'];
   });
   ENDPOINTS.forEach((name) => {
@@ -164,7 +165,11 @@ export function setup() {
     }
   }
   if (large === null) throw new Error(`${small.day}에 줄이 바로 생기지 않는 다른 작품의 회차가 없다`);
-  return { small, large, tokens: { large: tokens.slice(0, USERS), small: tokens.slice(USERS, USERS * 2) } };
+  const phaseTokens = { large: tokens.slice(0, USERS), small: tokens.slice(USERS, USERS * 2) };
+  // 큰 회차의 입장 인원도 측정 전에 따로 본다: 측정에 쓸 사용자를 한 명씩 줄 세워 몇 번째에서 기다리는지 보고 모두 내보낸다.
+  const seenLarge = probe(phaseTokens.large, large.id);
+  large.capacity = seenLarge.waited ? seenLarge.admitted : null;
+  return { small, large, tokens: phaseTokens };
 }
 
 function pick(list, n) {
@@ -186,12 +191,7 @@ function runPhase(phase, performance, tokens) {
     return { token, state: 'join', next: arrival, joinedAt: arrival, admittedAt: null, waited: false, tries: 0, holdId: null, seats: [], free: [] };
   });
   let inside = 0; // 지금 입장해 있는 사람 수(입장 응답을 받은 뒤 ~ 나가기를 보내기 전)
-  const capacity = performance.capacity; // 작은 회차는 setup에서 본 값. 큰 회차는 모른다(처음 누군가 기다리게 된 순간의 입장해 있는 사람 수와 견준다)
-  let maxInside = 0;
-  // 처음 누군가 기다리게 된 순간의 입장해 있는 사람 수가 입장 인원이다. 그 batch에 함께 보낸 나가기는 서버가 줄 서기 앞에 처리했는지 알 수 없어
-  // 낮은 값(뺀 수)과 높은 값(더한 수)을 함께 둔다. 판정마다 잘못된 실패가 나지 않는 쪽을 쓴다.
-  let capLow = null;
-  let capHigh = null;
+  const capacity = performance.capacity; // setup에서 한 명씩 줄 세워 본 입장 인원. null이면 사용자가 모두 바로 입장해 넘칠 수 없다
   const freedAt = []; // 나가기를 보낸 시각(먼저 난 자리부터). 기다리던 사람이 입장할 때마다 가장 먼저 난 자리를 쓴다
   const heldSeats = {}; // 좌석 id → 잡은 사용자(R1: 두 사용자가 함께 잡으면 안 된다)
   const t = (r) => tagged(r, phase);
@@ -206,7 +206,6 @@ function runPhase(phase, performance, tokens) {
       sleep(Math.max(0.01, Math.min(0.2, (soonest - now) / 1000)));
       continue;
     }
-    let leavesThisBatch = 0;
     const requests = due.map((u) => {
       switch (u.state) {
         case 'join': return t(enterQueueRequest(u.token, pid));
@@ -217,7 +216,6 @@ function runPhase(phase, performance, tokens) {
         default: {
           // leave: 나가기를 보내기 직전에 '입장해 있는 사람'에서 뺀다. 서버는 이것을 처리한 뒤에야 다음 사람을 들인다.
           inside -= 1;
-          leavesThisBatch += 1;
           freedAt.push(Date.now());
           admittedNow.add(inside, { phase });
           return t(leaveQueueRequest(u.token, pid));
@@ -226,7 +224,6 @@ function runPhase(phase, performance, tokens) {
     });
     const responses = sendBatch(requests);
     const at = Date.now();
-    let waitedThisBatch = false;
     due.forEach((u, i) => {
       const res = responses[i];
       switch (u.state) {
@@ -251,13 +248,11 @@ function runPhase(phase, performance, tokens) {
             queueWait.add(at - u.joinedAt, { phase });
             inside += 1;
             admittedNow.add(inside, { phase });
-            maxInside = Math.max(maxInside, inside);
             if (capacity !== null && inside > capacity) overCapacity.add(1, { phase });
             u.state = 'detail';
             u.next = at;
             return;
           }
-          if (u.state === 'join') waitedThisBatch = true;
           u.waited = true;
           u.state = 'wait';
           u.next = at + CHECK_SECONDS * 1000;
@@ -320,17 +315,9 @@ function runPhase(phase, performance, tokens) {
           u.state = 'done';
       }
     });
-    if (capLow === null && waitedThisBatch) {
-      capLow = inside;
-      capHigh = inside + leavesThisBatch;
-    }
   }
 
   users.filter((u) => u.admittedAt === null).forEach(() => neverAdmitted.add(1, { phase }));
-  // 빈 좌석이 없어 곧바로 나간 사람의 자리로 다음 사람이 기다리지 않고 들어올 수 있어, 바로 입장한 수는 입장 인원보다 클 수 있다.
-  // 그래서 큰 회차는 처음 누군가 기다리게 된 순간의 입장해 있는 사람 수(높은 값)를 넘으면 입장 인원 초과다. 아무도 기다리지 않았으면 입장 인원을 알 수 없어 보지 않는다.
-  // 작은 회차는 setup에서 본 입장 인원과 입장할 때마다 견주므로(위) 여기서 다시 세지 않는다.
-  if (capacity === null && capHigh !== null && maxInside > capHigh) overCapacity.add(maxInside - capHigh, { phase });
   // 상한을 넘겨 끝나지 못한 사용자가 있으면 좌석·자리를 남기지 않게 정리한다.
   const leftovers = users.filter((u) => u.state !== 'done');
   sendBatch(leftovers.filter((u) => u.holdId !== null && u.state === 'release')
@@ -338,15 +325,10 @@ function runPhase(phase, performance, tokens) {
   sendBatch(leftovers.map((u) => req('DELETE', `/api/performances/${pid}/queue`, 'cleanup', undefined, auth(u.token))));
   phaseDuration.add(Date.now() - started, { phase });
   phasesCompleted.add(1, { phase });
-  return capLow;
 }
 
 export default function (data) {
-  const observed = {};
-  PHASES.forEach((phase) => {
-    observed[phase] = runPhase(phase, data[phase], data.tokens[phase]);
-  });
-  console.log(`입장 인원(관찰): 큰 회차 ${observed.large}, 작은 회차 ${observed.small}(setup ${data.small.capacity})`);
+  PHASES.forEach((phase) => runPhase(phase, data[phase], data.tokens[phase]));
 }
 
 // ---------- 결과 파일 ----------
@@ -384,7 +366,10 @@ function report(data) {
   lines.push(`- 회차마다 사용자 ${USERS}명이 1초 안에 줄을 섬. 기다리면 ${CHECK_SECONDS}초마다 순서 확인, 입장하면 1~2석 선점 → ${PAY_SECONDS[0]}~${PAY_SECONDS[1]}초 → 해제 → 나가기(결제하지 않음)`);
   PHASES.forEach((phase) => {
     const p = setupData[phase];
-    if (p) lines.push(`- ${label[phase]}: 공연 ${p.id}(${p.startsAt}, 빈 좌석 ${p.seats}석)${phase === 'small' ? `, 사용자 ${PROBE_USERS}명을 차례로 줄 세워 본 입장 인원 ${p.capacity}` : ''}`);
+    if (!p) return;
+    const probed = phase === 'small' ? PROBE_USERS : USERS;
+    const seen = p.capacity === null ? `${probed}명이 모두 바로 입장(입장 인원 ${probed}명 이상, 넘칠 수 없어 보지 않음)` : `입장 인원 ${p.capacity}`;
+    lines.push(`- ${label[phase]}: 공연 ${p.id}(${p.startsAt}, 빈 좌석 ${p.seats}석), 측정 전 사용자 ${probed}명을 한 명씩 줄 세워 본 ${seen}`);
   });
   lines.push('');
   lines.push('## 정확성');
@@ -405,6 +390,7 @@ function report(data) {
   const row = (name, f) => lines.push(`| ${name} | ${PHASES.map((ph) => f(ph)).join(' | ')} |`);
   const tv = (ph, m) => values(data, `${m}{phase:${ph}}`);
   const cv = (ph, m) => count(data, `${m}{phase:${ph}}`);
+  row('입장 인원 초과', (ph) => cv(ph, 'queue_over_capacity'));
   row('도착하며 바로 입장', (ph) => cv(ph, 'admitted_at_once'));
   row('최대 동시 입장', (ph) => num((tv(ph, 'admitted_now') || {}).max, 0));
   // 아무도 기다리지 않았으면 기다림에 관한 줄은 '-'다.
