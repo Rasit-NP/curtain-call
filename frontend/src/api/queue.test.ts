@@ -1,0 +1,88 @@
+import { http, HttpResponse } from 'msw';
+import { describe, expect, it, vi } from 'vitest';
+import { clearAccessToken, saveAccessToken } from '../auth/tokenStorage';
+import { problem, QUEUE_PATH, queueHandlers, queueStatus, type QueueRequestRecord } from '../test/handlers';
+import { server, settleRequests } from '../test/server';
+import { ApiError } from './errors';
+import { checkQueue, joinQueue, leaveQueueOnLeave } from './queue';
+
+describe('대기열 API(spec 6.17)', () => {
+  it('R6: 줄 서기는 POST, 순서 확인은 GET으로 그 공연의 대기열 경로에 저장된 토큰을 Bearer로 붙여 보내고 QueueStatus를 돌려준다', async () => {
+    saveAccessToken('token-1');
+    const requests: QueueRequestRecord[] = [];
+    server.use(...queueHandlers({ join: [queueStatus('WAITING', 12)], check: [queueStatus('ADMITTED')] }, requests));
+
+    await expect(joinQueue('7')).resolves.toEqual({ status: 'WAITING', ahead: 12 });
+    await expect(checkQueue(7)).resolves.toEqual({ status: 'ADMITTED', ahead: 0 });
+
+    expect(requests).toEqual([
+      { method: 'POST', performanceId: '7', authorization: 'Bearer token-1' },
+      { method: 'GET', performanceId: '7', authorization: 'Bearer token-1' },
+    ]);
+  });
+
+  it('공연 번호는 경로 한 칸으로만 들어가게 인코딩한다', async () => {
+    saveAccessToken('token-1');
+    let path = '';
+    server.use(
+      http.post('/api/performances/*', ({ request }) => {
+        path = new URL(request.url).pathname;
+        return queueStatus('ADMITTED')();
+      }),
+    );
+
+    await joinQueue('7/../1');
+
+    expect(path).toBe('/api/performances/7%2F..%2F1/queue');
+  });
+
+  it('오류 응답이면 code를 담은 ApiError로 넘긴다', async () => {
+    saveAccessToken('token-1');
+    server.use(...queueHandlers({ check: [() => problem(503, 'QUEUE_UNAVAILABLE')] }));
+
+    await expect(checkQueue('7')).rejects.toEqual(new ApiError('QUEUE_UNAVAILABLE', 503));
+  });
+});
+
+describe('떠날 때의 대기열 나가기(spec 7.2·7.3·7.8)', () => {
+  it('R6: DELETE를 저장된 토큰과 함께 페이지를 떠나도 끝나는 요청(keepalive)으로 보내고 응답을 기다리지 않는다', async () => {
+    saveAccessToken('token-1');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const requests: QueueRequestRecord[] = [];
+    server.use(...queueHandlers({}, requests));
+
+    expect(leaveQueueOnLeave(7)).toBeUndefined();
+    await settleRequests();
+
+    expect(requests).toEqual([{ method: 'DELETE', performanceId: '7', authorization: 'Bearer token-1' }]);
+    const request = fetchSpy.mock.calls[0][0] as Request;
+    expect(request.keepalive).toBe(true);
+  });
+
+  it('실패해도(오류 응답, 응답 없음) 실패를 넘기지 않는다', async () => {
+    saveAccessToken('token-1');
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      server.use(http.delete(QUEUE_PATH, () => problem(503, 'QUEUE_UNAVAILABLE')));
+      leaveQueueOnLeave(7);
+      await settleRequests();
+      server.use(http.delete(QUEUE_PATH, () => HttpResponse.error()));
+      leaveQueueOnLeave(7);
+      await settleRequests();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+
+  it('저장된 토큰이 없으면(로그아웃 뒤, AUTH_REQUIRED) 보내지 않는다', async () => {
+    clearAccessToken();
+    // 핸들러를 두지 않는다. 요청을 보내면 '핸들러 없는 요청'으로 테스트가 실패한다.
+
+    leaveQueueOnLeave(7);
+    await settleRequests();
+  });
+});
