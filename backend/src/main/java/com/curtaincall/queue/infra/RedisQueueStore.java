@@ -77,9 +77,7 @@ public class RedisQueueStore implements QueueStore {
             try (Cursor<String> cursor = redis.scan(ScanOptions.scanOptions().match(QueueKeys.ALL_PATTERN).count(1000).build())) {
                 cursor.forEachRemaining(keys::add);
             }
-            if (!keys.isEmpty()) {
-                redis.delete(keys);
-            }
+            redis.delete(keys);
         } catch (DataAccessException | RedisException e) {
             throw new QueueUnavailableException(e);
         }

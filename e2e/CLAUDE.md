@@ -10,12 +10,13 @@
   `webServer`로 두 서버를 띄운다(결정 0162). 워크트리 여러 곳에서 동시에 돌려도 부딪히지 않는다.
     - 백엔드: `cd ../backend && ./gradlew bootE2eRun --args='--server.address=127.0.0.1 --server.port=<포트> ...'`.
       e2e 프로필로 뜨고, DB는 실행마다 새로 만드는 PostgreSQL 컨테이너(Testcontainers)다. Flyway가 마이그레이션과 시드를 넣는다.
+      대기열 저장소 Redis도 실행마다 새 컨테이너를 빈 포트에 띄우고 백엔드와 함께 지운다(결정 0612, Issue #155).
       준비 확인 `/actuator/health`, 대기 시간 3분. 로그는 `test-results/backend.log`에 남는다.
     - 프론트엔드: `cd ../frontend && npm run dev -- --host 127.0.0.1 --port <포트> --strictPort`, 준비 확인은 그 주소, 대기 시간 1분.
       `CURTAINCALL_API_TARGET`으로 `/api`를 위 백엔드로 넘긴다(`frontend/vite.config.ts`).
     - 이미 떠 있는 서버는 다시 쓰지 않는다(`reuseExistingServer: false`). 끝날 때 SIGTERM으로 내리고, 임시 DB는 백엔드와 함께 지워진다
       (프로세스가 강제로 끝나도 Testcontainers의 정리 컨테이너가 지운다).
-- 임시 DB를 띄우므로 Docker가 떠 있어야 한다. `scripts/verify.sh e2e`가 먼저 `docker info`로 확인한다.
+- 임시 DB·Redis를 띄우므로 Docker가 떠 있어야 한다. `scripts/verify.sh e2e`가 먼저 `docker info`로 확인한다.
 - 테스트의 API 호출(`request` 픽스처)도 baseURL(프론트엔드 개발 서버)의 `/api`로 보낸다.
 - 테스트들이 DB 하나를 공유하므로 하나씩 순서대로 실행한다(`workers: 1`, `fullyParallel: false`). `.only`가 남아 있으면 실패한다(`forbidOnly`).
 - 리포터는 `list`와 `html`을 쓰고, html은 반드시 `open: 'never'`로 둔다.
@@ -32,7 +33,7 @@
 
 ## 테스트 데이터
 
-- 모든 테스트는 `beforeEach`에서 `POST /api/test-support/reset`을 호출해 데이터를 초기화한다(`tests/support/api.ts`의 `resetData`).
+- 모든 테스트는 `beforeEach`에서 `POST /api/test-support/reset`을 호출해 데이터를 초기화한다(`tests/support/api.ts`의 `resetData`). 초기화는 대기열(줄과 입장)도 지운다(spec 6.9).
   `beforeEach`는 spec 파일마다 둔다. 도우미 모듈 안에서 등록하면 그 모듈을 처음 가져온 파일에만 걸린다. 다른 테스트가 남긴 데이터에 기대지 않는다.
 - 공연·좌석은 초기화 뒤의 id나 시드 값(제목, 좌석 수)을 가정하지 않고 작품 목록·공연 상세 API로 찾는다(`findPerformance`, `listWorks`).
   목록에는 시작하지 않은 공연만 나온다(R7). 초기화는 시드 파일 뒤에 공연 주기 생성을 불러 내일부터 7일의 공연을 만들므로, 날짜와 상관없이 고를 공연이 있다(결정 0235).

@@ -367,6 +367,8 @@ class QueueApiTest extends IntegrationTest {
     void checkAfterStartRemovesFromLine() throws Exception {
         clock.setInstant(STARTS_AT.minus(Duration.ofMinutes(1)));
         lineUp(a, b, c, d);
+        clock.setInstant(STARTS_AT.minus(Duration.ofSeconds(1)));
+        assertThat(queueOf(check(c, popular))).isEqualTo("WAITING 0");
 
         clock.setInstant(STARTS_AT);
         expectProblem(mockMvc.perform(check(c, popular)), 409, "PERFORMANCE_STARTED");

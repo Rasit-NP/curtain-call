@@ -11,8 +11,8 @@
 - `frontend/`: React + TypeScript (Vite). 영역 규칙은 `frontend/CLAUDE.md`
 - `e2e/`: Playwright. 영역 규칙은 `e2e/CLAUDE.md`
 - `load/`: k6 부하 테스트(PR마다 도는 동시성 정확성 검사, 수동 전체 측정). 영역 규칙은 `load/CLAUDE.md`. 측정 결과와 해석은 `docs/load-testing.md`
-- `compose.yaml`: 로컬 개발용 PostgreSQL 17(`db` 서비스, 프로젝트 이름 `curtain-call`). 루트에서 `docker compose up -d db`로 띄운다.
-  E2E와 부하 테스트는 이 DB를 쓰지 않고 실행마다 임시 DB를 띄운다(결정 0161, 0310). 통합 테스트, E2E, 부하 테스트에는 Docker가 필요하다.
+- `compose.yaml`: 로컬 개발용 PostgreSQL 17(`db` 서비스)과 대기열 저장소 Redis(`redis` 서비스, `127.0.0.1:6379`, 결정 0612), 프로젝트 이름 `curtain-call`. 루트에서 `docker compose up -d --wait db redis`로 띄운다.
+  E2E와 부하 테스트는 이 DB·Redis를 쓰지 않고 실행마다 임시 DB·Redis를 띄운다(결정 0161, 0310, 0612). 통합 테스트, E2E, 부하 테스트에는 Docker가 필요하다.
 - `backend/`, `frontend/`, `e2e/`, `load/`에서 작업하기 전에는 그 폴더의 `CLAUDE.md`를 먼저 읽는다. 새 파일만 만드는 작업도 마찬가지다.
 - `scripts/verify.sh`: 모든 검증의 단일 진입점. CI(`.github/workflows/ci.yml`, PR)와 CD(`.github/workflows/cd.yml`, main·develop push)도 이것을 부른다. 아래 '명령'의 'CI·CD' 참고
 - `deploy/`: 배포(Lightsail VM, Docker Compose. 운영 서버와 스테이징 서버 한 대씩). 운영 Compose(`compose.prod.yaml`, 두 서버가 함께 씀), 배포 스크립트(`deploy.sh`는 Actions 러너, `server-deploy.sh`는 서버), 서버 준비 스크립트(`setup-server.sh`).
@@ -135,7 +135,7 @@
 
 - `./scripts/verify.sh quick`: 백엔드 단위 테스트 + 프론트엔드 테스트. 작업 중 수시로 실행
 - `./scripts/verify.sh backend` | `frontend` | `e2e`: 영역별 전체 검증
-- `./scripts/verify.sh load`: k6 동시성 정확성 검사(R1·R5·R8·R9·R10, 1분 안쪽, Docker 필요). 이 체크아웃의 백엔드와 임시 DB를 빈 포트에 띄워 실제 HTTP로 동시 요청을 보낸다.
+- `./scripts/verify.sh load`: k6 동시성 정확성 검사(R1·R5·R8·R9·R10·R12·R13, 1분 안쪽, Docker 필요). 이 체크아웃의 백엔드와 임시 DB·Redis를 빈 포트에 띄워 실제 HTTP로 동시 요청을 보낸다.
   지연 시간은 기록만 하고 판정하지 않는다. 전체 검증과 PR CI에 들어 있다(결정 0311)
 - `./scripts/verify.sh harness`: 검증 스크립트와 훅 자체 테스트(`scripts/harness.test.sh`). 검증 스크립트나 훅을 고치면 실행
 - `./scripts/verify.sh`: 전체 검증(하네스 → 백엔드 → 프론트엔드 → E2E → 부하 검사). PR을 만들기 전에 반드시 통과
