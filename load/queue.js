@@ -22,7 +22,7 @@ import { sleep } from 'k6';
 import { Counter, Trend } from 'k6/metrics';
 
 import {
-  body, checkQueueRequest, code, enterQueueRequest, holdRequest, leaveQueueRequest, req, auth, send, sendBatch, signUpAll,
+  body, checkQueueRequest, code, enterQueueRequest, holdRequest, leaveQueueRequest, req, auth, send, sendBatch, signUpAll, tally,
 } from './lib/api.js';
 
 const USERS = 60; // 회차마다 몰아넣는 사용자 수(결정 0640)
@@ -125,8 +125,29 @@ function probe(tokens, performanceId) {
     }
     admitted += 1;
   }
-  sendBatch(tokens.map((t) => leaveQueueRequest(t, performanceId)));
+  leaveAll(tokens, performanceId);
   return { admitted, waited };
+}
+
+const LEAVE_TRIES = 3; // 측정 전 줄 세워 보기의 나가기를 보내는 최대 횟수(1초 간격)
+
+/**
+ * 줄 세워 본 사용자들을 모두 내보낸다. 나가기는 여러 번 보내도 결과가 같으므로(spec 6.17, 줄에 없어도 204) 실패한 사람에게만 1초 간격으로 다시 보낸다.
+ * 세 번 보내도 나가지 못한 사람이 있으면 측정을 시작하지 않고 멈춘다. 남은 사람이 자리를 차지한 채 재면 기다림·자리 넘김이 말없이 틀어지기 때문이다.
+ */
+function leaveAll(tokens, performanceId) {
+  let pending = tokens;
+  let failures = [];
+  for (let attempt = 1; attempt <= LEAVE_TRIES && pending.length > 0; attempt++) {
+    if (attempt > 1) sleep(1);
+    const responses = sendBatch(pending.map((t) => leaveQueueRequest(t, performanceId)));
+    failures = responses.filter((res) => res.status !== 204);
+    pending = pending.filter((_, i) => responses[i].status !== 204);
+  }
+  if (pending.length === 0) return;
+  failures.forEach((res) => expect(res, 'DELETE /api/performances/{id}/queue', ['204'], 'setup'));
+  throw new Error(`측정 전 줄 세워 보기: 공연 ${performanceId}의 나가기가 ${LEAVE_TRIES}번 실패했다(사용자 ${pending.length}명, ${tally(failures)}). `
+    + '남은 입장은 5분 뒤 끝나므로 그 뒤 다시 잰다.');
 }
 
 export function setup() {
