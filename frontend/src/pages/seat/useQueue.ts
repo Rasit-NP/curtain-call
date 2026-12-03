@@ -2,6 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { ApiError, type ApiErrorCode } from '../../api/errors';
 import { checkQueue, joinQueue } from '../../api/queue';
 import type { QueueStatus } from '../../api/types';
+import { getAccessToken } from '../../auth/tokenStorage';
 
 /** 순서 확인 간격과 줄 서기를 다시 보내는 간격(spec 7.2·7.13). 앞 요청의 응답을 받은 뒤부터 센다. */
 export const QUEUE_RETRY_MS = 3000;
@@ -38,11 +39,20 @@ export interface Queue {
 const JOINING: QueueView = { kind: 'joining', code: null };
 
 /**
+ * 401 AUTH_REQUIRED를 받은 뒤에도 토큰이 저장돼 있는가. 공통 처리는 보낸 토큰이 지금 토큰과 같을 때만 지우므로(결정 0043),
+ * 남아 있으면 그 요청을 보낸 뒤 다른 탭에서 다시 로그인한 것이다. 같은 토큰이었으면 이미 지워져 로그인 화면으로 간다.
+ */
+function reloggedIn(): boolean {
+  return getAccessToken() !== null;
+}
+
+/**
  * enabled가 되면 줄을 서고(POST), 기다리는 동안 순서를 확인한다(GET, spec 6.17·7.13).
  * - 확인은 앞 요청의 응답(또는 시간 제한 10초)을 받은 뒤 3초를 센다. 겹쳐 보내지 않는다.
  *   탭이 숨겨져도 멈추지 않고(브라우저가 늦출 수는 있다), 다시 보이면 기다리지 않고 바로 확인한다.
  * - 줄 서기의 503·응답 없음·그 밖의 오류는 문구를 보이며 3초 뒤 다시 보낸다(결정 0630의 2번). 409 PERFORMANCE_STARTED와 404는 closed다.
- * - 401 AUTH_REQUIRED는 공통 처리(spec 3.3)가 맡으므로 아무것도 바꾸지 않는다.
+ * - 401 AUTH_REQUIRED는 공통 처리(spec 3.3)가 토큰을 지우고 로그인 화면으로 보낸다. 그런데도 토큰이 남아 있으면 요청을 보낸 뒤 다른 탭에서
+ *   다시 로그인한 것이라 공통 처리가 이 응답을 무시했다(결정 0043). 멈추지 않게 새 로그인으로 곧바로 다시 보낸다(결정 0640).
  * - 화면을 떠나면(또는 enabled가 false가 되면) 기다리던 요청과 타이머를 버린다. 줄 나가기(DELETE)는 화면이 라우터 이동으로 판단해 보낸다.
  */
 export function useQueue(performanceId: string, enabled: boolean, callbacks: QueueCallbacks): Queue {
@@ -96,7 +106,10 @@ export function useQueue(performanceId: string, enabled: boolean, callbacks: Que
       } catch (error) {
         if (!active) return;
         if (!(error instanceof ApiError)) return crash(error);
-        if (error.code === 'AUTH_REQUIRED') return;
+        if (error.code === 'AUTH_REQUIRED') {
+          if (reloggedIn()) void join();
+          return;
+        }
         if (error.code === 'PERFORMANCE_STARTED' || error.code === 'NOT_FOUND') {
           setView({ kind: 'closed', code: error.code });
           return;
@@ -117,7 +130,10 @@ export function useQueue(performanceId: string, enabled: boolean, callbacks: Que
         checking = false;
         if (!active) return;
         if (!(error instanceof ApiError)) return crash(error);
-        if (error.code === 'AUTH_REQUIRED') return;
+        if (error.code === 'AUTH_REQUIRED') {
+          if (reloggedIn()) void check();
+          return;
+        }
         if (error.code === 'NOT_FOUND' || error.code === 'PERFORMANCE_STARTED') {
           waiting = false;
           setView(error.code === 'NOT_FOUND' ? { kind: 'dropped' } : { kind: 'closed', code: error.code });
