@@ -305,6 +305,14 @@ test_load_runs_k6_after_docker() {
     assert_contains "$out" "리포트: load/results/full-report.md" || return 1
   [ "$(cat "$dir/load/run.calls")" = "full" ] || fail "load-full 모드의 run.sh 호출이 full 하나가 아님: $(cat "$dir/load/run.calls")" || return 1
 
+  # load-queue: 대기열 효과 측정(run.sh queue, 수동, Issue #159). 결과 보고서 경로를 보여 준다.
+  rm -f "$dir/load/run.calls"
+  out="$(cd "$dir" && FAKE_LOAD_EXIT=99 PATH="$dir/bin:$PATH" bash scripts/verify.sh load-queue 2>&1)"; code=$?
+  assert_exit "$code" 1 "$out" &&
+    assert_contains "$out" "FAIL  load-queue" &&
+    assert_contains "$out" "리포트: load/results/queue-report.md" || return 1
+  [ "$(cat "$dir/load/run.calls")" = "queue" ] || fail "load-queue 모드의 run.sh 호출이 queue 하나가 아님: $(cat "$dir/load/run.calls")" || return 1
+
   # all: E2E 뒤에 정확성 검사(check)만 돌린다. 전체 측정(full)은 넣지 않는다. quick에는 둘 다 없다.
   rm -f "$dir/load/run.calls"
   out="$(run_verify "$dir" all)"; code=$?
@@ -340,6 +348,14 @@ test_load_full_staging_target() {
   [ ! -f "$dir/docker.calls" ] || fail "스테이징 측정인데 Docker를 확인함: $(cat "$dir/docker.calls")" || return 1
   [ "$(cat "$dir/load/run.calls")" = full ] && [ "$(cat "$dir/load/run.targets")" = staging ] ||
     fail "run.sh 호출이 full·staging이 아님: $(cat "$dir/load/run.calls") / $(cat "$dir/load/run.targets")" || return 1
+
+  # 대기열 효과 측정(load-queue)도 같다: 스테이징이면 Docker를 확인하지 않고 run.sh queue에 대상을 넘긴다(Issue #159).
+  rm -f "$dir/load/run.calls" "$dir/load/run.targets"
+  out="$(run_verify "$dir" load-queue LOAD_TARGET=staging)"; code=$?
+  assert_exit "$code" 0 "$out" && assert_contains "$out" "PASS  load-queue" || return 1
+  [ ! -f "$dir/docker.calls" ] || fail "스테이징 대기열 측정인데 Docker를 확인함: $(cat "$dir/docker.calls")" || return 1
+  [ "$(cat "$dir/load/run.calls")" = queue ] && [ "$(cat "$dir/load/run.targets")" = staging ] ||
+    fail "run.sh 호출이 queue·staging이 아님: $(cat "$dir/load/run.calls") / $(cat "$dir/load/run.targets")" || return 1
 
   # PR마다 도는 정확성 검사(load, all)는 LOAD_TARGET이 있어도 늘 이 체크아웃의 임시 환경에서 돈다. 공유 서버에 걸지 않는다.
   rm -f "$dir/load/run.calls" "$dir/load/run.targets"
@@ -508,6 +524,15 @@ test_load_runner_staging_target() {
     assert_contains "$(cat "$dir/k6.args")" "TARGET=staging" &&
     assert_contains "$(cat "$dir/k6.args")" "load/full.js" || return 1
 
+  # 대기열 효과 측정(queue)도 스테이징이면 백엔드를 띄우지 않고 그 주소로 queue.js를 돌린다(Issue #159).
+  rm -f "$dir/k6.args"
+  out="$(run_load "$dir" queue K6="$dir/bin/k6" LOAD_TARGET=staging)"; code=$?
+  assert_exit "$code" 0 "$out" || return 1
+  [ ! -f "$dir/backend/gradlew.args" ] || fail "스테이징 대기열 측정인데 백엔드를 띄움: $(cat "$dir/backend/gradlew.args")" || return 1
+  assert_contains "$(cat "$dir/k6.args")" "BASE_URL=https://staging.curtain-call.cloud" &&
+    assert_contains "$(cat "$dir/k6.args")" "TARGET=staging" &&
+    assert_contains "$(cat "$dir/k6.args")" "load/queue.js" || return 1
+
   # 스테이징이 응답하지 않으면 k6를 돌리지 않고 실패한다.
   rm -f "$dir/k6.args"
   out="$(run_load "$dir" full K6="$dir/bin/k6" LOAD_TARGET=staging FAKE_STAGING_DOWN=1)"; code=$?
@@ -526,12 +551,14 @@ test_load_runner_rejects_other_targets() {
   local dir out code target
   dir="$(new_load_repo load-targets)"
   # 대상은 임시 환경(local)과 스테이징 둘뿐이다. 운영 주소나 그 밖의 값, 주소 직접 입력은 받지 않는다(운영에는 부하를 걸지 않는다, 결정 0554).
-  for target in production prod curtain-call.cloud https://curtain-call.cloud https://staging.curtain-call.cloud http://127.0.0.1:8080 STAGING; do
-    rm -f "$dir/k6.args" "$dir/curl.log"
-    out="$(run_load "$dir" full K6="$dir/bin/k6" LOAD_TARGET="$target")"; code=$?
-    assert_exit "$code" 2 "$out" && assert_contains "$out" "LOAD_TARGET" || return 1
-    [ ! -f "$dir/k6.args" ] && [ ! -f "$dir/backend/gradlew.args" ] && [ ! -s "$dir/curl.log" ] ||
-      fail "받지 않는 대상(${target})인데 백엔드·k6·curl을 부름" || return 1
+  for mode in full queue; do
+    for target in production prod curtain-call.cloud https://curtain-call.cloud https://staging.curtain-call.cloud http://127.0.0.1:8080 STAGING; do
+      rm -f "$dir/k6.args" "$dir/curl.log"
+      out="$(run_load "$dir" "$mode" K6="$dir/bin/k6" LOAD_TARGET="$target")"; code=$?
+      assert_exit "$code" 2 "$out" && assert_contains "$out" "LOAD_TARGET" || return 1
+      [ ! -f "$dir/k6.args" ] && [ ! -f "$dir/backend/gradlew.args" ] && [ ! -s "$dir/curl.log" ] ||
+        fail "받지 않는 대상(${mode}, ${target})인데 백엔드·k6·curl을 부름" || return 1
+    done
   done
   # PR마다 도는 정확성 검사(check)는 스테이징에 걸지 않는다.
   out="$(run_load "$dir" check K6="$dir/bin/k6" LOAD_TARGET=staging)"; code=$?
@@ -1911,15 +1938,15 @@ run_test "verify.sh: 실패 상세에 로그 앞쪽의 첫 오류 줄을 줄 번
 run_test "verify.sh: E2E는 개발 DB를 띄우지 않고 Docker 확인·프론트엔드 의존성·타입 검사 뒤 Playwright를 돌리며, 실패하면 리포트 경로를 보여 준다" test_e2e_runs_playwright_without_dev_db
 run_test "verify.sh: 전체 검증은 하네스 테스트를 실행하고, 실패하면 전체를 실패로 본다" test_all_runs_harness_tests
 run_test "verify.sh: mutation은 Docker 확인 뒤 백엔드 PIT만 돌리고 실패하면 리포트 경로를 보여 주며, all·quick에는 PIT가 없다" test_mutation_runs_pit_only
-run_test "verify.sh: load는 Docker 확인 뒤 k6 정확성 검사(run.sh check)를, load-full은 전체 측정(run.sh full)을 돌리고, all은 E2E 뒤에 정확성 검사만 넣으며(앞 단계 실패면 건너뜀) quick에는 없다" test_load_runs_k6_after_docker
-run_test "verify.sh: load-full의 대상이 스테이징이면 Docker를 확인하지 않고 run.sh full에 대상을 넘기며, 정확성 검사(load, all)에는 대상을 넘기지 않는다" test_load_full_staging_target
+run_test "verify.sh: load는 Docker 확인 뒤 k6 정확성 검사(run.sh check)를, load-full은 전체 측정(run.sh full)을, load-queue는 대기열 효과 측정(run.sh queue)을 돌리고, all은 E2E 뒤에 정확성 검사만 넣으며(앞 단계 실패면 건너뜀) quick에는 없다" test_load_runs_k6_after_docker
+run_test "verify.sh: load-full·load-queue의 대상이 스테이징이면 Docker를 확인하지 않고 run.sh full·queue에 대상을 넘기며, 정확성 검사(load, all)에는 대상을 넘기지 않는다" test_load_full_staging_target
 run_test "verify.sh: 색을 켜는 환경(CI, FORCE_COLOR)에서도 단계 명령에 NO_COLOR=1만 넘겨(FORCE_COLOR는 지움) 로그에 색 코드를 남기지 않는다" test_steps_run_without_color
 run_test "부하 실행기: 이 체크아웃의 백엔드를 bootE2eRun으로 127.0.0.1의 빈 포트(또는 준 포트)에 띄우고, 그 주소로 k6(check.js·full.js)를 사용 통계 없이 돌린 뒤 백엔드를 내린다" test_load_runner_starts_backend_and_runs_k6
 run_test "부하 실행기: k6의 종료 코드(임계값 실패 99)를 그대로 돌려주고 백엔드를 내린다" test_load_runner_returns_k6_exit_and_stops_backend
 run_test "부하 실행기: 백엔드가 뜨지 못하면 k6를 돌리지 않고 로그 끝을 보여 주며 실패한다" test_load_runner_fails_fast_when_backend_does_not_start
 run_test "부하 실행기: 받은 k6의 SHA-256이 고정값과 다르면 쓰지 않고 캐시에 넣지 않으며 백엔드도 띄우지 않는다" test_load_runner_rejects_k6_with_bad_checksum
-run_test "부하 실행기: 전체 측정의 대상이 스테이징이면 백엔드를 띄우지 않고 스테이징 API를 확인한 뒤 그 주소로 full.js를 돌리며, 응답이 없으면 k6를 돌리지 않는다" test_load_runner_staging_target
-run_test "부하 실행기: 대상은 임시 환경(local)과 스테이징만 받는다. 운영 주소·그 밖의 값과 정확성 검사의 스테이징 대상은 거절하고, 실행기에 운영 주소가 없다" test_load_runner_rejects_other_targets
+run_test "부하 실행기: 전체 측정·대기열 측정의 대상이 스테이징이면 백엔드를 띄우지 않고 스테이징 API를 확인한 뒤 그 주소로 full.js·queue.js를 돌리며, 응답이 없으면 k6를 돌리지 않는다" test_load_runner_staging_target
+run_test "부하 실행기: 대상은 임시 환경(local)과 스테이징만 받는다(전체 측정·대기열 측정). 운영 주소·그 밖의 값과 정확성 검사의 스테이징 대상은 거절하고, 실행기에 운영 주소가 없다" test_load_runner_rejects_other_targets
 run_test "Stop 훅: settings.json에 등록돼 있고 훅 스크립트를 실행할 수 있다" test_hook_registered
 run_test "Stop 훅: verify.sh가 통과하면 아무것도 출력하지 않고 멈춤을 허용한다" test_hook_passes_silently
 run_test "Stop 훅: verify.sh가 실패하면 종료 코드 2로 멈춤을 막고 결과를 에이전트에게 준다" test_hook_blocks_on_failure

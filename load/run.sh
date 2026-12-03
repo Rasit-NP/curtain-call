@@ -1,22 +1,23 @@
 #!/usr/bin/env bash
 # k6 부하 테스트 실행기: 이 체크아웃의 백엔드를 띄우고 k6 시나리오를 돌린 뒤 백엔드를 내린다.
 #
-# 사용법: bash load/run.sh check|full   (보통은 ./scripts/verify.sh load, ./scripts/verify.sh load-full)
+# 사용법: bash load/run.sh check|full|queue   (보통은 ./scripts/verify.sh load, load-full, load-queue)
 #   check  동시성 정확성 검사(R1, R5, R8). 1분 안쪽. 전체 검증과 PR CI에서 돈다
 #   full   전체 측정(수동, 5분 남짓). 결과는 load/results/full-report.md, full-summary.json
+#   queue  대기열 효과 측정(수동, 몇 분, Issue #159). 결과는 load/results/queue-report.md, queue-summary.json
 #
 # - 백엔드는 E2E와 같은 방법으로 띄운다(결정 0161·0162): ./gradlew bootE2eRun(e2e 프로필, 실행마다 새 PostgreSQL 컨테이너)을
 #   127.0.0.1의 빈 포트에 연다. 사람이 띄운 8080 백엔드와 개발 DB(5432)는 쓰지도 끄지도 않는다. 운영 서버에는 부하를 걸지 않는다.
 # - k6는 고정한 판을 GitHub 릴리스에서 받아 SHA-256을 확인한 뒤 캐시에 둔다(아래 K6_VERSION). 다른 k6를 쓰려면 K6=<경로>를 준다.
-# - 백엔드 로그(Gradle 출력 포함)는 load/results/<check|full>-backend.log에 남는다. 끝나면(실패·중단 포함) 백엔드를 내린다.
+# - 백엔드 로그(Gradle 출력 포함)는 load/results/<check|full|queue>-backend.log에 남는다. 끝나면(실패·중단 포함) 백엔드를 내린다.
 # - k6의 종료 코드를 그대로 돌려준다(임계값 실패는 99). 백엔드가 뜨지 않거나 k6를 준비하지 못하면 1이다.
 # - macOS 기본 bash(3.2)에서도 돌아가도록 쓴다.
 #
 # 환경변수(모두 선택): K6(쓸 k6 경로), K6_CACHE_DIR(k6 캐시 폴더), LOAD_BACKEND_PORT(백엔드 포트, 없으면 빈 포트를 고름),
 #   LOAD_BACKEND_TIMEOUT(백엔드 준비를 기다리는 초, 기본 180),
-#   LOAD_TARGET(측정 대상): local(기본, 위처럼 이 체크아웃의 백엔드와 임시 DB) 또는 staging(full만. 스테이징 서버, Issue #143)
+#   LOAD_TARGET(측정 대상): local(기본, 위처럼 이 체크아웃의 백엔드와 임시 DB) 또는 staging(full·queue만. 스테이징 서버, Issue #143·#159)
 #
-# 스테이징 대상: 백엔드를 띄우지 않고 STAGING_URL로 full.js를 돌린다. 주소는 여기 적은 스테이징 하나뿐이고 직접 받지 않는다.
+# 스테이징 대상: 백엔드를 띄우지 않고 STAGING_URL로 full.js·queue.js를 돌린다. 주소는 여기 적은 스테이징 하나뿐이고 직접 받지 않는다.
 # 운영 서버(curtain-call.cloud)에는 부하를 걸지 않는다(결정 0554). 스테이징에는 다른 사람의 데이터가 있어 full.js는 TARGET=staging이면
 # 끝난 뒤 확인을 이 측정이 만든 예매로 좁힌다. 측정이 남긴 가상 사용자와 매진된 공연은 지우지 않는다(결정 0561, 초기화는 docs/deploy.md).
 
@@ -35,17 +36,18 @@ K6_VERSION="v2.4.0"
 case "$MODE" in
   check) SCRIPT="check.js" ;;
   full) SCRIPT="full.js" ;;
+  queue) SCRIPT="queue.js" ;;
   *)
-    echo "사용법: $0 check|full" >&2
+    echo "사용법: $0 check|full|queue" >&2
     exit 2
     ;;
 esac
 
 # 대상은 둘뿐이다. 운영 주소나 직접 적은 주소는 받지 않는다. PR마다 도는 정확성 검사(check)는 늘 임시 환경이다.
 case "$MODE-$TARGET" in
-  check-local | full-local | full-staging) ;;
+  check-local | full-local | full-staging | queue-local | queue-staging) ;;
   *)
-    echo "[load] LOAD_TARGET은 local(기본) 또는 staging(full만)이다. 받은 값: ${TARGET}(모드 ${MODE}). 운영에는 부하를 걸지 않는다." >&2
+    echo "[load] LOAD_TARGET은 local(기본) 또는 staging(full·queue만)이다. 받은 값: ${TARGET}(모드 ${MODE}). 운영에는 부하를 걸지 않는다." >&2
     exit 2
     ;;
 esac
