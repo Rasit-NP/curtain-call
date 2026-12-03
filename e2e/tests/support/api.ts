@@ -215,9 +215,10 @@ export async function getReservationDetail(
  * 이미 입장해 있으면 그대로 ADMITTED다. 입장 인원이 작은 회차(인기 공연)는 바로 입장하지 못할 수 있어, 그런 회차는 findCrowdedPerformance로 따로 찾는다.
  */
 async function admit(request: APIRequestContext, account: Account, token: string, performanceId: number): Promise<void> {
-  const response = await request.post(`/api/performances/${performanceId}/queue`, { headers: { Authorization: `Bearer ${token}` } });
-  expect(response.status(), `${account.username}의 POST /api/performances/${performanceId}/queue`).toBe(200);
-  expect(await response.json(), `${account.username}의 줄 서기 결과(바로 입장해야 한다)`).toEqual({ status: 'ADMITTED', ahead: 0 });
+  expect(await join(request, account, token, performanceId), `${account.username}의 줄 서기 결과(바로 입장해야 한다)`).toEqual({
+    status: 'ADMITTED',
+    ahead: 0,
+  });
 }
 
 /** 대기열의 내 자리(spec 5 QueueStatus). ahead는 내 앞 사람 수이고 입장하면 0이다. */
@@ -266,7 +267,8 @@ export async function tryHoldWithoutQueue(
   const token = await logIn(request, account);
   const response = await request.post('/api/holds', { headers: { Authorization: `Bearer ${token}` }, data: { performanceId, seatIds } });
   if (response.ok()) return { status: response.status(), code: null };
-  const body = (await response.json()) as { code?: string };
+  // 백엔드가 아니라 중간 서버(개발 서버 프록시)가 준 오류는 본문이 JSON이 아닐 수 있다. 읽기 오류로 원인을 가리지 않고 상태만 돌려준다.
+  const body = (await response.json().catch(() => ({}))) as { code?: string };
   return { status: response.status(), code: body.code ?? null };
 }
 
