@@ -189,6 +189,38 @@ class QueueConcurrencyTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("R7: 공연 시작 직전에 확인을 통과한 선점도 사용자 행 잠금을 기다리는 동안 공연이 시작하면, 잠근 뒤의 현재 시각으로 판정해 409 PERFORMANCE_STARTED이고 좌석을 잡지 않는다")
+    void performanceStartRecheckedAfterWaitingForLock() throws Exception {
+        long performance = newPerformance(0, 2);
+        long seat = performances.addSeat(performance, "A", 1, 1, 1);
+        long alice = testUsers.create("start-alice", "alice-password");
+        clock.setInstant(STARTS_AT.minusSeconds(60));
+        expectQueue(enter(alice, performance), "ADMITTED 0");
+        clock.setInstant(STARTS_AT.minusMillis(1));
+
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try (Connection connection = openDirectConnection()) {
+            connection.setAutoCommit(false);
+            lockUserRow(connection, alice);
+            Future<MvcResult> request = executor.submit(() -> mockMvc.perform(holdWithoutAdmission(alice, performance, seat)).andReturn());
+            assertThat(databaseLocks.awaitLockWaitersOrDone(1, Duration.ofSeconds(10), request))
+                    .as("선점이 사용자 행 잠금을 기다림").isEqualTo(DatabaseLocks.Observed.WAITING_FOR_LOCK);
+
+            // 잠금을 기다리는 동안 공연이 시작한다(입장 만료 시각은 아직 멀다).
+            clock.setInstant(STARTS_AT);
+            connection.commit();
+
+            MvcResult result = request.get(10, TimeUnit.SECONDS);
+            assertThat(result.getResponse().getStatus()).isEqualTo(409);
+            assertThat(com.curtaincall.support.HoldRequests.code(result)).isEqualTo("PERFORMANCE_STARTED");
+            assertThat(holds.countHolds(performance)).isZero();
+            assertThat(holds.seatHoldId(seat)).isNull();
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     @DisplayName("R13: 입장 확인은 DB 트랜잭션 전에 한다(Redis 응답을 늦추는 동안 같은 좌석을 담은 다른 사용자의 선점이 기다리지 않는다)")
     void admissionCheckHoldsNoDatabaseLock() throws Exception {
         long performance = newPerformance(0, 2);
