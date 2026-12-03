@@ -102,7 +102,8 @@ public class QueueService {
      * 대기열이 응답하지 않거나 예상하지 못한 오류가 나도 결제 응답은 그대로이므로 기록만 남긴다. 그 입장은 5분이 지나면 끝난다.
      */
     public void releaseAfterPayment(long userId, Performance performance) {
-        // 반납할 범위를 만드는 것도 잡는다. 결제는 이미 커밋됐으므로 무엇이 실패해도 결제 응답을 500으로 바꾸지 않고 기록만 한다(결정 0632).
+        // 반납할 범위를 만드는 것도 잡는다. 결제는 이미 커밋됐으므로 실행 오류(RuntimeException)로 실패해도 결제 응답을 500으로 바꾸지 않고 기록만 한다(결정 0632).
+        // JVM 오류(Error: 메모리 부족 등)는 잡지 않는다. 그런 오류는 이 요청만의 일이 아니라 서버 전체가 위험하다는 뜻이다(결정 0641).
         try {
             queueStore.release(scopeOf(performance, clock.instant()), userId);
         } catch (QueueUnavailableException e) {
