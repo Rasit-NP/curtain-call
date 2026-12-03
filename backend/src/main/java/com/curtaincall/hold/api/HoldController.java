@@ -28,8 +28,8 @@ public class HoldController {
     }
 
     /**
-     * spec 6.4 좌석 묶음 선점. 오류 순서: 401 AUTH_REQUIRED(보안 설정) → 400 INVALID_INPUT(요청 검증) → 404 NOT_FOUND
-     * → 409 HOLD_LIMIT_EXCEEDED → 409 SEAT_ALREADY_HELD(서비스). 이 요청은 멱등하지 않다.
+     * spec 6.4 좌석 묶음 선점. 오류 순서: 401 AUTH_REQUIRED(보안 설정) → 400 INVALID_INPUT(요청 검증) → 404 NOT_FOUND → 409 PERFORMANCE_STARTED
+     * → 503 QUEUE_UNAVAILABLE → 409 ADMISSION_REQUIRED → 409 ADMISSION_EXPIRED → 409 HOLD_LIMIT_EXCEEDED → 409 SEAT_ALREADY_HELD(서비스). 이 요청은 멱등하지 않다.
      */
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)

@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { login } from '../../api/auth';
 import { errorMessage } from '../../api/errorMessages';
 import { ApiError, type ApiErrorCode } from '../../api/errors';
-import { authScreenState, noticeOf, returnPathOf, SIGNUP_PATH } from '../../auth/loginRedirect';
+import { authScreenState, noticeOf, returnPathOf, returnStateOf, SIGNUP_PATH } from '../../auth/loginRedirect';
 import { saveAccessToken } from '../../auth/tokenStorage';
 import { Button } from '../../components/Button';
 import { TextField } from '../../components/TextField';
@@ -45,7 +45,7 @@ export function LoginPage() {
       const { accessToken, nickname } = await login({ username, password });
       // 요청 중에 이 화면을 떠났어도 로그인은 한다(헤더가 '로그아웃'으로 바뀐다). 떠난 곳에서 끌고 오지는 않는다(spec 7.1, 결정 0132).
       saveAccessToken(accessToken, nickname);
-      if (mounted.current) await navigate(returnPathOf(location.state), { replace: true });
+      if (mounted.current) await navigate(returnPathOf(location.state), { replace: true, state: returnStateOf(location.state) });
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       setCode(error.code);

@@ -15,7 +15,13 @@ main에 병합 ──▶ CD 잡 verify(verify.sh 전체) ──통과──▶ C
                               Lightsail VM(서울, 2GB, Ubuntu 24.04)
                               /opt/curtain-call: compose.yaml, .env, release
                               web(Caddy, 80·443) ─▶ backend(8080, 안에서만) ─▶ db(PostgreSQL 17, 안에서만)
+                                                                            └─▶ redis(대기열, 6379, 안에서만)
 ```
+
+- Redis(Issue #155, 결정 [0612](decisions/0612-redis-environments.md)·[0620](decisions/0620-queue-backend-impl.md))는 대기열(줄 서기·입장)만 담는다. 서버가 Docker Hub에서 이미지를 받고(다이제스트 고정),
+  비밀번호가 없으며 바깥에 포트를 열지 않는다. 사람이 서버에서 준비할 일(비밀값, `.env`)은 없다. 데이터는 볼륨 `curtain-call-prod_redis-data`에 AOF(1초마다)로 남아 다시 시작해도 줄과 입장이 그대로다.
+  메모리는 64MB이고 차면 쓰기를 거절한다(선점이 `503 QUEUE_UNAVAILABLE`). 백엔드는 Redis 상태 확인(`redis-cli ping`)이 통과한 뒤 뜨고, 백엔드의 상태 확인(`/actuator/health`)에는 Redis가 들지 않는다.
+  배포 중 백엔드만 바뀌면 Redis는 다시 띄우지 않는다.
 
 | 파일 | 하는 일 |
 |---|---|
@@ -161,7 +167,8 @@ CD 실행 화면의 `deploy` 잡 요약에 `결과: 배포함`이 나오고, 브
 | 할 일 | 명령(서버에서) |
 |---|---|
 | 상태 | `sudo -u deploy /opt/curtain-call/server-deploy.sh status` |
-| 로그 | `sudo docker compose -f /opt/curtain-call/compose.yaml logs --tail 100 backend` (`web`, `db`) |
+| 로그 | `sudo docker compose -f /opt/curtain-call/compose.yaml logs --tail 100 backend` (`web`, `db`, `redis`) |
+| 대기열이 응답하는지 | `sudo docker compose -f /opt/curtain-call/compose.yaml exec redis redis-cli ping`(`PONG`), 메모리 `… redis-cli info memory` |
 | 직전 배포로 되돌리기(급할 때) | `sudo -u deploy /opt/curtain-call/server-deploy.sh rollback` (다시 부르면 되돌리기 전으로) |
 | 다시 띄우기 | `sudo docker compose -f /opt/curtain-call/compose.yaml up -d --wait` |
 
@@ -174,7 +181,7 @@ CD 실행 화면의 `deploy` 잡 요약에 `결과: 배포함`이 나오고, 브
   - `공개 주소 확인 실패`: DNS(`dig +short <도메인>`), 방화벽 80·443, `sudo docker compose -f /opt/curtain-call/compose.yaml logs web`(인증서 발급 오류)
 - **도메인 바꾸기**: 서버에서 `sudo bash setup-server.sh <새 도메인> '<공개 키>'`, GitHub 변수 `DEPLOY_DOMAIN`을 바꾸고 다시 배포한다.
 - **배포 키 바꾸기**: 5번으로 새 키를 만들고, 서버에서 6번을 새 공개 키로 다시 실행한 뒤 `DEPLOY_SSH_KEY`를 바꾼다.
-- **하지 말 것**: `docker compose down -v`(DB 볼륨이 지워진다), `.env`의 `DB_PASSWORD` 바꾸기(이미 만든 DB에 접속하지 못한다), 서버에서 `compose.yaml` 고치기(다음 배포가 덮는다).
+- **하지 말 것**: `docker compose down -v`(DB·Redis 볼륨이 지워진다), `.env`의 `DB_PASSWORD` 바꾸기(이미 만든 DB에 접속하지 못한다), 서버에서 `compose.yaml` 고치기(다음 배포가 덮는다).
 
 ## 스테이징 서버
 
@@ -299,14 +306,14 @@ sudo docker compose -f /opt/curtain-call/compose.yaml down
 ```
 
 ```bash
-sudo docker volume rm curtain-call-prod_db-data
+sudo docker volume rm curtain-call-prod_db-data curtain-call-prod_redis-data
 ```
 
 ```bash
 sudo docker compose -f /opt/curtain-call/compose.yaml up -d --wait
 ```
 
-- 백엔드가 다시 뜨면서 빈 DB에 시연 계정과 공연장을 넣고, 공연 생성기가 공연을 만든다(운영 첫 배포와 같다).
+- 백엔드가 다시 뜨면서 빈 DB에 시연 계정과 공연장을 넣고, 공연 생성기가 공연을 만든다(운영 첫 배포와 같다). 대기열(Redis)도 비어 있다.
 - Compose 프로젝트 이름이 운영과 같은 `curtain-call-prod`라 볼륨 이름도 같다. 서버가 다르므로 운영 데이터와는 관계없다.
 - 인증서(`caddy-data` 볼륨)는 지우지 않는다. 지우면 다시 발급받는다.
 

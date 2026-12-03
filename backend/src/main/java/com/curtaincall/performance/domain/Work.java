@@ -29,13 +29,23 @@ public class Work {
     @Column(name = "poster_url", length = 200)
     private @Nullable String posterUrl;
 
+    /** 이 작품의 회차마다의 입장 인원(R12, 1 이상). 응답에 나오지 않는다(spec 2.1, 결정 0613). */
+    @Column(name = "admission_capacity", nullable = false)
+    private int admissionCapacity;
+
     protected Work() {
     }
 
-    /** 작품은 SQL(공연 주기 생성, 마이그레이션, 시드)로 만들고, 이 생성자는 단위 테스트가 쓴다. */
+    /** 작품은 SQL(공연 주기 생성, 마이그레이션, 시드)로 만들고, 이 생성자는 단위 테스트가 쓴다. 입장 인원은 DB 기본값과 같은 50이다. */
     public Work(String title, @Nullable String posterUrl) {
+        this(title, posterUrl, 50);
+    }
+
+    /** 단위 테스트용. */
+    public Work(String title, @Nullable String posterUrl, int admissionCapacity) {
         this.title = title;
         this.posterUrl = posterUrl;
+        this.admissionCapacity = admissionCapacity;
     }
 
     public Long getId() {
@@ -48,5 +58,9 @@ public class Work {
 
     public @Nullable String getPosterUrl() {
         return posterUrl;
+    }
+
+    public int getAdmissionCapacity() {
+        return admissionCapacity;
     }
 }

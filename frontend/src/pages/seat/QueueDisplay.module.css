@@ -1,0 +1,79 @@
+/* 대기 표시(spec 7.13): 배치도·요약 자리에 두는 상자. 휴대폰 폭(360px)에서도 글자가 줄을 바꿀 뿐 넘치지 않는다. */
+.queue {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-4);
+  max-width: var(--layout-content-width);
+}
+
+.display {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.display p {
+  margin: 0;
+}
+
+.headline {
+  font-size: var(--font-size-700);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight);
+}
+
+/* '내 앞에 12명'·'다음 차례입니다': 표시에서 가장 큰 글씨 */
+.position {
+  color: var(--color-text-accent);
+  font-size: var(--font-size-900);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight);
+  letter-spacing: var(--letter-spacing-tight);
+}
+
+.hint {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-400);
+}
+
+.alert {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-soft);
+  color: var(--color-text-danger);
+  font-size: var(--font-size-400);
+}
+
+.action {
+  align-self: center;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+.link {
+  align-self: flex-start;
+}
+
+@media (min-width: 48rem) {
+  .queue {
+    align-self: center;
+    width: 100%;
+  }
+
+  .display {
+    padding: var(--space-8) var(--space-6);
+  }
+}

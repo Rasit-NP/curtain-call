@@ -11,6 +11,12 @@
 // - R10: 같은 예매에 선물 5건(받는 사람이 모두 다르다)과 보낸 사람의 취소 5건이 동시에 오면 선물 하나만 204(나머지는 모두 404)이거나 취소가 모두 204(선물은 모두 404)이고,
 //   끝난 뒤 그 예매는 이긴 받는 사람의 내 예매에만 있거나 아무에게도 없다. 서로 다른 5명이 한 사람에게 2석 예매를 동시에 선물하면 204는 2건, 나머지는
 //   409 HOLD_LIMIT_EXCEEDED이고, 받는 사람의 내 예매는 그 2건(4석)이다(Issue #112). 받는 사람의 결제와 겹치는 경우는 백엔드 동시성 테스트(ReservationGiftConcurrencyTest)가 본다.
+// - R12: 입장 인원이 작은 공연(줄을 세워 보아 줄이 생기는 공연)에 사용자 10명이 동시에 줄 서면 입장은 입장 인원만큼이고, 기다리는 사람의 순번(ahead)이
+//   겹치지 않는다. 10명이 저마다 다른 좌석을 동시에 선점하면 입장한 사람만 201이다. 입장한 사람이 하나씩 나갈 때마다(기다리는 사람들의 순서 확인과 함께)
+//   먼저 줄 선 사람부터 입장하고, 입장 수는 입장 인원을 넘지 않는다(Issue #155).
+// - R13: 줄을 서지 않은 사용자 20명의 선점(같은 좌석과 다른 좌석)이 동시에 와도 모두 409 ADMISSION_REQUIRED이고 좌석은 AVAILABLE이다(Issue #155).
+// - 선점하는 라운드(R1·R5·R9·R10)의 사용자는 먼저 줄을 서 입장한다(R13). 입장 인원은 API에 나오지 않으므로, 쓸 공연을 고를 때 그 사용자들을 줄 세워 보아
+//   모두 바로 입장하는 공연만 쓴다(결정 0622). R1은 라운드마다 다시 줄을 서 입장해 있는지 본다.
 // - 모든 시나리오에서 5xx·연결 실패는 0건이다.
 //
 // '동시에'는 http.batch다: 요청마다 연결을 따로 열어 한꺼번에 보낸다(batchPerHost를 요청 수보다 크게 둔다).
@@ -22,8 +28,9 @@ import exec from 'k6/execution';
 import { Counter } from 'k6/metrics';
 
 import {
-  availableSeatIds, body, cancelRequest, code, confirmRequest, expecting, fakePaymentKey, getHold, giftRequest, holdRequest, listPerformances,
-  myReservations, performanceDetail, prepareRequest, release, sendBatch, seatsById, signUpAll, signupRequest, tally,
+  admitAll, availableSeatIds, body, cancelRequest, checkQueueRequest, code, confirmRequest, enterQueueRequest, expecting, fakePaymentKey, getHold,
+  giftRequest, holdRequest, leaveQueueRequest, listPerformances, myReservations, performanceDetail, prepareRequest, queueStatus, release, sendBatch,
+  seatsById, signUpAll, signupRequest, tally,
 } from './lib/api.js';
 
 const R1_USERS = 20; // 한 좌석을 함께 노리는 사용자 수
@@ -48,12 +55,19 @@ const R10_SEATS = 2; // 선물하는 예매의 좌석 수
 const R10_ROUNDS = R10_GIFT_CANCEL_ROUNDS + R10_FAN_IN_ROUNDS;
 // R10: 받는 사람은 4석까지 가진다(R2). 2석 예매 다섯 건이 한 사람에게 오면 두 건만 받는다.
 const R10_ACCEPTED_GIFTS = 4 / R10_SEATS;
+const R12_ROUNDS = 3;
+const R12_USERS = 10; // 입장 인원이 작은 공연에 함께 줄 서는 사용자 수
+const R12_ORDER_STEPS = 3; // 라운드마다 입장한 사람이 하나씩 나가며 순서를 보는 횟수
+const R13_ROUNDS = 3;
+const R13_USERS = 20; // 줄을 서지 않고 선점하는 사용자 수
 
 const r1RoundsPassed = new Counter('r1_rounds_passed');
 const r5RoundsPassed = new Counter('r5_rounds_passed');
 const r8RoundsPassed = new Counter('r8_rounds_passed');
 const r9RoundsPassed = new Counter('r9_rounds_passed');
 const r10RoundsPassed = new Counter('r10_rounds_passed');
+const r12RoundsPassed = new Counter('r12_rounds_passed');
+const r13RoundsPassed = new Counter('r13_rounds_passed');
 
 export const options = {
   scenarios: {
@@ -66,6 +80,8 @@ export const options = {
       executor: 'per-vu-iterations', vus: 1, iterations: R10_GIFT_CANCEL_ROUNDS, exec: 'r10GiftOrCancel', maxDuration: '2m',
     },
     r10_gifts_to_one: { executor: 'per-vu-iterations', vus: 1, iterations: R10_FAN_IN_ROUNDS, exec: 'r10GiftsToOne', maxDuration: '2m' },
+    r12_queue_order: { executor: 'per-vu-iterations', vus: 1, iterations: R12_ROUNDS, exec: 'r12QueueOrder', maxDuration: '2m' },
+    r13_without_admission: { executor: 'per-vu-iterations', vus: 1, iterations: R13_ROUNDS, exec: 'r13WithoutAdmission', maxDuration: '2m' },
   },
   // http.batch가 요청 수만큼 연결을 열어 함께 보내게 한다(기본값은 호스트당 6개).
   batch: 50,
@@ -77,25 +93,51 @@ export const options = {
     r8_rounds_passed: [`count==${R8_ROUNDS * 2}`],
     r9_rounds_passed: [`count==${R9_ROUNDS}`],
     r10_rounds_passed: [`count==${R10_ROUNDS}`],
+    r12_rounds_passed: [`count==${R12_ROUNDS}`],
+    r13_rounds_passed: [`count==${R13_ROUNDS}`],
     server_errors: ['count==0'],
     'checks{rule:R1}': ['rate==1'],
     'checks{rule:R5}': ['rate==1'],
     'checks{rule:R8}': ['rate==1'],
     'checks{rule:R9}': ['rate==1'],
     'checks{rule:R10}': ['rate==1'],
+    'checks{rule:R12}': ['rate==1'],
+    'checks{rule:R13}': ['rate==1'],
   },
   summaryTrendStats: ['avg', 'med', 'p(95)', 'p(99)', 'max'],
 };
 
-/** 빈 좌석이 need석 이상인 공연을 앞에서부터 찾는다. exclude의 공연과 시작까지 minLeadMs 이하로 남은 공연은 건너뛴다. */
-function findPerformance(need, exclude, minLeadMs = 0) {
+/**
+ * 빈 좌석이 need석 이상인 공연을 앞에서부터 찾는다. exclude의 공연과 시작까지 minLeadMs 이하로 남은 공연은 건너뛴다.
+ * admitTokens가 있으면 그 사용자들을 줄 세워 모두 바로 입장하는 공연만 고른다(R13. 입장 인원이 작은 공연은 건너뛴다).
+ */
+function findPerformance(need, exclude, minLeadMs = 0, admitTokens = []) {
   for (const p of listPerformances()) {
     if (exclude.indexOf(p.id) >= 0) continue;
     if (Date.parse(p.startsAt) - Date.now() <= minLeadMs) continue;
     const seats = availableSeatIds(performanceDetail(p.id));
-    if (seats.length >= need) return { id: p.id, seats: seats.slice(0, need) };
+    if (seats.length < need) continue;
+    if (admitTokens.length > 0 && !admitAll(admitTokens, p.id)) continue;
+    return { id: p.id, seats: seats.slice(0, need) };
   }
-  throw new Error(`빈 좌석이 ${need}석 이상인 공연이 없다`);
+  throw new Error(`빈 좌석이 ${need}석 이상이고 사용자 ${admitTokens.length}명이 모두 입장하는 공연이 없다`);
+}
+
+/**
+ * R12: 사용자들을 함께 줄 세웠을 때 줄이 생기는(입장 인원 < 사용자 수) 공연을 찾는다. 입장 인원은 API에 나오지 않으므로 그때 입장한 수로 안다.
+ * 찾으면 모두 줄에서 빼고 { id, capacity, seats }를 돌려준다.
+ */
+function findQueuedPerformance(tokens, exclude) {
+  for (const p of listPerformances()) {
+    if (exclude.indexOf(p.id) >= 0) continue;
+    const seats = availableSeatIds(performanceDetail(p.id));
+    if (seats.length < tokens.length) continue;
+    const statuses = sendBatch(tokens.map((t) => enterQueueRequest(t, p.id))).map(queueStatus);
+    sendBatch(tokens.map((t) => leaveQueueRequest(t, p.id)));
+    const admitted = statuses.filter((st) => st === 'ADMITTED 0').length;
+    if (admitted >= 1 && admitted < tokens.length) return { id: p.id, capacity: admitted, seats: seats.slice(0, tokens.length) };
+  }
+  throw new Error(`사용자 ${tokens.length}명이 줄을 서면 줄이 생기는(입장 인원이 작은) 공연이 없다`);
 }
 
 export function setup() {
@@ -104,11 +146,11 @@ export function setup() {
     Array.from({ length: R1_USERS }, (_, i) => ({ username: `r1u${pad(i)}`, nickname: `R1관객${pad(i)}` })), 10);
   const r5Tokens = signUpAll(
     Array.from({ length: R5_ROUNDS }, (_, i) => ({ username: `r5u${pad(i)}`, nickname: `R5관객${pad(i)}` })), 10);
-  const r1Perf = findPerformance(R1_SINGLE_ROUNDS + R1_BUNDLE_ROUNDS * 2, []);
+  const r1Perf = findPerformance(R1_SINGLE_ROUNDS + R1_BUNDLE_ROUNDS * 2, [], 0, r1Tokens);
   const r9Tokens = signUpAll(
     Array.from({ length: R9_ROUNDS }, (_, i) => ({ username: `r9u${pad(i)}`, nickname: `R9관객${pad(i)}` })), 10);
-  const r5Perf = findPerformance(R5_ROUNDS, [r1Perf.id]);
-  const r9Perf = findPerformance(R9_ROUNDS * R9_SEATS, [r1Perf.id, r5Perf.id], R9_MIN_LEAD_MS);
+  const r5Perf = findPerformance(R5_ROUNDS, [r1Perf.id], 0, r5Tokens);
+  const r9Perf = findPerformance(R9_ROUNDS * R9_SEATS, [r1Perf.id, r5Perf.id], R9_MIN_LEAD_MS, r9Tokens);
 
   // R10: 계정은 라운드마다 따로 둔다(받는 사람이 앞 라운드에서 받은 좌석이 4석 한도에 섞이지 않게).
   const r10Senders = withTokens(Array.from({ length: R10_GIFT_CANCEL_ROUNDS }, (_, i) => ({ username: `r10s${pad(i)}`, nickname: `R10보냄${pad(i)}` })));
@@ -117,10 +159,22 @@ export function setup() {
   const r10FanSenders = withTokens(Array.from({ length: R10_FAN_IN_ROUNDS * R10_SENDERS },
     (_, i) => ({ username: `r10fs${pad(i)}`, nickname: `R10줌${pad(i)}` })));
   const r10FanRecipients = withTokens(Array.from({ length: R10_FAN_IN_ROUNDS }, (_, i) => ({ username: `r10fr${pad(i)}`, nickname: `R10모음${pad(i)}` })));
-  const r10Perf = findPerformance(R10_GIFT_CANCEL_ROUNDS * R10_SEATS, [r1Perf.id, r5Perf.id, r9Perf.id], R9_MIN_LEAD_MS);
-  const r10FanPerf = findPerformance(R10_FAN_IN_ROUNDS * R10_SENDERS * R10_SEATS, [r1Perf.id, r5Perf.id, r9Perf.id, r10Perf.id], R9_MIN_LEAD_MS);
+  const r10Perf = findPerformance(R10_GIFT_CANCEL_ROUNDS * R10_SEATS, [r1Perf.id, r5Perf.id, r9Perf.id], R9_MIN_LEAD_MS,
+    r10Senders.map((u) => u.token));
+  const r10FanPerf = findPerformance(R10_FAN_IN_ROUNDS * R10_SENDERS * R10_SEATS, [r1Perf.id, r5Perf.id, r9Perf.id, r10Perf.id], R9_MIN_LEAD_MS,
+    r10FanSenders.map((u) => u.token));
+
+  // R12·R13: 줄 서는 사용자와 줄을 서지 않는 사용자. 공연은 위 라운드와 겹치지 않는다.
+  const r12Tokens = signUpAll(
+    Array.from({ length: R12_USERS }, (_, i) => ({ username: `r12u${pad(i)}`, nickname: `R12관객${pad(i)}` })), 10);
+  const r13Tokens = signUpAll(
+    Array.from({ length: R13_USERS }, (_, i) => ({ username: `r13u${pad(i)}`, nickname: `R13관객${pad(i)}` })), 10);
+  const used = [r1Perf.id, r5Perf.id, r9Perf.id, r10Perf.id, r10FanPerf.id];
+  const r12Perf = findQueuedPerformance(r12Tokens, used);
+  const r13Perf = findPerformance(R13_USERS, used.concat([r12Perf.id]));
   return {
     r1Tokens, r5Tokens, r9Tokens, r1Perf, r5Perf, r9Perf, r10Senders, r10Recipients, r10FanSenders, r10FanRecipients, r10Perf, r10FanPerf,
+    r12Tokens, r12Perf, r13Tokens, r13Perf,
   };
 }
 
@@ -173,6 +227,10 @@ export function r1SameSeat(data) {
   }
   const what = bundle ? '같은 두 좌석을 반대 순서로 담은 묶음' : '한 좌석';
 
+  // 라운드마다 먼저 줄을 서 입장해 있는지 본다(R13). setup에서 입장했으므로 줄 서기는 그대로 ADMITTED다.
+  const queued = sendBatch(data.r1Tokens.map((token) => enterQueueRequest(token, perf.id))).map(queueStatus);
+  const allAdmitted = queued.every((st) => st === 'ADMITTED 0');
+
   // 묶음 라운드는 절반이 [a, b], 절반이 [b, a]로 담는다. 서버는 요청 순서와 상관없이 id 오름차순으로 잠가야 교착 상태(500)가 나지 않는다(spec 2.4).
   const responses = sendBatch(data.r1Tokens.map((token, i) =>
     holdRequest(token, perf.id, bundle && i % 2 === 1 ? seatIds.slice().reverse() : seatIds)));
@@ -192,6 +250,7 @@ export function r1SameSeat(data) {
   }
 
   const ok = check(null, {
+    [`R1: 입장한 사용자 ${R1_USERS}명이 다시 줄을 서도 모두 입장해 있다`]: () => allAdmitted,
     [`R1: 서로 다른 사용자 ${R1_USERS}명이 ${what}을 동시에 선점하면 201은 1건이다`]: () => winners.length === 1,
     [`R1: ${what}을 동시에 선점한 나머지 ${R1_USERS - 1}건은 409 SEAT_ALREADY_HELD다`]: () => conflicts === R1_USERS - 1,
     [`R1: ${what}을 동시에 선점해도 5xx·연결 실패는 0건이다`]: () => serverFailures === 0,
@@ -412,5 +471,88 @@ export function r10GiftsToOne(data) {
     r10RoundsPassed.add(1);
   } else {
     console.error(`R10 한 사람에게 선물 라운드 ${round}(받는 사람 ${recipient.username}): ${tally(responses)}, 내 예매 ${mine.length}건 ${seatCount}석`);
+  }
+}
+
+/**
+ * R12 한 라운드: 입장 인원이 작은 공연에 사용자 10명이 동시에 줄 서고, 저마다 다른 좌석을 동시에 선점한 뒤, 입장한 사람이 하나씩 나간다.
+ * 입장 인원은 setup에서 줄을 세워 본 입장 수다(API에 나오지 않는다). 끝나면 선점을 해제하고 모두 나가 다음 라운드가 같은 조건에서 시작한다.
+ */
+export function r12QueueOrder(data) {
+  const round = exec.scenario.iterationInTest;
+  const perf = data.r12Perf;
+  const tokens = data.r12Tokens;
+  const entered = sendBatch(tokens.map((t) => enterQueueRequest(t, perf.id)));
+  const statuses = entered.map(queueStatus);
+  const admitted = [];
+  const waiting = []; // [사용자 순번, ahead]
+  statuses.forEach((st, i) => {
+    if (st === 'ADMITTED 0') admitted.push(i);
+    else if (st.startsWith('WAITING ')) waiting.push([i, Number(st.split(' ')[1])]);
+  });
+  waiting.sort((x, y) => x[1] - y[1]);
+  const enteredOk = admitted.length === perf.capacity && admitted.length + waiting.length === tokens.length
+    && waiting.every((w, j) => w[1] === j);
+
+  // 저마다 다른 좌석을 동시에 선점한다: 입장한 사람만 201, 기다리는 사람은 409 ADMISSION_REQUIRED.
+  const holds = sendBatch(tokens.map((t, i) => holdRequest(t, perf.id, [perf.seats[i]])));
+  const holdsOk = holds.every((res, i) => (admitted.indexOf(i) >= 0
+    ? res.status === 201 : res.status === 409 && code(res) === 'ADMISSION_REQUIRED'));
+
+  // 입장한 사람이 하나씩 나간다. 나가기와 기다리는 사람들의 순서 확인을 함께 보낸 뒤 다시 확인하면, 먼저 줄 선 사람 하나만 새로 입장해 있다.
+  let orderOk = true;
+  const inside = admitted.slice();
+  let line = waiting.map((w) => w[0]);
+  const steps = Math.min(R12_ORDER_STEPS, line.length, inside.length);
+  for (let step = 0; step < steps; step += 1) {
+    const leaver = inside.shift();
+    sendBatch([leaveQueueRequest(tokens[leaver], perf.id)].concat(line.map((i) => checkQueueRequest(tokens[i], perf.id))));
+    const after = sendBatch(line.map((i) => checkQueueRequest(tokens[i], perf.id))).map(queueStatus);
+    const newly = line.filter((_, j) => after[j] === 'ADMITTED 0');
+    const rest = line.filter((_, j) => after[j] !== 'ADMITTED 0');
+    const restInOrder = rest.every((i) => after[line.indexOf(i)] === `WAITING ${rest.indexOf(i)}`);
+    orderOk = orderOk && newly.length === 1 && newly[0] === line[0] && restInOrder;
+    inside.push(...newly);
+    line = rest;
+  }
+  const finalStatuses = sendBatch(tokens.map((t) => checkQueueRequest(t, perf.id))).map(queueStatus);
+  const admittedAtEnd = finalStatuses.filter((st) => st === 'ADMITTED 0').length;
+
+  const ok = check(null, {
+    [`R12: 사용자 ${R12_USERS}명이 동시에 줄 서면 입장은 입장 인원만큼이고 기다리는 사람의 순번(ahead)이 겹치지 않는다`]: () => enteredOk,
+    [`R12: 줄 선 ${R12_USERS}명이 다른 좌석을 동시에 선점하면 입장한 사람만 201이고 나머지는 409 ADMISSION_REQUIRED다`]: () => holdsOk,
+    'R12: 입장한 사람이 나갈 때마다 먼저 줄 선 사람부터 입장하고 남은 사람의 순번이 하나씩 당겨진다': () => orderOk,
+    'R12: 나가기와 순서 확인이 동시에 와도 입장 수는 입장 인원을 넘지 않는다': () => admittedAtEnd === perf.capacity,
+  }, { rule: 'R12' });
+  if (ok) {
+    r12RoundsPassed.add(1);
+  } else {
+    console.error(`R12 라운드 ${round}(공연 ${perf.id}, 입장 인원 ${perf.capacity}): 줄 서기 ${statuses.join(',')}, 선점 ${tally(holds)}, `
+      + `순서 ${orderOk ? '맞음' : '틀림'}, 끝 ${finalStatuses.join(',')}`);
+  }
+
+  holds.forEach((res, i) => {
+    if (res.status === 201) release(tokens[i], body(res).id);
+  });
+  sendBatch(tokens.map((t) => leaveQueueRequest(t, perf.id)));
+}
+
+/** R13 한 라운드: 줄을 서지 않은 사용자 20명이 동시에 선점한다(절반은 같은 좌석, 절반은 저마다 다른 좌석). 모두 거절되고 좌석은 그대로다. */
+export function r13WithoutAdmission(data) {
+  const round = exec.scenario.iterationInTest;
+  const perf = data.r13Perf;
+  const responses = sendBatch(data.r13Tokens.map((t, i) => holdRequest(t, perf.id, [i % 2 === 0 ? perf.seats[0] : perf.seats[i]])));
+  const rejected = responses.filter((res) => res.status === 409 && code(res) === 'ADMISSION_REQUIRED').length;
+  const seats = seatsById(performanceDetail(perf.id));
+  const untouched = perf.seats.every((id) => seats[id] && seats[id].status === 'AVAILABLE');
+
+  const ok = check(null, {
+    [`R13: 줄을 서지 않은 사용자 ${R13_USERS}명의 선점이 동시에 와도 모두 409 ADMISSION_REQUIRED다`]: () => rejected === R13_USERS,
+    'R13: 줄을 서지 않은 사용자의 동시 선점 뒤에도 좌석은 AVAILABLE이다': () => untouched,
+  }, { rule: 'R13' });
+  if (ok) {
+    r13RoundsPassed.add(1);
+  } else {
+    console.error(`R13 라운드 ${round}(공연 ${perf.id}): ${tally(responses)}, 좌석 ${untouched ? '그대로' : '바뀜'}`);
   }
 }

@@ -11,8 +11,8 @@
 - `frontend/`: React + TypeScript (Vite). 영역 규칙은 `frontend/CLAUDE.md`
 - `e2e/`: Playwright. 영역 규칙은 `e2e/CLAUDE.md`
 - `load/`: k6 부하 테스트(PR마다 도는 동시성 정확성 검사, 수동 전체 측정). 영역 규칙은 `load/CLAUDE.md`. 측정 결과와 해석은 `docs/load-testing.md`
-- `compose.yaml`: 로컬 개발용 PostgreSQL 17(`db` 서비스, 프로젝트 이름 `curtain-call`). 루트에서 `docker compose up -d db`로 띄운다.
-  E2E와 부하 테스트는 이 DB를 쓰지 않고 실행마다 임시 DB를 띄운다(결정 0161, 0310). 통합 테스트, E2E, 부하 테스트에는 Docker가 필요하다.
+- `compose.yaml`: 로컬 개발용 PostgreSQL 17(`db` 서비스)과 대기열 저장소 Redis(`redis` 서비스, `127.0.0.1:6379`, 결정 0612), 프로젝트 이름 `curtain-call`. 루트에서 `docker compose up -d --wait db redis`로 띄운다.
+  E2E와 부하 테스트는 이 DB·Redis를 쓰지 않고 실행마다 임시 DB·Redis를 띄운다(결정 0161, 0310, 0612). 통합 테스트, E2E, 부하 테스트에는 Docker가 필요하다.
 - `backend/`, `frontend/`, `e2e/`, `load/`에서 작업하기 전에는 그 폴더의 `CLAUDE.md`를 먼저 읽는다. 새 파일만 만드는 작업도 마찬가지다.
 - `scripts/verify.sh`: 모든 검증의 단일 진입점. CI(`.github/workflows/ci.yml`, PR)와 CD(`.github/workflows/cd.yml`, main·develop push)도 이것을 부른다. 아래 '명령'의 'CI·CD' 참고
 - `deploy/`: 배포(Lightsail VM, Docker Compose. 운영 서버와 스테이징 서버 한 대씩). 운영 Compose(`compose.prod.yaml`, 두 서버가 함께 씀), 배포 스크립트(`deploy.sh`는 Actions 러너, `server-deploy.sh`는 서버), 서버 준비 스크립트(`setup-server.sh`).
@@ -119,9 +119,12 @@
 | 409 | `REGIFT_NOT_ALLOWED` | 선물받은 예매를 다시 선물 (R10) |
 | 409 | `USERNAME_TAKEN` | 이미 있는 아이디로 회원가입 (R8) |
 | 409 | `NICKNAME_TAKEN` | 이미 있는 닉네임으로 회원가입 (R8) |
+| 409 | `ADMISSION_REQUIRED` | 그 공연에 입장하지 않고(줄을 서지 않았거나 기다리는 중) 선점 (R13) |
+| 409 | `ADMISSION_EXPIRED` | 입장 5분이 지난 뒤 선점 (R13) |
 | 500 | `INTERNAL_ERROR` | 예상하지 못한 오류 |
 | 502 | `PAYMENT_GATEWAY_ERROR` | 토스가 응답하지 않거나 토스 쪽 오류라 결제 승인·예매 취소의 토스 결제 취소 결과를 모름 |
 | 503 | `CONNECTION_LIMIT_EXCEEDED` | 이 서버의 좌석 알림 연결 수가 한도에 닿음 (R11) |
+| 503 | `QUEUE_UNAVAILABLE` | 대기열(Redis)이 응답하지 않아 줄 서기·순서 확인·나가기·선점의 입장 확인을 할 수 없음 (R12, R13) |
 
 새 코드가 필요하면 이 표에 먼저 추가하고 PR 본문에 적는다.
 백엔드 `ErrorCodeTest`와 프론트엔드 `errorMessages.test.ts`가 이 표를 읽으므로, 표·백엔드 `ErrorCode`·프론트엔드 코드 목록과 문구는 같은 PR에서 함께 바꾼다.
@@ -132,7 +135,7 @@
 
 - `./scripts/verify.sh quick`: 백엔드 단위 테스트 + 프론트엔드 테스트. 작업 중 수시로 실행
 - `./scripts/verify.sh backend` | `frontend` | `e2e`: 영역별 전체 검증
-- `./scripts/verify.sh load`: k6 동시성 정확성 검사(R1·R5·R8·R9·R10, 1분 안쪽, Docker 필요). 이 체크아웃의 백엔드와 임시 DB를 빈 포트에 띄워 실제 HTTP로 동시 요청을 보낸다.
+- `./scripts/verify.sh load`: k6 동시성 정확성 검사(R1·R5·R8·R9·R10·R12·R13, 1분 안쪽, Docker 필요). 이 체크아웃의 백엔드와 임시 DB·Redis를 빈 포트에 띄워 실제 HTTP로 동시 요청을 보낸다.
   지연 시간은 기록만 하고 판정하지 않는다. 전체 검증과 PR CI에 들어 있다(결정 0311)
 - `./scripts/verify.sh harness`: 검증 스크립트와 훅 자체 테스트(`scripts/harness.test.sh`). 검증 스크립트나 훅을 고치면 실행
 - `./scripts/verify.sh`: 전체 검증(하네스 → 백엔드 → 프론트엔드 → E2E → 부하 검사). PR을 만들기 전에 반드시 통과

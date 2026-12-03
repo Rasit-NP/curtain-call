@@ -210,6 +210,16 @@ export async function getReservationDetail(
   return getJson<ReservationDetail>(request, `/api/reservations/${reservationId}`, token);
 }
 
+/**
+ * 선점하려면 그 공연에 입장해 있어야 한다(R13). 같은 토큰으로 줄을 서서(spec 6.17) 바로 입장(ADMITTED)했는지 본다.
+ * 이미 입장해 있으면 그대로 ADMITTED다. 입장 인원은 시드에서 50이고 '다락방의 갈매기' 회차만 2다(결정 0613).
+ */
+async function admit(request: APIRequestContext, account: Account, token: string, performanceId: number): Promise<void> {
+  const response = await request.post(`/api/performances/${performanceId}/queue`, { headers: { Authorization: `Bearer ${token}` } });
+  expect(response.status(), `${account.username}의 POST /api/performances/${performanceId}/queue`).toBe(200);
+  expect(await response.json(), `${account.username}의 줄 서기 결과(바로 입장해야 한다)`).toEqual({ status: 'ADMITTED', ahead: 0 });
+}
+
 async function hold(
   request: APIRequestContext,
   account: Account,
@@ -217,6 +227,7 @@ async function hold(
   performanceId: number,
   seatIds: number[],
 ): Promise<number> {
+  await admit(request, account, token, performanceId);
   const response = await request.post('/api/holds', {
     headers: { Authorization: `Bearer ${token}` },
     data: { performanceId, seatIds },

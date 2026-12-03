@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.curtaincall.performance.application.PerformanceGenerator;
+import com.curtaincall.queue.domain.QueueStore;
 import com.curtaincall.testsupport.infra.SeedScripts;
 
 /**
@@ -27,6 +28,11 @@ import com.curtaincall.testsupport.infra.SeedScripts;
  *       시드가 실패하면 비운 것도 되돌려진다.</li>
  * </ul>
  *
+ * <ul>
+ *   <li>Redis의 대기열 키(모든 공연의 줄과 입장)도 지운다(spec 6.9, 결정 0611의 12번). 이전 테스트의 입장이 다음 테스트에 남지 않게 한다.
+ *       DB와 한 트랜잭션이 아니므로 DB를 비우는 일과 같은 요청 안에서 차례로 한다. 대기열이 응답하지 않으면 초기화는 실패한다(되돌려진다).</li>
+ * </ul>
+ *
  * <p>마이그레이션이 넣는 기준 데이터(시드가 아닌 데이터)가 생기면 비우는 범위를 다시 정한다(결정 0160).
  */
 @Profile("e2e")
@@ -37,11 +43,14 @@ public class TestDataResetService {
     private final DataSource dataSource;
     private final String flywayHistoryTable;
     private final PerformanceGenerator performanceGenerator;
+    private final QueueStore queueStore;
 
-    public TestDataResetService(JdbcTemplate jdbcTemplate, DataSource dataSource, Flyway flyway, PerformanceGenerator performanceGenerator) {
+    public TestDataResetService(JdbcTemplate jdbcTemplate, DataSource dataSource, Flyway flyway, PerformanceGenerator performanceGenerator,
+            QueueStore queueStore) {
         this.jdbcTemplate = jdbcTemplate;
         this.dataSource = dataSource;
         this.performanceGenerator = performanceGenerator;
+        this.queueStore = queueStore;
         this.flywayHistoryTable = flyway.getConfiguration().getTable();
     }
 
@@ -50,6 +59,7 @@ public class TestDataResetService {
         truncateAllTablesExceptFlywayHistory();
         SeedScripts.apply(dataSource);
         performanceGenerator.generateUpcoming();
+        queueStore.clear();
     }
 
     private void truncateAllTablesExceptFlywayHistory() {

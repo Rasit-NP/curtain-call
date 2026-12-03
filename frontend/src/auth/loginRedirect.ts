@@ -1,4 +1,5 @@
 import type { Location } from 'react-router';
+import { FROM_WORK_STATE, isFromWork } from '../paths';
 
 /** 로그인 화면 경로(spec 7.1) */
 export const LOGIN_PATH = '/login';
@@ -17,6 +18,8 @@ export interface LoginRedirectState {
   /** 로그인 뒤 돌아갈 앱 안의 경로(쿼리·해시 포함) */
   from: string;
   notice?: LoginNotice;
+  /** 돌아갈 화면이 작품 화면에서 온 좌석 선택 화면이다. 로그인 뒤에도 그 표시를 이어 준다(결정 0630의 4번). */
+  fromWork?: true;
 }
 
 /** 지금 화면(location)으로 돌아오도록 로그인 화면에 넘길 state를 만든다. */
@@ -26,6 +29,21 @@ export function loginRedirectState(
 ): LoginRedirectState {
   const from = `${location.pathname}${location.search}${location.hash}`;
   return notice === undefined ? { from } : { from, notice };
+}
+
+/**
+ * 가드(RequireAuth)가 로그인 화면으로 보낼 때의 state. 지금 화면으로 돌아오게 하고, 작품 화면에서 온 표시가 있으면 이어 준다.
+ * 가드는 지금 기록을 로그인 화면으로 바꾸고(replace) 로그인도 기록을 바꾸므로, 돌아온 화면의 앞 기록은 그대로 작품 화면이다(spec 7.13, 결정 0630의 4번).
+ * 회원가입을 거치면 기록이 하나 더 쌓여 이어 주지 않는다(authScreenState).
+ */
+export function guardRedirectState(location: Pick<Location, 'pathname' | 'search' | 'hash' | 'state'>): LoginRedirectState {
+  const state = loginRedirectState(location);
+  return isFromWork(location.state) ? { ...state, fromWork: true } : state;
+}
+
+/** 로그인 뒤 돌아갈 화면에 넘길 기록 state. 작품 화면에서 온 표시만 이어 준다. */
+export function returnStateOf(state: unknown): typeof FROM_WORK_STATE | undefined {
+  return isRecord(state) && state.fromWork === true ? FROM_WORK_STATE : undefined;
 }
 
 /**

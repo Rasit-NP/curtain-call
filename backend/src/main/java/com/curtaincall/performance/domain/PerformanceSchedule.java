@@ -33,15 +33,19 @@ public final class PerformanceSchedule {
     private static final LocalTime WEEKDAY_SHOW = LocalTime.of(19, 30);
     private static final LocalTime WEEKEND_SHOW = LocalTime.of(15, 0);
 
+    /** 작품의 입장 인원(R12) 처음 값. 인기 공연 한 작품만 작다(결정 0613). 새 마이그레이션이 이미 있는 작품을 같은 값으로 바꾼다(V13, 시드 V1007). */
+    private static final int ADMISSION_CAPACITY = 50;
+    private static final int POPULAR_ADMISSION_CAPACITY = 2;
+
     /**
      * 작품. 앞의 두 작품의 포스터 경로는 사람이 정한 값이다(Issue #83). 뒤의 두 작품은 #96이 더했다(결정 0333).
      * 포스터 파일은 frontend/public/posters/에 같은 이름으로 있다(PosterFilesTest). 이미 있는 공연장의 작품이 바뀌지 않게 새 작품은 뒤에 더한다.
      */
     private static final List<Production> PRODUCTIONS = List.of(
-            new Production("작은 방의 햄릿", 30000, "/posters/small-room-hamlet.svg"),
-            new Production("다락방의 갈매기", 25000, "/posters/attic-seagull.svg"),
-            new Production("옥상의 세 자매", 20000, "/posters/rooftop-three-sisters.svg"),
-            new Production("지하실의 한여름 밤의 꿈", 35000, "/posters/basement-midsummer-dream.svg"));
+            new Production("작은 방의 햄릿", 30000, "/posters/small-room-hamlet.svg", ADMISSION_CAPACITY),
+            new Production("다락방의 갈매기", 25000, "/posters/attic-seagull.svg", POPULAR_ADMISSION_CAPACITY),
+            new Production("옥상의 세 자매", 20000, "/posters/rooftop-three-sisters.svg", ADMISSION_CAPACITY),
+            new Production("지하실의 한여름 밤의 꿈", 35000, "/posters/basement-midsummer-dream.svg", ADMISSION_CAPACITY));
 
     private PerformanceSchedule() {
     }
@@ -59,8 +63,8 @@ public final class PerformanceSchedule {
             Instant startsAt = date.atTime(showTimeOf(date)).atZone(ZONE).toInstant();
             for (int index = 0; index < venueIds.size(); index++) {
                 Production production = PRODUCTIONS.get(index % PRODUCTIONS.size());
-                plan.add(new PlannedPerformance(
-                        venueIds.get(index), production.title(), startsAt, production.price(), production.posterUrl()));
+                plan.add(new PlannedPerformance(venueIds.get(index), production.title(), startsAt, production.price(),
+                        production.posterUrl(), production.admissionCapacity()));
             }
         }
         return plan;
@@ -71,8 +75,8 @@ public final class PerformanceSchedule {
         return day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY ? WEEKEND_SHOW : WEEKDAY_SHOW;
     }
 
-    /** 만들 공연 하나. 좌석은 생성기가 공연장 배치를 복사한다. posterUrl은 작품의 포스터 경로(같은 출처)다. */
-    public record PlannedPerformance(long venueId, String title, Instant startsAt, int price, String posterUrl) {
+    /** 만들 공연 하나. 좌석은 생성기가 공연장 배치를 복사한다. posterUrl·admissionCapacity는 작품의 포스터 경로(같은 출처)·입장 인원이다. */
+    public record PlannedPerformance(long venueId, String title, Instant startsAt, int price, String posterUrl, int admissionCapacity) {
     }
 
     /** 작품 목록(공연장 순서대로 돌려 쓰는 순서). */
@@ -80,7 +84,7 @@ public final class PerformanceSchedule {
         return PRODUCTIONS;
     }
 
-    /** 작품. 제목·가격·포스터 경로(같은 출처)는 시드 값이다. */
-    public record Production(String title, int price, String posterUrl) {
+    /** 작품. 제목·가격·포스터 경로(같은 출처)·입장 인원(R12)은 시드 값이다. 입장 인원은 공연 주기 생성이 작품을 새로 만들 때만 쓴다. */
+    public record Production(String title, int price, String posterUrl, int admissionCapacity) {
     }
 }

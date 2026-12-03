@@ -135,6 +135,47 @@ export function holdRequest(token, performanceId, seatIds) {
   return req('POST', '/api/holds', 'POST /api/holds', { performanceId, seatIds }, auth(token));
 }
 
+/** 대기열 줄 서기(spec 6.17): 200 { status: WAITING | ADMITTED, ahead }. 이미 줄에 있거나 입장해 있으면 그대로다. */
+export function enterQueueRequest(token, performanceId) {
+  return req('POST', `/api/performances/${performanceId}/queue`, 'POST /api/performances/{id}/queue', undefined, auth(token));
+}
+
+/** 대기열 순서 확인(spec 6.17): 200 QueueStatus, 줄에 없으면 404 NOT_FOUND. 기다리는 사람의 '아직 기다린다' 신호다. */
+export function checkQueueRequest(token, performanceId) {
+  return req('GET', `/api/performances/${performanceId}/queue`, 'GET /api/performances/{id}/queue', undefined, auth(token));
+}
+
+/** 대기열에서 나가기·입장 반납(spec 6.17): 204. 줄에 없어도 204다. */
+export function leaveQueueRequest(token, performanceId) {
+  return req('DELETE', `/api/performances/${performanceId}/queue`, 'DELETE /api/performances/{id}/queue', undefined, auth(token));
+}
+
+/** 대기열 응답(200)을 'ADMITTED 0'·'WAITING 3'처럼 한 줄로. 200이 아니면 '상태 code'. */
+export function queueStatus(res) {
+  if (res.status !== 200) return `${res.status} ${code(res)}`.trim();
+  const b = body(res);
+  return b ? `${b.status} ${b.ahead}` : '';
+}
+
+/**
+ * 사용자들을 공연에 줄 세워 모두 입장시킨다(R13: 선점은 입장한 사용자만). 입장 인원은 API에 나오지 않으므로(spec 5장) 한 명이라도 기다리면
+ * 모두 줄에서 빼고 false를 돌려준다(그 공연은 입장 인원이 작다). 줄 서기는 50개씩 동시에 보낸다.
+ */
+export function admitAll(tokens, performanceId) {
+  const statuses = [];
+  for (let i = 0; i < tokens.length; i += 50) {
+    sendBatch(tokens.slice(i, i + 50).map((t) => enterQueueRequest(t, performanceId))).forEach((res) => statuses.push(queueStatus(res)));
+  }
+  if (statuses.every((s) => s === 'ADMITTED 0')) return true;
+  if (statuses.some((s) => !s.startsWith('ADMITTED') && !s.startsWith('WAITING'))) {
+    throw new Error(`공연 ${performanceId}에 줄을 서지 못했다: ${statuses.join(', ')}`);
+  }
+  for (let i = 0; i < tokens.length; i += 50) {
+    sendBatch(tokens.slice(i, i + 50).map((t) => leaveQueueRequest(t, performanceId)));
+  }
+  return false;
+}
+
 /** 결제 준비(spec 6.7): 201 { orderId, orderName, amount, gateway, clientKey }. 토스 결제창을 열기 전에 부른다. */
 export function prepareRequest(token, holdId) {
   return req('POST', '/api/payments', 'POST /api/payments', { holdId }, auth(token));

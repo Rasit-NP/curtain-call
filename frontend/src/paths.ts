@@ -80,3 +80,14 @@ export const FROM_SEAT_SELECT_STATE = { fromSeatSelect: true } as const;
 export function isFromSeatSelect(state: unknown): boolean {
   return typeof state === 'object' && state !== null && (state as { fromSeatSelect?: unknown }).fromSeatSelect === true;
 }
+
+/**
+ * 작품 화면의 시간 버튼이 좌석 선택 화면으로 보낼 때 라우터 기록 state에 담는 값.
+ * 대기 표시의 '대기 취소'·'나가기'는 이 표시가 있을 때만 기록을 되돌려 작품 화면으로 간다(앞 기록이 그 작품 화면이다, spec 7.13).
+ */
+export const FROM_WORK_STATE = { fromWork: true } as const;
+
+/** 라우터 기록 state가 작품 화면에서 왔다는 표시인지 */
+export function isFromWork(state: unknown): boolean {
+  return typeof state === 'object' && state !== null && (state as { fromWork?: unknown }).fromWork === true;
+}

@@ -6,7 +6,7 @@ import { getWorks } from '../../api/works';
 import { LoadStatus } from '../../components/LoadStatus';
 import { useLoad } from '../../components/useLoad';
 import { formatPrice, formatShortDate, formatTime, koreaDate, type KoreaDate } from '../../format';
-import { HOME_PATH, performancePath, WORK_DATE_PARAM, workPath } from '../../paths';
+import { FROM_WORK_STATE, HOME_PATH, performancePath, WORK_DATE_PARAM, workPath } from '../../paths';
 import styles from './WorkPage.module.css';
 import { WorkSwitcher } from './WorkSwitcher';
 
@@ -146,7 +146,8 @@ function TimeLink({ performance, showVenueAndPrice }: { performance: WorkPerform
   const label = [formatShortDate(performance.startsAt), time, seatCountLabel(performance), ...(showVenueAndPrice ? [performance.venue, price] : [])];
 
   return (
-    <Link className={styles.time} to={performancePath(performance.id)} aria-label={label.join(' ')}>
+    // 좌석 선택 화면의 '대기 취소'가 기록을 되돌려 이 화면으로 오게 작품 화면에서 왔다고 표시한다(spec 7.13).
+    <Link className={styles.time} to={performancePath(performance.id)} state={FROM_WORK_STATE} aria-label={label.join(' ')}>
       <span className={styles.timeText}>{time}</span>
       {performance.remainingSeats === 0 ? (
         <span className={styles.timeSoldOut}>매진</span>

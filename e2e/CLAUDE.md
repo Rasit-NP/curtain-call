@@ -10,12 +10,13 @@
   `webServer`로 두 서버를 띄운다(결정 0162). 워크트리 여러 곳에서 동시에 돌려도 부딪히지 않는다.
     - 백엔드: `cd ../backend && ./gradlew bootE2eRun --args='--server.address=127.0.0.1 --server.port=<포트> ...'`.
       e2e 프로필로 뜨고, DB는 실행마다 새로 만드는 PostgreSQL 컨테이너(Testcontainers)다. Flyway가 마이그레이션과 시드를 넣는다.
+      대기열 저장소 Redis도 실행마다 새 컨테이너를 빈 포트에 띄우고 백엔드와 함께 지운다(결정 0612, Issue #155).
       준비 확인 `/actuator/health`, 대기 시간 3분. 로그는 `test-results/backend.log`에 남는다.
     - 프론트엔드: `cd ../frontend && npm run dev -- --host 127.0.0.1 --port <포트> --strictPort`, 준비 확인은 그 주소, 대기 시간 1분.
       `CURTAINCALL_API_TARGET`으로 `/api`를 위 백엔드로 넘긴다(`frontend/vite.config.ts`).
     - 이미 떠 있는 서버는 다시 쓰지 않는다(`reuseExistingServer: false`). 끝날 때 SIGTERM으로 내리고, 임시 DB는 백엔드와 함께 지워진다
       (프로세스가 강제로 끝나도 Testcontainers의 정리 컨테이너가 지운다).
-- 임시 DB를 띄우므로 Docker가 떠 있어야 한다. `scripts/verify.sh e2e`가 먼저 `docker info`로 확인한다.
+- 임시 DB·Redis를 띄우므로 Docker가 떠 있어야 한다. `scripts/verify.sh e2e`가 먼저 `docker info`로 확인한다.
 - 테스트의 API 호출(`request` 픽스처)도 baseURL(프론트엔드 개발 서버)의 `/api`로 보낸다.
 - 테스트들이 DB 하나를 공유하므로 하나씩 순서대로 실행한다(`workers: 1`, `fullyParallel: false`). `.only`가 남아 있으면 실패한다(`forbidOnly`).
 - 리포터는 `list`와 `html`을 쓰고, html은 반드시 `open: 'never'`로 둔다.
@@ -32,12 +33,14 @@
 
 ## 테스트 데이터
 
-- 모든 테스트는 `beforeEach`에서 `POST /api/test-support/reset`을 호출해 데이터를 초기화한다(`tests/support/api.ts`의 `resetData`).
+- 모든 테스트는 `beforeEach`에서 `POST /api/test-support/reset`을 호출해 데이터를 초기화한다(`tests/support/api.ts`의 `resetData`). 초기화는 대기열(줄과 입장)도 지운다(spec 6.9).
   `beforeEach`는 spec 파일마다 둔다. 도우미 모듈 안에서 등록하면 그 모듈을 처음 가져온 파일에만 걸린다. 다른 테스트가 남긴 데이터에 기대지 않는다.
 - 공연·좌석은 초기화 뒤의 id나 시드 값(제목, 좌석 수)을 가정하지 않고 작품 목록·공연 상세 API로 찾는다(`findPerformance`, `listWorks`).
   목록에는 시작하지 않은 공연만 나온다(R7). 초기화는 시드 파일 뒤에 공연 주기 생성을 불러 내일부터 7일의 공연을 만들므로, 날짜와 상관없이 고를 공연이 있다(결정 0235).
   화면에서 공연을 고를 때는 공연 목록의 작품 카드(이름 = 작품 제목, `workCard`) → 작품 화면 날짜 버튼의 위치(`dateButtons(page).nth(n)`) → 그날 시간 버튼의 위치(`timeLinks(page).nth(n)`)로 고른다(`choosePerformance`).
   화면은 작품 목록 API 순서대로이고, 날짜는 회차를 한국 날짜로 묶은 것이다(`performanceDays`). 날짜·시간 표기는 E2E가 다시 만들지 않는다(결정 0345).
+- 좌석을 선점하려면 그 공연에 입장해 있어야 한다(R13). API로 선점·예매를 만드는 도우미(`holdSeats`·`reserveSeats`)는 선점 전에 같은 토큰으로 줄을 서서(`POST /api/performances/{id}/queue`)
+  바로 입장(`ADMITTED`)했는지 본다. 화면으로 들어가는 사용자는 좌석 선택 화면이 줄을 선다. 입장 인원은 50이고 '다락방의 갈매기' 회차만 2라, 그 회차에 세 사용자가 들어가면 셋째는 기다린다(결정 0613).
 - 로그인은 시드에 있는 E2E 전용 계정(`tests/support/accounts.ts`)으로 화면에서 한다. 시연용 계정은 쓰지 않는다.
 - 시드에 없는 계정(회원가입 시나리오의 새 사용자, 긴 닉네임 계정)은 테스트가 아이디·닉네임을 정한다(`NewAccount`). 화면으로 가입하는 것이 시나리오인 사용자만 화면으로 가입하고,
   준비로 먼저 있어야 하는 계정(중복 시나리오의 먼저 가입한 사용자 등)은 회원가입 API(`signUp`)로 만든다. 시드 계정의 닉네임에 기대지 않는다(결정 0320).

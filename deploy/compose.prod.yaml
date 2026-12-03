@@ -1,11 +1,11 @@
-# 운영 Compose(Issue #74, 결정 0244). 배포 서버(Lightsail 2GB VM 한 대, 결정 0210)에서 웹(Caddy)·백엔드·PostgreSQL 17을 띄운다.
+# 운영 Compose(Issue #74, 결정 0244). 배포 서버(Lightsail 2GB VM 한 대, 결정 0210)에서 웹(Caddy)·백엔드·PostgreSQL 17·Redis(대기열, Issue #155)를 띄운다.
 # 스테이징 서버(Issue #143)도 이 파일을 그대로 쓴다. 다른 것은 서버 .env의 값(도메인, 서버 종류, 비밀값)뿐이다.
 #
 # - 배포 스크립트(deploy/deploy.sh)가 배포마다 이 파일을 서버의 /opt/curtain-call/compose.yaml로 올린다. 서버에서 고치지 않는다.
 # - 값은 서버의 /opt/curtain-call/.env에서 읽는다(이름은 루트 .env.example, 만드는 법은 docs/deploy.md). 저장소에는 값을 두지 않는다.
 # - 백엔드·웹 이미지는 Actions에서 만들어 SSH로 보낸 것이고(결정 0242), 배포 스크립트가 지금 배포할 이미지에 :live 태그를 붙인다.
-#   서버에서 내려받지 않는다(pull_policy: never). DB 이미지만 서버가 Docker Hub에서 받는다.
-# - 바깥에는 웹만 연다. 백엔드(8080)와 DB(5432)는 Compose 네트워크 안에서만 쓴다(결정 0210, 0214).
+#   서버에서 내려받지 않는다(pull_policy: never). DB·Redis 이미지만 서버가 Docker Hub에서 받는다.
+# - 바깥에는 웹만 연다. 백엔드(8080)와 DB(5432)·Redis(6379)는 Compose 네트워크 안에서만 쓴다(결정 0210, 0214, 0612).
 # - 서버에서 직접 볼 때(관리 사용자 ubuntu로): sudo docker compose -f /opt/curtain-call/compose.yaml ps | logs backend | ...
 #   되돌리기는 sudo -u deploy /opt/curtain-call/server-deploy.sh rollback (docs/deploy.md '운영')
 #
@@ -41,14 +41,38 @@ services:
       start_interval: 2s
     logging: *logging
 
+  redis:
+    # 대기열(R12·R13) 저장소(Issue #155, 결정 0611·0612). Redis는 대기열에만 쓴다. 판과 다이제스트로 고정하고, 로컬 compose.yaml·통합 테스트·E2E 실행기와
+    # 같은 판이다(백엔드 RedisImageTest). 올릴 때: docker buildx imagetools inspect redis:<판>-alpine (2026-12-03: Redis 8.10.3).
+    # - 비밀번호를 두지 않는다(사람이 정함, 결정 0610의 10번). 이 내부 망에만 있고 포트를 열지 않는다.
+    # - 다시 시작해도 줄 순서와 입장을 남긴다(AOF, 1초마다 기록, 데이터는 볼륨). 갑자기 멈추면 마지막 1초 안의 변경을 잃을 수 있다(spec 2.6).
+    # - 메모리 64MB. 넘치면 내보내지 않고 쓰기를 거절해, 기다리는 사람이 말없이 지워지지 않고 503 QUEUE_UNAVAILABLE로 드러난다.
+    # - 배포 중 백엔드만 바뀌면 다시 띄우지 않아 줄이 그대로다.
+    image: redis:8.10.3-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+      start_interval: 1s
+    logging: *logging
+
   backend:
     image: curtain-call-backend:live
     pull_policy: never
     restart: unless-stopped
     # 백엔드는 시작할 때 DB에 붙지 못하면 재시도하지 않고 끝난다(결정 0214). DB 상태 확인이 통과한 뒤 시작한다.
+    # Redis도 상태 확인이 통과한 뒤 시작한다(결정 0612). 백엔드의 상태 확인(/actuator/health)에는 Redis가 들지 않는다(결정 0611의 10번).
     # 상태 확인은 이미지의 HEALTHCHECK(/actuator/health)를 쓴다.
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     environment:
       DB_URL: jdbc:postgresql://db:5432/curtaincall
@@ -88,5 +112,6 @@ services:
 
 volumes:
   db-data:
+  redis-data:
   caddy-data:
   caddy-config:

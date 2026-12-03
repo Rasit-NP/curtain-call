@@ -1,6 +1,6 @@
-# 로컬 개발용 PostgreSQL(개발 DB). 루트에서 `docker compose up -d --wait db`로 띄운다.
+# 로컬 개발용 PostgreSQL(개발 DB)과 Redis(대기열 저장소, Issue #155). 루트에서 `docker compose up -d --wait db redis`로 띄운다.
 # 접속 정보는 개발 전용 값이다(실제 비밀번호가 아님). 백엔드 local 프로필과 같은 값을 쓴다.
-# E2E는 이 DB를 쓰지 않는다. E2E 백엔드는 실행마다 임시 DB를 새로 띄운다(결정 0161, 0162).
+# E2E·부하 검사는 이 DB·Redis를 쓰지 않는다. 그 백엔드는 실행마다 임시 DB·Redis를 새로 띄운다(결정 0161, 0162, 0612).
 #
 # 프로젝트 이름을 정해 둔다. 없으면 폴더 이름이 프로젝트 이름이 되어, 워크트리에서 띄울 때 DB를 하나 더 만들려다 5432에서 충돌한다.
 # 메인 체크아웃의 폴더 이름과 같은 이름이라 이미 쓰던 컨테이너와 볼륨(curtain-call_db-data)을 그대로 쓴다.
@@ -24,5 +24,21 @@ services:
       timeout: 5s
       retries: 30
 
+  redis:
+    # 대기열(R12·R13) 저장소(결정 0612). 운영 Compose(deploy/compose.prod.yaml)와 같은 판·설정이다(백엔드 RedisImageTest가 판을 본다).
+    # 백엔드 local 프로필이 localhost:6379로 붙는다. 비밀번호가 없으므로 127.0.0.1에만 연다.
+    image: redis:8.10.3-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
 volumes:
   db-data:
+  redis-data:

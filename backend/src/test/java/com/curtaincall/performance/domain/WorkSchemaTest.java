@@ -84,6 +84,19 @@ class WorkSchemaTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("R12: 입장 인원을 정하지 않은 작품은 50이고, 1 이상만 저장된다(0과 음수는 DB가 막는다, 결정 0613)")
+    void admissionCapacityDefaultsTo50AndMustBePositive() {
+        long work = performances.createWork("입장 인원 기본", null);
+        assertThat(jdbcTemplate.queryForObject("SELECT admission_capacity FROM works WHERE id = ?", Integer.class, work)).isEqualTo(50);
+
+        assertThatCode(() -> performances.createWork("입장 인원 1", null, 1)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> performances.createWork("입장 인원 0", null, 0)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> performances.createWork("입장 인원 -1", null, -1)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbcTemplate.update("UPDATE works SET admission_capacity = NULL WHERE id = ?", work))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
     @DisplayName("공연은 없는 작품을 가리킬 수 없다")
     void performanceMustPointToExistingWork() {
         assertThatThrownBy(() -> performances.createPerformanceOfWork(999_999L, venue, STARTS_AT, 30000))

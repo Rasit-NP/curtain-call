@@ -53,6 +53,11 @@ export interface SeatScreenState {
   started: boolean;
   notice: Notice | null;
   noticeCount: number;
+  /**
+   * '좌석 선택 완료'가 입장이 끝났다고 거절됐다(409 ADMISSION_EXPIRED·ADMISSION_REQUIRED, R13). 그 code의 문구와 '다시 줄 서기'를 보이고
+   * '좌석 선택 완료'를 막는다(다시 눌러도 같은 거절이다). 좌석을 고르거나 취소해도 남고, '다시 줄 서기'(rejoined)로 지운다(spec 7.2).
+   */
+  admissionEnded: ApiErrorCode | null;
   /** 응답을 기다리는 공연 상세 요청 */
   requests: DetailRequest[];
   /** 반영한 공연 상세 응답 중 가장 나중에 보낸 요청의 차례. 이보다 먼저 보낸 요청의 응답은 늦게 와도 반영하지 않는다. */
@@ -74,7 +79,8 @@ export type SeatScreenAction =
   | { type: 'seatToggled'; seatId: number }
   | { type: 'holdRequested' }
   | { type: 'holdRejected'; code: ApiErrorCode }
-  | { type: 'holdFinished' };
+  | { type: 'holdFinished' }
+  | { type: 'rejoined' };
 
 const NO_SEATS: ReadonlySet<number> = new Set();
 
@@ -90,6 +96,7 @@ export function initialSeatScreenState(): SeatScreenState {
     started: false,
     notice: null,
     noticeCount: 0,
+    admissionEnded: null,
     requests: [{ seq: OPEN_REQUEST_SEQ, from: 0 }],
     appliedSeq: 0,
     received: 0,
@@ -125,6 +132,9 @@ export function seatScreenReducer(state: SeatScreenState, action: SeatScreenActi
       return holdRejected(state, action.code);
     case 'holdFinished':
       return settle({ ...state, holding: false });
+    case 'rejoined':
+      // '다시 줄 서기': 고른 좌석을 비우고 안내를 지운다. 다시 입장하면 빈 선택으로 배치도가 열린다(결정 0610의 11번).
+      return { ...state, selectedIds: NO_SEATS, notice: null, admissionEnded: null };
   }
 }
 
@@ -184,6 +194,10 @@ function holdRejected(state: SeatScreenState, code: ApiErrorCode): SeatScreenSta
     // 고른 좌석을 모두 비우고(R1), 화면이 좌석 상태를 다시 불러온다. 다시 불러오기가 끝날 때까지 막아 둔다.
     return withNotice({ ...state, selectedIds: NO_SEATS }, ['SEAT_ALREADY_HELD']);
   }
+  if (code === 'ADMISSION_EXPIRED' || code === 'ADMISSION_REQUIRED') {
+    // 입장이 끝났다(R13). 고른 좌석은 그대로 두고 '다시 줄 서기'를 기다린다. 좌석은 막지 않는다(spec 7.2 '입장이 끝남').
+    return { ...state, admissionEnded: code };
+  }
   if (code === 'PERFORMANCE_STARTED') {
     // 다시 눌러도 같은 거절이므로 모든 좌석을 막고 연결도 닫는다(R7).
     return withNotice({ ...state, started: true, startedNotified: true, selectedIds: NO_SEATS }, ['PERFORMANCE_STARTED']);
@@ -200,7 +214,8 @@ function holdRejected(state: SeatScreenState, code: ApiErrorCode): SeatScreenSta
 function settle(state: SeatScreenState): SeatScreenState {
   if (state.screen.status !== 'ready' || state.holding || state.started) return state;
   if (state.startedNotified) {
-    return withNotice({ ...state, started: true, selectedIds: NO_SEATS, notice: null }, ['PERFORMANCE_STARTED']);
+    // 시작한 공연은 다시 줄을 서도 거절되므로 입장이 끝났다는 안내와 '다시 줄 서기'도 지운다.
+    return withNotice({ ...state, started: true, selectedIds: NO_SEATS, notice: null, admissionEnded: null }, ['PERFORMANCE_STARTED']);
   }
   const takenIds = state.screen.performance.seats
     .filter((seat) => state.selectedIds.has(seat.id) && seat.status !== 'AVAILABLE')

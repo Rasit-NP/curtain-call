@@ -1,18 +1,23 @@
 import { useCallback, useEffect, useId, useReducer, useRef, useState, type CSSProperties } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, matchPath, useBlocker, useLocation, useNavigate, useParams, type BlockerFunction } from 'react-router';
 import { errorMessage } from '../../api/errorMessages';
 import { ApiError, type ApiErrorCode } from '../../api/errors';
 import { createHold, releaseHoldOnLeave } from '../../api/holds';
 import { getPerformance } from '../../api/performances';
+import { leaveQueueOnLeave } from '../../api/queue';
 import type { PerformanceDetail, Seat } from '../../api/types';
+import { getAccessToken } from '../../auth/tokenStorage';
 import { Button } from '../../components/Button';
 import { LoadStatus } from '../../components/LoadStatus';
 import { Poster } from '../../components/Poster';
 import { SeatMap } from '../../components/SeatMap';
 import { formatDateTime, formatPrice, formatSeats, seatName } from '../../format';
-import { FROM_SEAT_SELECT_STATE, holdPath, HOME_PATH } from '../../paths';
+import { registerLeaveGuard } from '../../navigation/leaveGuard';
+import { FROM_SEAT_SELECT_STATE, HOLD_PATH, holdPath, HOME_PATH, isFromWork } from '../../paths';
+import { QueueDisplay } from './QueueDisplay';
 import { initialSeatScreenState, OPEN_REQUEST_SEQ, seatScreenReducer, type Notice } from './seatScreen';
 import styles from './SeatSelectPage.module.css';
+import { useQueue } from './useQueue';
 import { useSeatEvents } from './useSeatEvents';
 
 /**
@@ -42,11 +47,16 @@ type DetailResult = 'loaded' | ApiErrorCode | null;
  * - 좌석 알림(R11)에 연결해 바뀐 좌석을 바로 반영하고, 연결이 열릴 때마다 공연 상세로 맞춘다. 고른 좌석이 잡히면 빼고 안내한다.
  *   상태와 그 바뀜은 seatScreen.ts, 연결과 다시 연결은 useSeatEvents.ts에 있다(결정 0442·0460).
  * - 서버가 이미 시작한 공연이라고 알리면(started, 409 PERFORMANCE_STARTED, R7) 고른 좌석을 비우고 모든 좌석을 '선택 불가'로 막는다.
+ * - 공연 상세를 받으면 줄을 서고(R12), 입장해야 배치도를 그리고 좌석 알림에 연결한다(R13). 기다리는 동안은 대기 표시다(useQueue.ts, spec 7.13).
+ *   '좌석 선택 완료'가 입장이 끝났다고 거절되면 '다시 줄 서기'로 고른 좌석을 비우고 다시 줄을 선다.
+ * - 앱 안의 다른 화면으로 떠나면(로그아웃 포함) 줄 나가기·입장 반납을 보낸다. 결제 화면으로 가는 것, 새로고침, 창 닫기는 보내지 않는다.
+ *   떠나는지는 라우터 이동(useBlocker)과 로그아웃 확인(registerLeaveGuard)으로 판단한다. effect 정리로 판단하면 StrictMode에서 들어오자마자 나간다(spec 7.2).
  * - 401 AUTH_REQUIRED는 따로 처리하지 않고 공통 처리에 맡긴다(결정 0043).
  */
 function SeatSelectPage({ performanceId }: { performanceId: string }) {
   const titleId = useId();
   const navigate = useNavigate();
+  const location = useLocation();
   const [state, dispatch] = useReducer(seatScreenReducer, undefined, initialSeatScreenState);
   // 보낸 공연 상세 요청 수. 화면을 열 때의 요청이 1번이다.
   const requestCount = useRef(OPEN_REQUEST_SEQ);
@@ -112,9 +122,68 @@ function SeatSelectPage({ performanceId }: { performanceId: string }) {
     }
   }
 
-  // 좌석을 보여 주지 못하면(404, 그 밖의 오류, 좌석이 없음) 알릴 것이 없고, 시작한 공연이면 서버가 더 알리지 않는다(spec 7.2).
   const { screen } = state;
+  // 공연 상세를 받은 뒤에만 줄을 선다. 공연이 없거나 시작했거나 그 밖의 오류면 서지 않고(spec 7.2), 좌석이 없으면 고를 것이 없어 서지 않는다(결정 0631).
+  const queueEnabled = screen.status === 'ready' && screen.performance.seats.length > 0;
+  const queue = useQueue(performanceId, queueEnabled, {
+    // 기다리다 입장하면 공연 상세를 다시 불러온 뒤 배치도를 보여 준다(spec 7.13). 404는 화면을 열 때의 404, 409는 started와 같고,
+    // 그 밖의 오류면 가진 좌석으로 배치도를 열어 좌석 알림의 맞추기에 맡긴다(결정 0630의 3번).
+    onAdmitted: async (afterWaiting) => {
+      if (afterWaiting) await reloadDetail('sync');
+    },
+  });
+  const admitted = queue.view.kind === 'admitted';
+  // 한 번이라도 줄을 섰으면 떠날 때 나간다. 줄을 서지 않은 화면(공연 없음 등)은 나갈 자리가 없다.
+  const joined = useRef(false);
+  useEffect(() => {
+    if (queueEnabled) joined.current = true;
+  }, [queueEnabled]);
+
+  // 앱 안의 다른 화면으로 가면 줄 나가기·입장 반납을 보내고 곧바로 이동한다(응답을 기다리지 않는다, spec 7.2 '떠날 때의 반납').
+  // 결제 화면으로 가는 것은 입장을 가져가므로 빼고, 토큰이 없으면(로그아웃 뒤, AUTH_REQUIRED) 보내지 않는다.
+  const shouldBlock = useCallback<BlockerFunction>(
+    ({ currentLocation, nextLocation }) =>
+      joined.current &&
+      currentLocation.pathname !== nextLocation.pathname &&
+      matchPath(HOLD_PATH, nextLocation.pathname) === null &&
+      getAccessToken() !== null,
+    [],
+  );
+  const blocker = useBlocker(shouldBlock);
+  const leaving = useRef(false);
+  useEffect(() => {
+    if (blocker.state !== 'blocked' || leaving.current) return;
+    leaving.current = true;
+    leaveQueueOnLeave(performanceId);
+    blocker.proceed();
+  }, [blocker, performanceId]);
+
+  // 로그아웃은 토큰을 지운 뒤 이동하므로, 토큰을 지우기 전에 나가기를 보낸다(spec 7.8).
+  useEffect(
+    () =>
+      registerLeaveGuard(async () => {
+        if (joined.current) leaveQueueOnLeave(performanceId);
+        return true;
+      }),
+    [performanceId],
+  );
+
+  /** '대기 취소'·'나가기': 작품 화면에서 왔으면 뒤로가기처럼 작품 화면으로, 아니면 공연 목록으로 간다(spec 7.13, 결정 0614). 나가기는 위의 이동 확인이 보낸다. */
+  function exitQueue() {
+    if (isFromWork(location.state)) void navigate(-1);
+    else void navigate(HOME_PATH);
+  }
+
+  /** '다시 줄 서기': 고른 좌석과 안내를 비우고 맨 뒤로 다시 줄을 선다. 배치도가 사라지므로 좌석 알림 연결도 닫힌다(spec 7.2). */
+  function rejoin() {
+    dispatch({ type: 'rejoined' });
+    queue.rejoin();
+  }
+
+  // 입장하기 전에는 연결하지 않는다(R13, spec 7.2 '연결'). 좌석을 보여 주지 못하면(404, 그 밖의 오류, 좌석이 없음) 알릴 것이 없고,
+  // 시작한 공연이면 서버가 더 알리지 않는다.
   const connected =
+    admitted &&
     screen.status !== 'error' &&
     !state.startedNotified &&
     !(screen.status === 'ready' && screen.performance.seats.length === 0);
@@ -183,8 +252,12 @@ function SeatSelectPage({ performanceId }: { performanceId: string }) {
               <p className={styles.detail}>1석 {formatPrice(performance.price)}</p>
             </div>
           </div>
+          {/* 남은 입장 시간은 보여 주지 않고 세지도 않는다(spec 7.2, 결정 0610의 4번). */}
+          {admitted && performance.seats.length > 0 && <p className={styles.guide}>입장 후 5분 안에 좌석을 선택해 주세요.</p>}
           {performance.seats.length === 0 ? (
             <p role="status">좌석 정보가 없습니다.</p>
+          ) : !admitted ? (
+            <QueueDisplay view={queue.view} onRejoin={rejoin} onExit={exitQueue} />
           ) : (
             <SeatSelection
               performance={performance}
@@ -192,6 +265,8 @@ function SeatSelectPage({ performanceId }: { performanceId: string }) {
               busy={state.holding}
               started={state.started}
               notice={state.notice}
+              admissionEnded={state.admissionEnded}
+              onRejoin={rejoin}
               disconnected={events.disconnected && !state.started}
               onToggle={(seat) => dispatch({ type: 'seatToggled', seatId: seat.id })}
               onSubmit={(seatIds) => void submit(performance, seatIds)}
@@ -210,6 +285,9 @@ interface SeatSelectionProps {
   /** 이미 시작한 공연(R7). 모든 좌석이 '선택 불가'다. */
   started: boolean;
   notice: Notice | null;
+  /** 입장이 끝나 '좌석 선택 완료'가 거절된 code(R13). 있으면 그 문구와 '다시 줄 서기'를 보이고 '좌석 선택 완료'를 막는다. */
+  admissionEnded: ApiErrorCode | null;
+  onRejoin: () => void;
   /** 좌석 알림이 끊긴 지 5초가 넘었다(spec 7.2 '끊김 안내'). */
   disconnected: boolean;
   onToggle: (seat: Seat) => void;
@@ -220,7 +298,18 @@ interface SeatSelectionProps {
  * 끊김 안내, 무대, 좌석 격자, 범례(배치도)와 고른 좌석·합계, 안내 문구, 완료 버튼(요약). 요약은 휴대폰에서 화면 아래 고정 바,
  * 넓은 화면에서 배치도 오른쪽 칸이다(결정 0300·0301). 읽는 순서는 화면 순서와 같게 배치도 다음에 요약이다.
  */
-function SeatSelection({ performance, selectedIds, busy, started, notice, disconnected, onToggle, onSubmit }: SeatSelectionProps) {
+function SeatSelection({
+  performance,
+  selectedIds,
+  busy,
+  started,
+  notice,
+  admissionEnded,
+  onRejoin,
+  disconnected,
+  onToggle,
+  onSubmit,
+}: SeatSelectionProps) {
   const { seats } = performance;
   // 좌석 목록은 row, number 오름차순(spec 5)이라, 고른 좌석도 고른 순서가 아니라 좌석 순서가 된다.
   // 선점 요청 중에는 그사이 잡힌 고른 좌석도 응답이 올 때까지 고른 좌석으로 둔다(spec 7.2 '선점 요청 중').
@@ -262,15 +351,22 @@ function SeatSelection({ performance, selectedIds, busy, started, notice, discon
             <p className={styles.selectedSeats}>선택한 좌석 {selectedSeats.length === 0 ? '없음' : formatSeats(selectedSeats)}</p>
             <p className={styles.total}>합계 {formatPrice(performance.price * selectedSeats.length)}</p>
           </div>
-          {notice !== null && (
-            <div key={notice.id} role="alert" className={styles.alert}>
-              {notice.codes.map((code, index) => (
+          {/* 입장이 끝났다는 안내는 좌석을 고쳐도 남아 맨 위 줄에 두고, 그 아래에 다른 안내를 쌓는다(spec 7.2 '입장이 끝남'). */}
+          {(notice !== null || admissionEnded !== null) && (
+            <div key={notice?.id ?? 'admission'} role="alert" className={styles.alert}>
+              {admissionEnded !== null && <p key="admission">{errorMessage(admissionEnded)}</p>}
+              {notice?.codes.map((code, index) => (
                 <p key={index}>{errorMessage(code)}</p>
               ))}
               {takenSeats.length > 0 && (
                 <p key="taken">{formatSeats(takenSeats)} 좌석을 다른 고객이 먼저 선택해 선택에서 뺐습니다.</p>
               )}
             </div>
+          )}
+          {admissionEnded !== null && (
+            <Button size="lg" block onClick={onRejoin}>
+              다시 줄 서기
+            </Button>
           )}
           {notice?.codes.some(leadsToList) && (
             <Link className={styles.panelLink} to={HOME_PATH}>
@@ -281,7 +377,7 @@ function SeatSelection({ performance, selectedIds, busy, started, notice, discon
             variant="primary"
             size="lg"
             block
-            disabled={busy || selectedSeats.length === 0}
+            disabled={busy || admissionEnded !== null || selectedSeats.length === 0}
             onClick={() => onSubmit(selectedSeats.map((seat) => seat.id))}
           >
             좌석 선택 완료

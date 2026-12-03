@@ -170,3 +170,51 @@ export function giftHandler(
     return respond();
   });
 }
+
+export const QUEUE_PATH = '/api/performances/:performanceId/queue';
+
+/** 받은 대기열 요청(spec 6.17): 메서드, 공연 번호(경로), Authorization 헤더 */
+export interface QueueRequestRecord {
+  method: 'POST' | 'GET' | 'DELETE';
+  performanceId: string;
+  authorization: string | null;
+}
+
+/** 대기열 요청별 응답. 차례로 응답하고 마지막 응답을 되풀이한다. */
+export interface QueueResponses {
+  /** POST 줄 서기. 기본은 바로 입장(ADMITTED) */
+  join?: Array<() => Response | Promise<Response>>;
+  /** GET 순서 확인. 기본은 404 NOT_FOUND(줄에 없음) */
+  check?: Array<() => Response | Promise<Response>>;
+  /** DELETE 나가기·반납. 기본은 204 */
+  leave?: Array<() => Response | Promise<Response>>;
+}
+
+/** QueueStatus 200 응답(spec 5, 6.17) */
+export function queueStatus(status: 'WAITING' | 'ADMITTED', ahead = 0) {
+  return () => HttpResponse.json({ status, ahead: status === 'ADMITTED' ? 0 : ahead });
+}
+
+/**
+ * /api/performances/{performanceId}/queue 대기열(spec 6.17). 토큰이 없으면 서버처럼 401 AUTH_REQUIRED를 주고,
+ * 있으면 받은 요청을 requests에 쌓은 뒤 메서드별 응답을 차례로 준다(마지막 응답을 되풀이).
+ */
+export function queueHandlers(responses: QueueResponses = {}, requests: QueueRequestRecord[] = []) {
+  const sequences = {
+    POST: responses.join ?? [queueStatus('ADMITTED')],
+    GET: responses.check ?? [() => problem(404, 'NOT_FOUND')],
+    DELETE: responses.leave ?? [() => new HttpResponse(null, { status: 204 })],
+  };
+  const counts = { POST: 0, GET: 0, DELETE: 0 };
+  const handle = (method: QueueRequestRecord['method']) =>
+    ({ request, params }: { request: Request; params: Record<string, string | readonly string[] | undefined> }) => {
+      const authorization = request.headers.get('Authorization');
+      if (authorization === null) return problem(401, 'AUTH_REQUIRED');
+      requests.push({ method, performanceId: String(params.performanceId), authorization });
+      const sequence = sequences[method];
+      const respond = sequence[Math.min(counts[method], sequence.length - 1)];
+      counts[method] += 1;
+      return respond();
+    };
+  return [http.post(QUEUE_PATH, handle('POST')), http.get(QUEUE_PATH, handle('GET')), http.delete(QUEUE_PATH, handle('DELETE'))];
+}

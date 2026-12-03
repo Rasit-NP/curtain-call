@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useLocation } from 'react-router';
-import { LOGIN_PATH, loginRedirectState } from './loginRedirect';
+import { guardRedirectState, LOGIN_PATH } from './loginRedirect';
 import { getAccessToken } from './tokenStorage';
 
 /**
@@ -10,7 +10,7 @@ import { getAccessToken } from './tokenStorage';
 export function RequireAuth() {
   const location = useLocation();
   if (getAccessToken() === null) {
-    return <Navigate to={LOGIN_PATH} replace state={loginRedirectState(location)} />;
+    return <Navigate to={LOGIN_PATH} replace state={guardRedirectState(location)} />;
   }
   return <Outlet />;
 }

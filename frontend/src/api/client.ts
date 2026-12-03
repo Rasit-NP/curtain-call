@@ -19,6 +19,11 @@ export interface ApiRequestOptions {
    */
   auth: boolean;
   headers?: Record<string, string>;
+  /**
+   * 화면(페이지)을 떠나도 요청이 끝까지 가게 한다(fetch keepalive). 응답을 기다리지 않고 떠나는 요청(대기열 나가기, spec 7.2)에 쓴다.
+   * 본문이 작은 요청만 쓸 수 있다(브라우저 제한 64KiB).
+   */
+  keepalive?: boolean;
 }
 
 /**
@@ -51,6 +56,7 @@ export async function apiRequest<T>(path: ApiPath, options: ApiRequestOptions): 
     method: options.method ?? 'GET',
     headers,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    keepalive: options.keepalive ?? false,
     signal: controller.signal,
   });
 
