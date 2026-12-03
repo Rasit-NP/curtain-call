@@ -242,6 +242,8 @@ function runPhase(phase, performance, tokens) {
           if (status.status === 'ADMITTED') {
             if (u.state === 'join') {
               immediate.add(1, { phase });
+              // 아무도 기다리지 않을 때 난 자리를 바로 들어온 사람이 채웠다. 그 자리의 시각을 지워, 뒤에 기다리다 입장한 사람의 자리 넘김을 오래된 시각부터 재지 않게 한다.
+              if (freedAt.length > 0) freedAt.shift();
             } else if (freedAt.length > 0) {
               handoff.add(at - freedAt.shift(), { phase });
             }
@@ -326,9 +328,8 @@ function runPhase(phase, performance, tokens) {
 
   users.filter((u) => u.admittedAt === null).forEach(() => neverAdmitted.add(1, { phase }));
   // 빈 좌석이 없어 곧바로 나간 사람의 자리로 다음 사람이 기다리지 않고 들어올 수 있어, 바로 입장한 수는 입장 인원보다 클 수 있다.
-  // 그래서 처음 누군가 기다리게 된 순간의 입장해 있는 사람 수로 본다. 작은 회차는 그 수(낮은 값)가 setup에서 본 입장 인원을 넘으면,
-  // 큰 회차는 그 뒤 입장해 있는 사람이 그 수(높은 값)를 넘으면 입장 인원 초과다. 아무도 기다리지 않았으면 입장 인원을 알 수 없어 보지 않는다.
-  if (capacity !== null && capLow !== null && capLow > capacity) overCapacity.add(capLow - capacity, { phase });
+  // 그래서 큰 회차는 처음 누군가 기다리게 된 순간의 입장해 있는 사람 수(높은 값)를 넘으면 입장 인원 초과다. 아무도 기다리지 않았으면 입장 인원을 알 수 없어 보지 않는다.
+  // 작은 회차는 setup에서 본 입장 인원과 입장할 때마다 견주므로(위) 여기서 다시 세지 않는다.
   if (capacity === null && capHigh !== null && maxInside > capHigh) overCapacity.add(maxInside - capHigh, { phase });
   // 상한을 넘겨 끝나지 못한 사용자가 있으면 좌석·자리를 남기지 않게 정리한다.
   const leftovers = users.filter((u) => u.state !== 'done');
