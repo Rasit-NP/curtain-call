@@ -22,6 +22,8 @@ public enum ErrorCode {
     PERFORMANCE_STARTED(HttpStatus.CONFLICT, "이미 시작된 공연입니다."),
     CANCEL_DEADLINE_PASSED(HttpStatus.CONFLICT, "공연 시작 20분 전부터는 현장에서만 취소할 수 있습니다."),
     REGIFT_NOT_ALLOWED(HttpStatus.CONFLICT, "선물받은 예매는 다시 선물할 수 없습니다."),
+    RESERVATION_CHANGED(HttpStatus.CONFLICT, "예매 내용이 바뀌었습니다. 좌석을 다시 확인해 주세요."),
+    SPLIT_GIFT_NOT_ALLOWED(HttpStatus.CONFLICT, "이 예매는 결제 수단 때문에 좌석을 나눠 선물할 수 없어 예매 전체를 선물합니다."),
     USERNAME_TAKEN(HttpStatus.CONFLICT, "이미 사용 중인 아이디입니다."),
     NICKNAME_TAKEN(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다."),
     ADMISSION_REQUIRED(HttpStatus.CONFLICT, "이 공연에 입장하지 않았습니다. 대기열을 거쳐 입장한 뒤 선점할 수 있습니다."),

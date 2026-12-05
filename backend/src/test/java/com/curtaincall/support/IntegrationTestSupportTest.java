@@ -91,7 +91,7 @@ class IntegrationTestSupportTest extends IntegrationTest {
         try {
             // 앞 반복이 남긴 멈추기가 남아 있으면 이 호출이 끝나지 않는다.
             Future<TossPayments.ConfirmResult> call = executor.submit(() -> toss.confirm(PAYMENT_PROBE));
-            assertThat(call.get(5, TimeUnit.SECONDS)).isEqualTo(TossPayments.ConfirmResult.APPROVED);
+            assertThat(call.get(5, TimeUnit.SECONDS)).isEqualTo(TossPayments.ConfirmResult.approved(true));
             assertThat(toss.confirms().processedCount()).as("앞 반복의 멱등 기록이 남으면 새로 처리하지 않는다").isEqualTo(1);
         } finally {
             executor.shutdownNow();

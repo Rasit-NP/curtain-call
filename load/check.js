@@ -8,9 +8,13 @@
 // - R8: 같은 아이디, 또는 대소문자·NFC/NFD만 다른 같은 닉네임으로 가입 10건이 동시에 오면 201은 1건, 나머지는 409 USERNAME_TAKEN·NICKNAME_TAKEN.
 // - R9: 같은 사용자가 예매 1건의 취소 10건을 동시에 보내면 모두 204이고, 그 예매는 내 예매에서 빠지며 좌석은 AVAILABLE이다(Issue #104).
 //   토스 결제 취소(가짜 토스)가 한 번만 불렸는지는 HTTP로 볼 수 없어 백엔드 동시성 테스트(ReservationCancelConcurrencyTest)가 본다.
+//   한 결제를 나눠 선물해 생긴 두 예매(보낸 사람의 남은 예매, 받은 사람의 예매)의 취소를 각각 5건씩 동시에 보내면 모두 204이고, 두 예매 모두 내 예매에서 빠지며
+//   네 좌석이 AVAILABLE이다(Issue #166). 토스 일부 취소의 금액·횟수와 결제 상태는 백엔드 동시성 테스트(ReservationSplitGiftConcurrencyTest)가 본다.
 // - R10: 같은 예매에 선물 5건(받는 사람이 모두 다르다)과 보낸 사람의 취소 5건이 동시에 오면 선물 하나만 204(나머지는 모두 404)이거나 취소가 모두 204(선물은 모두 404)이고,
 //   끝난 뒤 그 예매는 이긴 받는 사람의 내 예매에만 있거나 아무에게도 없다. 서로 다른 5명이 한 사람에게 2석 예매를 동시에 선물하면 204는 2건, 나머지는
 //   409 HOLD_LIMIT_EXCEEDED이고, 받는 사람의 내 예매는 그 2건(4석)이다(Issue #112). 받는 사람의 결제와 겹치는 경우는 백엔드 동시성 테스트(ReservationGiftConcurrencyTest)가 본다.
+//   4석 예매에서 같은 두 좌석을 서로 다른 받는 사람 5명에게 동시에 나눠 선물하면 204는 1건이고 나머지는 409 RESERVATION_CHANGED이며, 그 두 좌석은 이긴 받는 사람의
+//   내 예매에만 있고 보낸 사람의 예매는 남은 두 좌석뿐이다(Issue #166).
 // - R12: 입장 인원이 작은 공연(줄을 세워 보아 줄이 생기는 공연)에 사용자 10명이 동시에 줄 서면 입장은 입장 인원만큼이고, 기다리는 사람의 순번(ahead)이
 //   겹치지 않는다. 10명이 저마다 다른 좌석을 동시에 선점하면 입장한 사람만 201이다. 입장한 사람이 하나씩 나갈 때마다(기다리는 사람들의 순서 확인과 함께)
 //   먼저 줄 선 사람부터 입장하고, 입장 수는 입장 인원을 넘지 않는다(Issue #155).
@@ -29,7 +33,7 @@ import { Counter } from 'k6/metrics';
 
 import {
   admitAll, availableSeatIds, body, cancelRequest, checkQueueRequest, code, confirmRequest, enterQueueRequest, expecting, fakePaymentKey, getHold,
-  giftRequest, holdRequest, leaveQueueRequest, listPerformances, myReservations, performanceDetail, prepareRequest, queueStatus, release, sendBatch,
+  giftRequest, giftSeatsRequest, holdRequest, leaveQueueRequest, listPerformances, myReservations, performanceDetail, prepareRequest, queueStatus, release, sendBatch,
   seatsById, signUpAll, signupRequest, tally,
 } from './lib/api.js';
 
@@ -44,6 +48,9 @@ const R8_REQUESTS = 10;
 const R9_ROUNDS = 5;
 const R9_REQUESTS = 10; // 한 라운드에 같은 예매로 보내는 취소 수
 const R9_SEATS = 2; // 라운드마다 예매하는 좌석 수
+const R9_SPLIT_ROUNDS = 3; // 한 결제에서 나뉜 두 예매의 동시 취소 라운드(Issue #166)
+const R9_SPLIT_REQUESTS = 5; // 한 라운드에 예매마다 보내는 취소 수
+const SPLIT_SEATS = 4; // 나눠 선물하는 예매의 좌석 수(앞 두 좌석은 남고 뒤 두 좌석을 선물한다)
 // R9: 시작 20분 전부터는 취소할 수 없다. 검사 중에 마감이 오지 않게 시작까지 이보다 많이 남은 공연만 고른다.
 const R9_MIN_LEAD_MS = 60 * 60 * 1000;
 const R10_GIFT_CANCEL_ROUNDS = 5; // 같은 예매의 선물·취소 라운드
@@ -52,7 +59,9 @@ const R10_CANCELS = 5; // 한 라운드에 같은 예매로 보내는 취소 수
 const R10_FAN_IN_ROUNDS = 3; // 한 사람에게 동시에 선물하는 라운드
 const R10_SENDERS = 5; // 한 라운드에 한 사람에게 선물하는 사람 수
 const R10_SEATS = 2; // 선물하는 예매의 좌석 수
-const R10_ROUNDS = R10_GIFT_CANCEL_ROUNDS + R10_FAN_IN_ROUNDS;
+const R10_SPLIT_ROUNDS = 3; // 같은 좌석을 여럿에게 동시에 나눠 선물하는 라운드(Issue #166)
+const R10_SPLIT_GIFTS = 5; // 한 라운드에 같은 좌석으로 보내는 나눠 선물 수(받는 사람이 모두 다르다)
+const R10_ROUNDS = R10_GIFT_CANCEL_ROUNDS + R10_FAN_IN_ROUNDS + R10_SPLIT_ROUNDS;
 // R10: 받는 사람은 4석까지 가진다(R2). 2석 예매 다섯 건이 한 사람에게 오면 두 건만 받는다.
 const R10_ACCEPTED_GIFTS = 4 / R10_SEATS;
 const R12_ROUNDS = 3;
@@ -80,6 +89,8 @@ export const options = {
       executor: 'per-vu-iterations', vus: 1, iterations: R10_GIFT_CANCEL_ROUNDS, exec: 'r10GiftOrCancel', maxDuration: '2m',
     },
     r10_gifts_to_one: { executor: 'per-vu-iterations', vus: 1, iterations: R10_FAN_IN_ROUNDS, exec: 'r10GiftsToOne', maxDuration: '2m' },
+    r9_split_cancels: { executor: 'per-vu-iterations', vus: 1, iterations: R9_SPLIT_ROUNDS, exec: 'r9SplitCancels', maxDuration: '2m' },
+    r10_same_split_seats: { executor: 'per-vu-iterations', vus: 1, iterations: R10_SPLIT_ROUNDS, exec: 'r10SameSplitSeats', maxDuration: '2m' },
     r12_queue_order: { executor: 'per-vu-iterations', vus: 1, iterations: R12_ROUNDS, exec: 'r12QueueOrder', maxDuration: '2m' },
     r13_without_admission: { executor: 'per-vu-iterations', vus: 1, iterations: R13_ROUNDS, exec: 'r13WithoutAdmission', maxDuration: '2m' },
   },
@@ -91,7 +102,7 @@ export const options = {
     r1_rounds_passed: [`count==${R1_ROUNDS}`],
     r5_rounds_passed: [`count==${R5_ROUNDS}`],
     r8_rounds_passed: [`count==${R8_ROUNDS * 2}`],
-    r9_rounds_passed: [`count==${R9_ROUNDS}`],
+    r9_rounds_passed: [`count==${R9_ROUNDS + R9_SPLIT_ROUNDS}`],
     r10_rounds_passed: [`count==${R10_ROUNDS}`],
     r12_rounds_passed: [`count==${R12_ROUNDS}`],
     r13_rounds_passed: [`count==${R13_ROUNDS}`],
@@ -164,16 +175,28 @@ export function setup() {
   const r10FanPerf = findPerformance(R10_FAN_IN_ROUNDS * R10_SENDERS * R10_SEATS, [r1Perf.id, r5Perf.id, r9Perf.id, r10Perf.id], R9_MIN_LEAD_MS,
     r10FanSenders.map((u) => u.token));
 
+  // 나눠 선물(Issue #166): 라운드마다 보낸 사람 하나와 받는 사람(R9는 하나, R10은 다섯)을 따로 둔다.
+  const r9SplitSenders = withTokens(Array.from({ length: R9_SPLIT_ROUNDS }, (_, i) => ({ username: `r9ps${pad(i)}`, nickname: `R9나눔${pad(i)}` })));
+  const r9SplitRecipients = withTokens(Array.from({ length: R9_SPLIT_ROUNDS }, (_, i) => ({ username: `r9pr${pad(i)}`, nickname: `R9받음${pad(i)}` })));
+  const r10SplitSenders = withTokens(Array.from({ length: R10_SPLIT_ROUNDS }, (_, i) => ({ username: `r10ps${pad(i)}`, nickname: `R10나눔${pad(i)}` })));
+  const r10SplitRecipients = withTokens(Array.from({ length: R10_SPLIT_ROUNDS * R10_SPLIT_GIFTS },
+    (_, i) => ({ username: `r10pr${pad(i)}`, nickname: `R10나눠받음${pad(i)}` })));
+  const splitUsed = [r1Perf.id, r5Perf.id, r9Perf.id, r10Perf.id, r10FanPerf.id];
+  const r9SplitPerf = findPerformance(R9_SPLIT_ROUNDS * SPLIT_SEATS, splitUsed, R9_MIN_LEAD_MS, r9SplitSenders.map((u) => u.token));
+  const r10SplitPerf = findPerformance(R10_SPLIT_ROUNDS * SPLIT_SEATS, splitUsed.concat([r9SplitPerf.id]), R9_MIN_LEAD_MS,
+    r10SplitSenders.map((u) => u.token));
+
   // R12·R13: 줄 서는 사용자와 줄을 서지 않는 사용자. 공연은 위 라운드와 겹치지 않는다.
   const r12Tokens = signUpAll(
     Array.from({ length: R12_USERS }, (_, i) => ({ username: `r12u${pad(i)}`, nickname: `R12관객${pad(i)}` })), 10);
   const r13Tokens = signUpAll(
     Array.from({ length: R13_USERS }, (_, i) => ({ username: `r13u${pad(i)}`, nickname: `R13관객${pad(i)}` })), 10);
-  const used = [r1Perf.id, r5Perf.id, r9Perf.id, r10Perf.id, r10FanPerf.id];
+  const used = splitUsed.concat([r9SplitPerf.id, r10SplitPerf.id]);
   const r12Perf = findQueuedPerformance(r12Tokens, used);
   const r13Perf = findPerformance(R13_USERS, used.concat([r12Perf.id]));
   return {
     r1Tokens, r5Tokens, r9Tokens, r1Perf, r5Perf, r9Perf, r10Senders, r10Recipients, r10FanSenders, r10FanRecipients, r10Perf, r10FanPerf,
+    r9SplitSenders, r9SplitRecipients, r9SplitPerf, r10SplitSenders, r10SplitRecipients, r10SplitPerf,
     r12Tokens, r12Perf, r13Tokens, r13Perf,
   };
 }
@@ -374,6 +397,58 @@ export function r9SameReservation(data) {
   }
 }
 
+/** 보낸 사람이 받는 사람에게 앞서 나눠 선물한 예매를 받는 사람의 내 예매에서 찾는다(보낸 사람 닉네임으로). 없으면 undefined. */
+function findReceived(recipient, sender) {
+  const mine = body(myReservations(recipient.token));
+  return Array.isArray(mine) ? mine.find((r) => r.giftedBy === sender.nickname) : undefined;
+}
+
+/**
+ * R9 한 라운드(Issue #166): 4석 예매의 뒤 두 좌석을 받는 사람에게 나눠 선물한 뒤, 보낸 사람의 남은 예매와 받는 사람의 예매 취소를 각각 5건씩 동시에 보낸다.
+ * 같은 결제의 취소는 결제 행에서, 같은 예매의 취소는 예매 행에서 한 줄로 서므로(spec 2.4) 모두 204이고 두 예매 모두 내 예매에서 빠지며 네 좌석이 AVAILABLE이다.
+ */
+export function r9SplitCancels(data) {
+  const round = exec.scenario.iterationInTest;
+  const sender = data.r9SplitSenders[round];
+  const recipient = data.r9SplitRecipients[round];
+  const perf = data.r9SplitPerf;
+  const seatIds = perf.seats.slice(round * SPLIT_SEATS, (round + 1) * SPLIT_SEATS);
+  const original = reserve(sender.token, perf.id, seatIds, `R9 나눠 선물 라운드 ${round}`);
+  const gifted = sendBatch([giftSeatsRequest(sender.token, original, recipient.nickname, seatIds.slice(2))])[0];
+  if (gifted.status !== 204) {
+    throw new Error(`R9 나눠 선물 라운드 ${round}: 나눠 선물하지 못했다: ${gifted.status} ${gifted.body}`);
+  }
+  const received = findReceived(recipient, sender);
+  if (received === undefined) {
+    throw new Error(`R9 나눠 선물 라운드 ${round}: 받는 사람의 내 예매에 나뉜 예매가 없다`);
+  }
+
+  // 두 예매의 취소를 번갈아 담아 어느 한쪽이 batch 앞쪽에 몰리지 않게 한다.
+  const requests = [];
+  for (let i = 0; i < R9_SPLIT_REQUESTS; i += 1) {
+    requests.push(cancelRequest(sender.token, original));
+    requests.push(cancelRequest(recipient.token, received.id));
+  }
+  const responses = sendBatch(requests);
+  const allNoContent = responses.every((res) => res.status === 204);
+  const serverFailures = responses.filter((res) => res.status === 0 || res.status >= 500).length;
+  const removed = findMine(sender.token, original) === undefined && findMine(recipient.token, received.id) === undefined;
+  const seats = seatsById(performanceDetail(perf.id));
+  const released = seatIds.every((id) => seats[id] && seats[id].status === 'AVAILABLE');
+
+  const ok = check(null, {
+    [`R9: 한 결제에서 나뉜 두 예매의 취소가 예매마다 ${R9_SPLIT_REQUESTS}건씩 동시에 오면 모두 204다`]: () => allNoContent,
+    'R9: 한 결제에서 나뉜 두 예매를 동시에 취소해도 5xx·연결 실패는 0건이다': () => serverFailures === 0,
+    'R9: 한 결제에서 나뉜 두 예매를 동시에 취소한 뒤 두 예매 모두 내 예매에서 빠지고 네 좌석은 AVAILABLE이다': () => removed && released,
+  }, { rule: 'R9' });
+  if (ok) {
+    r9RoundsPassed.add(1);
+  } else {
+    console.error(`R9 나눠 선물 취소 라운드 ${round}(예매 ${original}·${received.id}): ${tally(responses)}, `
+      + `내 예매에서 ${removed ? '빠짐' : '남음'}, 좌석 ${seatIds.map((id) => (seats[id] ? seats[id].status : '없음')).join(',')}`);
+  }
+}
+
 /**
  * R10 한 라운드: 한 사용자가 예매 1건(2석)을 받는 사람 5명에게 선물하는 요청 5건과 그 예매의 취소 5건을 동시에 보낸다.
  * 같은 예매의 선물·취소는 예매 행에서 한 줄로 서므로(spec 2.4) 결과는 둘 중 하나다: 선물이 먼저면 선물 하나만 204이고 나머지 선물(다른 받는 사람)과 취소는 404,
@@ -471,6 +546,57 @@ export function r10GiftsToOne(data) {
     r10RoundsPassed.add(1);
   } else {
     console.error(`R10 한 사람에게 선물 라운드 ${round}(받는 사람 ${recipient.username}): ${tally(responses)}, 내 예매 ${mine.length}건 ${seatCount}석`);
+  }
+}
+
+/**
+ * R10 한 라운드(Issue #166): 4석 예매의 같은 두 좌석(뒤 두 좌석)을 서로 다른 받는 사람 5명에게 동시에 나눠 선물한다. 같은 예매의 선물은 예매 행에서 한 줄로 서므로(spec 2.4)
+ * 먼저 처리된 하나만 204이고, 나머지는 그 예매에 고른 좌석이 없어 409 RESERVATION_CHANGED다. 끝난 뒤 두 좌석은 이긴 받는 사람의 내 예매에만 있고(좌석 SOLD),
+ * 보낸 사람의 예매는 앞 두 좌석뿐이다.
+ */
+export function r10SameSplitSeats(data) {
+  const round = exec.scenario.iterationInTest;
+  const sender = data.r10SplitSenders[round];
+  const recipients = data.r10SplitRecipients.slice(round * R10_SPLIT_GIFTS, (round + 1) * R10_SPLIT_GIFTS);
+  const perf = data.r10SplitPerf;
+  const seatIds = perf.seats.slice(round * SPLIT_SEATS, (round + 1) * SPLIT_SEATS);
+  const chosen = seatIds.slice(2);
+  const original = reserve(sender.token, perf.id, seatIds, `R10 나눠 선물 라운드 ${round}`);
+
+  const responses = sendBatch(recipients.map((r) => giftSeatsRequest(sender.token, original, r.nickname, chosen)));
+  const winners = [];
+  responses.forEach((res, i) => {
+    if (res.status === 204) winners.push(recipients[i]);
+  });
+  const changed = responses.filter((res) => res.status === 409 && code(res) === 'RESERVATION_CHANGED').length;
+  const serverFailures = responses.filter((res) => res.status === 0 || res.status >= 500).length;
+
+  // 끝난 뒤: 고른 두 좌석은 이긴 받는 사람의 내 예매 하나에만 있고, 보낸 사람의 예매는 앞 두 좌석이며, 네 좌석 모두 SOLD다.
+  const sameSet = (a, b) => a.length === b.length && a.every((id) => b.indexOf(id) >= 0);
+  const holders = recipients.filter((r) => findReceived(r, sender) !== undefined);
+  const left = findMine(sender.token, original);
+  const seats = seatsById(performanceDetail(perf.id));
+  let finalState = false;
+  if (winners.length === 1) {
+    const received = findReceived(winners[0], sender);
+    finalState = holders.length === 1 && holders[0] === winners[0] && received.id !== original
+      && sameSet(received.seats.map((st) => st.id), chosen)
+      && left !== undefined && sameSet(left.seats.map((st) => st.id), seatIds.slice(0, 2))
+      && seatIds.every((id) => seats[id] && seats[id].status === 'SOLD');
+  }
+
+  const ok = check(null, {
+    [`R10: 같은 좌석을 서로 다른 ${R10_SPLIT_GIFTS}명에게 동시에 나눠 선물하면 204는 1건이고 나머지는 409 RESERVATION_CHANGED다`]:
+      () => winners.length === 1 && changed === R10_SPLIT_GIFTS - 1,
+    'R10: 같은 좌석을 동시에 나눠 선물해도 5xx·연결 실패는 0건이다': () => serverFailures === 0,
+    'R10: 같은 좌석을 동시에 나눠 선물한 뒤 그 좌석은 한 사람의 내 예매에만 있고 보낸 사람의 예매는 남은 좌석뿐이다': () => finalState,
+  }, { rule: 'R10' });
+  if (ok) {
+    r10RoundsPassed.add(1);
+  } else {
+    console.error(`R10 같은 좌석 나눠 선물 라운드 ${round}(예매 ${original}): ${tally(responses)}, `
+      + `받은 사람 ${holders.map((u) => u.username).join(',') || '없음'}, 남은 좌석 ${left ? left.seats.map((st) => st.id).join(',') : '없음'}, `
+      + `좌석 ${seatIds.map((id) => (seats[id] ? seats[id].status : '없음')).join(',')}`);
   }
 }
 

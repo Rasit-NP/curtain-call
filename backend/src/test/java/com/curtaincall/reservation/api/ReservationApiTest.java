@@ -27,7 +27,7 @@ import com.curtaincall.support.ReservationRequests;
 import com.curtaincall.support.TestPerformances;
 
 /**
- * 내 예매 API(spec 6.8). 항목은 MyReservation(Reservation의 항목 + giftedBy)이다. 취소한 예매(R9)와 선물한 예매(R10)는 빠지고, 선물받은 예매는 giftedBy와 함께 나온다. 예매는 결제 API로 만든다(선점 → 결제 승인). 토큰이 없으면 401인 것은 {@code PaymentApiTest}의 R6 테스트와
+ * 내 예매 API(spec 6.8). 항목은 MyReservation(Reservation의 항목 + giftedBy·splittable)이다. 취소한 예매(R9)와 선물한 예매(R10)는 빠지고, 선물받은 예매는 giftedBy와 함께 나온다. 예매는 결제 API로 만든다(선점 → 결제 승인). 토큰이 없으면 401인 것은 {@code PaymentApiTest}의 R6 테스트와
  * {@code AuthenticationTest}가 본다.
  */
 class ReservationApiTest extends IntegrationTest {
@@ -92,7 +92,7 @@ class ReservationApiTest extends IntegrationTest {
 
     @Test
     @DisplayName("내 예매의 모양은 MyReservation이다: performance는 PerformanceSummary, seats는 row·number 오름차순의 SeatRef, "
-            + "giftedBy는 선물받은 예매가 아니면 null이고 항목은 늘 있다(#110). 결제 응답(Reservation)에는 giftedBy가 없다")
+            + "giftedBy는 선물받은 예매가 아니면 null이고 항목은 늘 있다(#110), splittable은 나눠 선물할 수 있는 결제인지다(#166). 결제 응답(Reservation)에는 giftedBy가 없다")
     void reservationShape() throws Exception {
         // 요청 순서, id 순서와 다른 표시 순서(A2, A10, B1)를 만든다.
         long b1 = performances.addSeat(hamlet, "B", 1, 2, 1);
@@ -104,11 +104,13 @@ class ReservationApiTest extends IntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.reservation.*", hasSize(5)))
                 .andExpect(jsonPath("$.reservation", not(hasKey("giftedBy"))))
+                .andExpect(jsonPath("$.reservation", not(hasKey("splittable"))))
                 .andReturn());
 
         mockMvc.perform(reservations(alice))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].*", hasSize(6)))
+                .andExpect(jsonPath("$[0].*", hasSize(7)))
+                .andExpect(jsonPath("$[0].splittable").value(true))
                 .andExpect(jsonPath("$[0]", hasKey("giftedBy")))
                 .andExpect(jsonPath("$[0].giftedBy").value(nullValue()))
                 .andExpect(jsonPath("$[0].id").value(reservation))
@@ -157,7 +159,7 @@ class ReservationApiTest extends IntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(2)))
                 .andExpect(jsonPath("$[*].id", contains(asInt(third), asInt(first))))
-                .andExpect(jsonPath("$[0].*", hasSize(6)))
+                .andExpect(jsonPath("$[0].*", hasSize(7)))
                 .andExpect(jsonPath("$[0].seats[*].id", contains(asInt(h2))))
                 .andExpect(jsonPath("$[1].performance.title").value("작은 방의 햄릿"));
         // 모두 취소하면 빈 목록이다.
@@ -190,7 +192,7 @@ class ReservationApiTest extends IntegrationTest {
                 .andExpect(jsonPath("$[1].reservedAt").value("2026-12-01T10:02:00Z"))
                 .andExpect(jsonPath("$[1].giftedBy").value("Alice"))
                 .andExpect(jsonPath("$[1].performance.title").value("갈매기"))
-                .andExpect(jsonPath("$[1].*", hasSize(6)))
+                .andExpect(jsonPath("$[1].*", hasSize(7)))
                 .andExpect(jsonPath("$[0].giftedBy").value(nullValue()))
                 .andExpect(jsonPath("$[2].giftedBy").value(nullValue()));
         mockMvc.perform(reservations(alice))

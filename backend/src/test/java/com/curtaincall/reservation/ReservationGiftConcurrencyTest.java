@@ -111,7 +111,7 @@ class ReservationGiftConcurrencyTest extends IntegrationTest {
             long performance = newPerformance();
             long[] seats = addSeats(performance, 2);
             long reservation = reserve(alice, performance, seats);
-            toss.reset();
+            toss.clearCalls();
 
             List<Future<MvcResult>> results = submitTogether(List.of(gift(alice, reservation, "Bob"), cancel(alice, reservation)));
             int gift = status(results.get(0));

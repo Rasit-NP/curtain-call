@@ -25,8 +25,11 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 
 /**
- * 예매(spec 2.1). 결제가 승인된 선점 하나로 하나 만든다. 상태는 CONFIRMED로 시작하고, 예매 취소(R9)가 승인되면 CANCELED와 취소 시각을 갖는다.
- * 취소는 예매 전체만 하고(부분 취소 없음), 취소한 예매는 지우지 않는다(결정 0362).
+ * 예매(spec 2.1). 결제가 승인된 선점 하나로 하나 만든다(원래 예매). 상태는 CONFIRMED로 시작하고, 예매 취소(R9)가 승인되면 CANCELED와 취소 시각을 갖는다.
+ * 취소는 예매 전체만 하고(예매 안의 좌석 일부만 취소하지 않음), 취소한 예매는 지우지 않는다(결정 0362).
+ *
+ * <p>나눠 선물(R10, {@link #splitOff})하면 고른 좌석으로 받는 사람의 새 예매(나눠 선물로 생긴 예매)를 만들고, 이 예매는 남은 좌석과 줄어든 금액으로 남는다(결정 0661).
+ * 두 예매는 같은 결제(paymentId)·선점·예매 시각을 가지고, 새 예매는 원래 예매(splitFromReservationId)를 가리킨다. 한 결제의 예매들의 금액 합은 늘 결제 금액이다(결정 0662).
  *
  * <p>userId는 지금 이 예매를 가진 사용자다. 처음에는 결제한 사용자이고, 선물하면(R10) 받는 사람으로 바뀌며 보낸 사람과 선물한 시각이 생긴다(결정 0402).
  * 내 예매·예매 상세·취소의 주인 확인과 보유 좌석 수(R2)가 모두 userId로 예매를 찾으므로, 선물한 예매는 받는 사람 쪽에서 세고 보이며 보낸 사람 쪽에서 빠진다.
@@ -79,6 +82,21 @@ public class Reservation {
     @Column(name = "gifted_at")
     private @Nullable Instant giftedAt;
 
+    /**
+     * 이 예매를 산 결제. 직전 판 백엔드(되돌리기)가 만든 예매는 비어 있을 수 있고, 그때는 결제의 reservation_id로 찾는다(V14).
+     * 나눠 선물로 생긴 예매는 늘 있다(DB 제약 ck_reservations_split_is_gift).
+     */
+    @Column(name = "payment_id")
+    private @Nullable Long paymentId;
+
+    /** 나뉘어 나온 원래 예매. 나눠 선물로 생긴 예매에만 있다. */
+    @Column(name = "split_from_reservation_id")
+    private @Nullable Long splitFromReservationId;
+
+    /** 토스가 이 예매(나눠 선물로 생긴 예매)의 결제 취소를 거절한 횟수(결정 0662의 3번). 원래 예매의 거절 횟수는 결제 행에 있다. */
+    @Column(name = "cancel_declines", nullable = false)
+    private int cancelDeclines;
+
     @ElementCollection
     @CollectionTable(name = "reservation_seats", joinColumns = @JoinColumn(name = "reservation_id"))
     @Column(name = "seat_id", nullable = false)
@@ -93,8 +111,9 @@ public class Reservation {
      * @param amount 결제 금액(spec 2.2, {@link Hold#amount})
      * @param reservedAt 예매 시각. 결제가 만료를 판정한 시각이다(결정 0140)
      * @param reservationNumber 예매번호({@link ReservationNumber#issue}). 앞 8자리가 reservedAt의 한국 날짜다
+     * @param paymentId 승인된 결제
      */
-    public static Reservation of(Hold paidHold, long amount, Instant reservedAt, String reservationNumber) {
+    public static Reservation of(Hold paidHold, long amount, Instant reservedAt, String reservationNumber, long paymentId) {
         if (paidHold.getStatus() != HoldStatus.PAID) {
             throw new IllegalStateException("결제된 선점으로만 예매를 만든다: " + paidHold.getStatus());
         }
@@ -107,7 +126,65 @@ public class Reservation {
         reservation.seatIds = new HashSet<>(paidHold.getSeatIds());
         reservation.reservationNumber = Objects.requireNonNull(reservationNumber);
         reservation.status = ReservationStatus.CONFIRMED;
+        reservation.paymentId = paymentId;
         return reservation;
+    }
+
+    /**
+     * 나눠 선물(R10, spec 2.3, 결정 0661): 고른 좌석으로 받는 사람의 새 예매를 만들어 돌려주고, 이 예매에서 그 좌석과 그 금액(1석 가격 × 고른 좌석 수)을 뺀다.
+     * 새 예매는 이 예매의 결제·공연·선점·예매 시각을 가지고, 보낸 사람(지금 주인)·선물한 시각과 이 예매를 가리킨다. 이 예매의 예매번호·예매 시각·주인·상태는 그대로다.
+     * 선물할 수 있는지(시작 전, 받는 사람의 4석, 일부 취소 가능 여부)는 호출하는 쪽이 잠근 뒤 판정한다. 여기서는 어떤 경우에도 깨지면 안 되는 것만 막는다.
+     *
+     * @param giftedSeatIds 고른 좌석. 이 예매 좌석의 일부(1석 이상, 모든 좌석은 아님)
+     * @param reservationNumber 새 예매번호. 앞 8자리가 이 예매의 예매 시각의 한국 날짜다
+     * @throws IllegalStateException 취소한 예매, 선물받은 예매, 받는 사람이 지금 주인, 결제를 모르는 예매({@link #linkPayment} 전), 고른 좌석이 일부가 아니면
+     */
+    public Reservation splitOff(Set<Long> giftedSeatIds, long recipientId, Instant giftedAt, String reservationNumber) {
+        requireGiftable(recipientId);
+        if (paymentId == null) {
+            throw new IllegalStateException("결제를 모르는 예매는 나누지 않는다: " + id);
+        }
+        if (giftedSeatIds.isEmpty() || giftedSeatIds.size() >= seatIds.size() || !seatIds.containsAll(giftedSeatIds)) {
+            throw new IllegalStateException("이 예매 좌석의 일부만 나눈다: " + giftedSeatIds + " / " + seatIds);
+        }
+        long giftedAmount = unitPrice() * giftedSeatIds.size();
+        Reservation split = new Reservation();
+        split.userId = recipientId;
+        split.performanceId = performanceId;
+        split.holdId = holdId;
+        split.reservationNumber = Objects.requireNonNull(reservationNumber);
+        split.amount = giftedAmount;
+        split.reservedAt = reservedAt;
+        split.status = ReservationStatus.CONFIRMED;
+        split.giftedByUserId = userId;
+        split.giftedAt = Objects.requireNonNull(giftedAt);
+        split.paymentId = paymentId;
+        split.splitFromReservationId = Objects.requireNonNull(id, "저장된 예매여야 한다");
+        split.seatIds = new HashSet<>(giftedSeatIds);
+        this.seatIds.removeAll(giftedSeatIds);
+        this.amount -= giftedAmount;
+        return split;
+    }
+
+    /** 1석 가격: 이 예매의 금액 ÷ 좌석 수(spec 2.2). 나누기는 1석 가격 × 좌석 수로만 옮기므로 늘 나누어떨어진다. */
+    private long unitPrice() {
+        // 나누는 예매는 좌석이 둘 이상이다(splitOff가 먼저 확인한다).
+        if (amount % seatIds.size() != 0) {
+            throw new IllegalStateException("1석 가격으로 나누어떨어지지 않는 예매다: " + id + ", " + amount + "원 / " + seatIds.size() + "석");
+        }
+        return amount / seatIds.size();
+    }
+
+    /**
+     * 직전 판 백엔드가 결제 없이 만든 예매에 결제를 잇는다(V14의 되돌리기 호환). 이미 이어졌으면 같은 결제여야 한다.
+     *
+     * @throws IllegalStateException 다른 결제가 이어져 있으면
+     */
+    public void linkPayment(long paymentId) {
+        if (this.paymentId != null && this.paymentId != paymentId) {
+            throw new IllegalStateException("예매의 결제가 다르다: " + id + ", " + this.paymentId + " ≠ " + paymentId);
+        }
+        this.paymentId = paymentId;
     }
 
     /**
@@ -148,6 +225,13 @@ public class Reservation {
      * @throws IllegalStateException 취소한 예매, 이미 선물받은 예매(다시 선물 없음), 받는 사람이 지금 주인이면
      */
     public void giftTo(long recipientId, Instant giftedAt) {
+        requireGiftable(recipientId);
+        this.giftedByUserId = userId;
+        this.giftedAt = Objects.requireNonNull(giftedAt);
+        this.userId = recipientId;
+    }
+
+    private void requireGiftable(long recipientId) {
         if (status != ReservationStatus.CONFIRMED) {
             throw new IllegalStateException("취소하지 않은 예매만 선물한다: " + status);
         }
@@ -157,9 +241,49 @@ public class Reservation {
         if (recipientId == userId) {
             throw new IllegalStateException("지금 주인에게는 선물하지 않는다: " + recipientId);
         }
-        this.giftedByUserId = userId;
-        this.giftedAt = Objects.requireNonNull(giftedAt);
-        this.userId = recipientId;
+    }
+
+    /** 나눠 선물로 생긴 예매(결정 0661). 토스 멱등 키와 거절 횟수를 이 예매가 따로 가진다(결정 0662의 3번). */
+    public boolean isSplit() {
+        return splitFromReservationId != null;
+    }
+
+    /**
+     * 이 예매를 취소할 때 토스 결제 취소에 보낼 금액(결정 0662의 2번). 나뉜 적 없는 예매(이 예매의 금액 = 결제 금액)면 null(금액 없이 전액 취소, 지금과 같다),
+     * 아니면 이 예매의 금액(일부 취소)이다. 한 결제의 마지막 예매도 남은 금액 전부가 아니라 이 예매의 금액만 보낸다.
+     */
+    public @Nullable Long refundAmount(long paymentAmount) {
+        return amount == paymentAmount ? null : amount;
+    }
+
+    /**
+     * 나눠 선물로 생긴 예매의 토스 결제 취소 멱등 키(결정 0662의 3번): 처음은 {@code cancel-{결제 id}-r{예매 id}}, 토스가 거절한 뒤에는 끝에 {@code -{거절 횟수 + 1}}을 붙인다.
+     * 원래 예매는 결제의 키({@code Payment#cancelIdempotencyKey})를 쓴다.
+     *
+     * @throws IllegalStateException 나눠 선물로 생긴 예매가 아니면
+     */
+    public String splitCancelIdempotencyKey() {
+        if (!isSplit()) {
+            throw new IllegalStateException("나눠 선물로 생긴 예매가 아니다: " + id);
+        }
+        return "cancel-" + paymentId + "-r" + id + (cancelDeclines == 0 ? "" : "-" + (cancelDeclines + 1));
+    }
+
+    /** 토스가 이 예매(나눠 선물로 생긴 예매)의 결제 취소를 거절했다(결정 0662의 3번). 다음 취소는 새 토스 멱등 키로 보낸다. */
+    public void recordCancelDecline() {
+        cancelDeclines++;
+    }
+
+    public @Nullable Long getPaymentId() {
+        return paymentId;
+    }
+
+    public @Nullable Long getSplitFromReservationId() {
+        return splitFromReservationId;
+    }
+
+    public int getCancelDeclines() {
+        return cancelDeclines;
     }
 
     /** 선물받은 예매(spec 2.2): 보낸 사람이 있다. 다시 선물할 수 없다(409 REGIFT_NOT_ALLOWED). */

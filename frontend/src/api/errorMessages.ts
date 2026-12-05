@@ -15,6 +15,8 @@ export const ERROR_MESSAGES: Record<ApiErrorCode, string> = {
   PERFORMANCE_STARTED: '이미 시작된 공연이라 예매할 수 없습니다.',
   CANCEL_DEADLINE_PASSED: '공연 시작 20분 전부터는 현장에서만 취소할 수 있습니다.',
   REGIFT_NOT_ALLOWED: '선물받은 예매는 다시 선물할 수 없습니다.',
+  RESERVATION_CHANGED: '예매 내용이 바뀌었습니다. 좌석을 다시 확인해 주세요.',
+  SPLIT_GIFT_NOT_ALLOWED: '이 예매는 결제 수단 때문에 좌석을 나눠 선물할 수 없어 예매 전체를 선물합니다.',
   RECIPIENT_NOT_FOUND: '이 닉네임의 회원을 찾을 수 없습니다.',
   GIFT_TO_SELF: '본인에게는 선물할 수 없습니다.',
   USERNAME_TAKEN: '이미 사용 중인 아이디입니다.',

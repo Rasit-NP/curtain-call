@@ -217,6 +217,11 @@ export function giftRequest(token, reservationId, recipientNickname) {
   return req('POST', `/api/reservations/${reservationId}/gift`, 'POST /api/reservations/{id}/gift', { recipientNickname }, auth(token));
 }
 
+/** 좌석을 골라 하는 예매 선물(spec 6.15, Issue #166). 고른 좌석이 그 예매의 일부면 예매를 나눠 받는 사람의 새 예매를 만든다(나눠 선물). */
+export function giftSeatsRequest(token, reservationId, recipientNickname, seatIds) {
+  return req('POST', `/api/reservations/${reservationId}/gift`, 'POST /api/reservations/{id}/gift', { recipientNickname, seatIds }, auth(token));
+}
+
 /**
  * 이 요청에서 규칙대로 나올 수 있는 상태를 정한다(http_req_failed에 세지 않는다). 기본 기대 상태(200·201·204·409) 밖의 상태가 규칙의 정상 결과인 요청에 쓴다.
  * 예: 같은 예매의 선물과 취소가 겹치면 진 쪽은 404 NOT_FOUND다(spec 2.4 R10).

@@ -128,6 +128,8 @@
 | 409 | `PERFORMANCE_STARTED` | 이미 시작한 공연의 좌석 조회, 선점, 결제, 예매 취소, 예매 선물, 좌석 알림 연결 (R7) |
 | 409 | `CANCEL_DEADLINE_PASSED` | 공연 시작 20분 전부터 시작 전까지의 예매 취소 (R9) |
 | 409 | `REGIFT_NOT_ALLOWED` | 선물받은 예매를 다시 선물 (R10) |
+| 409 | `RESERVATION_CHANGED` | 예매 선물·취소 요청의 좌석 목록이 그 예매의 지금 좌석과 맞지 않음(다른 창에서 먼저 나눠 선물함 등) (R9, R10) |
+| 409 | `SPLIT_GIFT_NOT_ALLOWED` | 일부 취소가 안 되는 결제의 예매를 나눠 선물 (R10) |
 | 409 | `USERNAME_TAKEN` | 이미 있는 아이디로 회원가입 (R8) |
 | 409 | `NICKNAME_TAKEN` | 이미 있는 닉네임으로 회원가입 (R8) |
 | 409 | `ADMISSION_REQUIRED` | 그 공연에 입장하지 않고(줄을 서지 않았거나 기다리는 중) 선점 (R13) |

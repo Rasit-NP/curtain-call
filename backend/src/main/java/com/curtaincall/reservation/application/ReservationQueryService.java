@@ -28,7 +28,7 @@ import com.curtaincall.reservation.domain.ReservationRepository;
 /**
  * 내 예매(spec 6.8)와 내 예매 상세(spec 6.14). 잠그지 않고 읽는다. 취소한 예매(R9)는 둘 다 나오지 않는다(목록에서 빠지고 상세는 404).
  * 공연이 시작했어도 그대로 준다(R7). 예매는 지금 가진 사용자(userId)로 찾으므로 선물한 예매(R10)는 보낸 사람에게 나오지 않고 받는 사람에게 나온다.
- * 선물받은 예매는 보낸 사람의 지금 닉네임(giftedBy)을 함께 준다.
+ * 선물받은 예매는 보낸 사람의 지금 닉네임(giftedBy)을 함께 준다. 둘 다 예매의 결제가 나눠 선물할 수 있는 결제인지(splittable, 결정 0662의 1번)를 준다.
  *
  * <p>내 예매는 예매(좌석 목록 포함), 공연(공연장 포함), 좌석, 보낸 사람을 각각 한 번에 읽어 예매 수만큼 조회가 늘지 않게 한다.
  */
@@ -69,13 +69,16 @@ public class ReservationQueryService {
         Set<Long> senderIds = reservations.stream().map(Reservation::getGiftedByUserId).filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Long, String> senderNicknames = senderIds.isEmpty() ? Map.of() : userRepository.findAllById(senderIds).stream()
                 .collect(Collectors.toMap(User::getId, User::getNickname));
+        Set<Long> unsplittable = Set.copyOf(reservationRepository.findIdsWithUnsplittablePayment(
+                reservations.stream().map(Reservation::getId).toList()));
         return reservations.stream()
                 .map(reservation -> new MyReservation(
                         new ReservationDetail(
                                 reservation,
                                 performances.get(reservation.getPerformanceId()),
                                 reservation.getSeatIds().stream().map(seats::get).sorted(SeatOrder.BY_ROW_AND_NUMBER).toList()),
-                        senderNickname(reservation, senderNicknames)))
+                        senderNickname(reservation, senderNicknames),
+                        !unsplittable.contains(reservation.getId())))
                 .toList();
     }
 
@@ -95,8 +98,9 @@ public class ReservationQueryService {
         Long senderId = reservation.getGiftedByUserId();
         Map<Long, String> senderNicknames = senderId == null ? Map.of()
                 : userRepository.findById(senderId).stream().collect(Collectors.toMap(User::getId, User::getNickname));
+        boolean splittable = reservationRepository.findIdsWithUnsplittablePayment(List.of(reservation.getId())).isEmpty();
         return new ReservationTicket(new ReservationDetail(reservation, performance, mine), Cancellation.at(performance, clock.instant()), seatMap,
-                senderNickname(reservation, senderNicknames));
+                senderNickname(reservation, senderNicknames), splittable);
     }
 
     /** 선물받은 예매(R10)면 보낸 사람의 닉네임, 아니면 null. 보낸 사람은 지워지지 않으므로(사용자를 지우는 기능이 없다) 늘 찾는다. */

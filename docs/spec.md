@@ -868,7 +868,7 @@ QueueStatus        { status, ahead }             status: WAITING | ADMITTED
   |---|---|
   | 상태 `CANCELED`(전액 취소됨)·`PARTIAL_CANCELED`(일부 취소됨) | 환불 승인 |
   | `ALREADY_CANCELED_PAYMENT`·`ALREADY_REFUND_PAYMENT`(이미 취소·환불된 결제, 남은 금액 0) | 환불 승인. 앞선 취소가 토스에서 끝났는데 우리 저장이 되돌려진 경우 등이다 |
-  | `NOT_CANCELABLE_PAYMENT` | 토스에 결제를 조회해(`GET /v1/payments/{paymentKey}`) 상태가 `CANCELED`(남은 금액 0)면 환불 승인, 아니면 `402 REFUND_FAILED`. 조회 결과를 모르면 `502 PAYMENT_GATEWAY_ERROR`. 토스 문서끼리 '이미 취소된 결제'의 코드가 달라 둘 다 받고, 이 코드는 다른 이유로도 오므로 남은 금액을 확인한다 |
+  | `NOT_CANCELABLE_PAYMENT` | 토스에 결제를 조회해(`GET /v1/payments/{paymentKey}`) 남은 금액이 0이면(상태 `CANCELED`, 또는 `balanceAmount` 0) 환불 승인, 아니면 `402 REFUND_FAILED`. 조회 결과를 모르면 `502 PAYMENT_GATEWAY_ERROR`. 토스 문서끼리 '이미 취소된 결제'의 코드가 달라 둘 다 받고, 이 코드는 다른 이유로도 오므로 남은 금액을 확인한다 |
   | `IDEMPOTENT_REQUEST_PROCESSING`(같은 키가 처리 중) | `502 PAYMENT_GATEWAY_ERROR`(결과 모름, 결제 승인과 같다) |
   | 그 밖의 토스 4xx(`NOT_CANCELABLE_AMOUNT`, `NOT_ALLOWED_PARTIAL_REFUND`, `FORBIDDEN_CONSECUTIVE_REQUEST` 등) | `402 REFUND_FAILED`(거절, 거절 횟수 + 1). 키 문제는 `500 INTERNAL_ERROR`(0571의 5번) |
   | 토스 5xx, 시간 초과, 연결 실패 | `502 PAYMENT_GATEWAY_ERROR`(결과 모름) |

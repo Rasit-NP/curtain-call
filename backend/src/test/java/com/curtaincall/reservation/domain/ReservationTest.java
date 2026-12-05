@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.lang.reflect.Field;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,7 @@ class ReservationTest {
         Instant judgedAt = CREATED_AT.plusSeconds(180);
         hold.pay(judgedAt);
 
-        Reservation reservation = Reservation.of(hold, 60000L, judgedAt, NUMBER);
+        Reservation reservation = Reservation.of(hold, 60000L, judgedAt, NUMBER, 9L);
 
         assertThat(reservation.getUserId()).isEqualTo(7L);
         assertThat(reservation.getPerformanceId()).isEqualTo(30L);
@@ -48,7 +49,7 @@ class ReservationTest {
     void onlyPaidHoldMakesReservation() throws Exception {
         Hold active = savedHold(31L, List.of(101L));
 
-        assertThatThrownBy(() -> Reservation.of(active, 30000L, CREATED_AT, NUMBER)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> Reservation.of(active, 30000L, CREATED_AT, NUMBER, 9L)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -155,11 +156,146 @@ class ReservationTest {
         assertThat(reservation.getGiftedByUserId()).isEqualTo(7L);
     }
 
+    // ---- 나눠 선물(R10, 결정 0661)과 나뉜 예매의 환불(R9, 결정 0662) ----
+
+    @Test
+    @DisplayName("R10: 4석 예매(120,000원)에서 2석을 나누면 받는 사람의 새 예매(60,000원, 같은 결제·공연·선점·예매 시각, 보낸 사람·선물한 시각, 원래 예매를 가리킴)가 생기고 원래 예매는 2석·60,000원으로 남는다")
+    void splitOffMovesChosenSeatsAndAmount() throws Exception {
+        Reservation original = saved(reservation(31L, List.of(101L, 102L, 103L, 104L)), 50L);
+        Instant giftedAt = CREATED_AT.plusSeconds(3600);
+
+        Reservation split = original.splitOff(Set.of(104L, 103L), 8L, giftedAt, "2026-1201-0000-0001");
+
+        assertThat(split.getUserId()).isEqualTo(8L);
+        assertThat(split.getGiftedByUserId()).isEqualTo(7L);
+        assertThat(split.getGiftedAt()).isEqualTo(giftedAt);
+        assertThat(split.isGifted()).isTrue();
+        assertThat(split.isSplit()).isTrue();
+        assertThat(split.getSplitFromReservationId()).isEqualTo(50L);
+        assertThat(split.getPaymentId()).isEqualTo(9L);
+        assertThat(split.getPerformanceId()).isEqualTo(30L);
+        assertThat(split.getHoldId()).isEqualTo(31L);
+        assertThat(split.getReservedAt()).isEqualTo(original.getReservedAt());
+        assertThat(split.getReservationNumber()).isEqualTo("2026-1201-0000-0001");
+        assertThat(split.getSeatIds()).containsExactlyInAnyOrder(103L, 104L);
+        assertThat(split.getAmount()).isEqualTo(60000L);
+        assertThat(split.getStatus()).isEqualTo(ReservationStatus.CONFIRMED);
+        assertThat(split.getCancelDeclines()).isZero();
+
+        assertThat(original.getSeatIds()).containsExactlyInAnyOrder(101L, 102L);
+        assertThat(original.getAmount()).isEqualTo(60000L);
+        assertThat(original.getUserId()).isEqualTo(7L);
+        assertThat(original.isGifted()).isFalse();
+        assertThat(original.isSplit()).isFalse();
+        assertThat(original.getReservationNumber()).isEqualTo(NUMBER);
+        assertThat(Reservation.confirmedSeatCount(List.of(original))).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("R10: 남은 좌석에서 다시 1석을 나누면 1석 가격(30,000원)이 옮겨지고, 금액 합은 처음 금액 그대로다")
+    void splitOffAgainKeepsUnitPrice() throws Exception {
+        Reservation original = saved(reservation(31L, List.of(101L, 102L, 103L)), 50L);
+        Reservation first = original.splitOff(Set.of(103L), 8L, CREATED_AT.plusSeconds(100), "2026-1201-0000-0001");
+        Reservation second = original.splitOff(Set.of(102L), 10L, CREATED_AT.plusSeconds(200), "2026-1201-0000-0002");
+
+        assertThat(second.getAmount()).isEqualTo(30000L);
+        assertThat(original.getAmount()).isEqualTo(30000L);
+        assertThat(original.getAmount() + first.getAmount() + second.getAmount()).isEqualTo(90000L);
+    }
+
+    @Test
+    @DisplayName("R10: 나눌 수 없는 경우는 예외다: 모든 좌석·빈 묶음·없는 좌석, 취소한 예매, 선물받은 예매(나눠 선물로 생긴 예매 포함), 지금 주인에게, 결제를 모르는 예매, 1석 가격으로 나누어떨어지지 않는 금액")
+    void splitOffRejectsWhatMustNeverHappen() throws Exception {
+        Reservation original = saved(reservation(31L, List.of(101L, 102L)), 50L);
+        assertThatThrownBy(() -> original.splitOff(Set.of(101L, 102L), 8L, CREATED_AT, "n")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> original.splitOff(Set.of(), 8L, CREATED_AT, "n")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> original.splitOff(Set.of(109L), 8L, CREATED_AT, "n")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> original.splitOff(Set.of(101L), 7L, CREATED_AT, "n")).isInstanceOf(IllegalStateException.class);
+        assertThat(original.getSeatIds()).containsExactlyInAnyOrder(101L, 102L);
+        assertThat(original.getAmount()).isEqualTo(60000L);
+
+        Reservation three = saved(reservation(32L, List.of(201L, 202L, 203L)), 52L);
+        Reservation split = saved(three.splitOff(Set.of(202L, 203L), 8L, CREATED_AT, "n2"), 57L);
+        assertThatThrownBy(() -> three.splitOff(Set.of(201L), 10L, CREATED_AT, "n3"))
+                .as("남은 좌석이 하나뿐이면 모든 좌석이다").isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> split.splitOff(Set.of(203L), 10L, CREATED_AT, "n4"))
+                .as("나눠 선물로 생긴 예매는 선물받은 예매라 다시 나누지 않는다").isInstanceOf(IllegalStateException.class);
+
+        Reservation gifted = saved(reservation(33L, List.of(301L, 302L)), 53L);
+        gifted.giftTo(8L, CREATED_AT);
+        assertThatThrownBy(() -> gifted.splitOff(Set.of(301L), 10L, CREATED_AT, "n")).isInstanceOf(IllegalStateException.class);
+
+        Reservation canceled = saved(reservation(34L, List.of(401L, 402L)), 54L);
+        canceled.cancel(CREATED_AT);
+        assertThatThrownBy(() -> canceled.splitOff(Set.of(401L), 8L, CREATED_AT, "n")).isInstanceOf(IllegalStateException.class);
+
+        Reservation unlinked = saved(reservation(35L, List.of(501L, 502L)), 55L);
+        set(unlinked, "paymentId", null);
+        assertThatThrownBy(() -> unlinked.splitOff(Set.of(501L), 8L, CREATED_AT, "n")).isInstanceOf(IllegalStateException.class);
+        unlinked.linkPayment(9L);
+        assertThat(unlinked.splitOff(Set.of(501L), 8L, CREATED_AT, "n").getPaymentId()).isEqualTo(9L);
+
+        Reservation odd = saved(reservation(36L, List.of(601L, 602L)), 56L);
+        set(odd, "amount", 60001L);
+        assertThatThrownBy(() -> odd.splitOff(Set.of(601L), 8L, CREATED_AT, "n")).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @DisplayName("결제 잇기(되돌리기 호환): 비어 있으면 잇고, 같은 결제는 그대로, 다른 결제면 예외다")
+    void linkPayment() throws Exception {
+        Reservation reservation = saved(reservation(31L, List.of(101L)), 50L);
+        reservation.linkPayment(9L);
+        assertThat(reservation.getPaymentId()).isEqualTo(9L);
+        assertThatThrownBy(() -> reservation.linkPayment(10L)).isInstanceOf(IllegalStateException.class);
+        set(reservation, "paymentId", null);
+        reservation.linkPayment(10L);
+        assertThat(reservation.getPaymentId()).isEqualTo(10L);
+    }
+
+    @Test
+    @DisplayName("R9: 토스 결제 취소 금액은 나뉜 적 없는 예매(금액 = 결제 금액)면 없음(전액), 나뉜 예매(원래 예매·나눠 선물로 생긴 예매 모두)면 그 예매의 금액이다")
+    void refundAmount() throws Exception {
+        Reservation original = saved(reservation(31L, List.of(101L, 102L, 103L, 104L)), 50L);
+        assertThat(original.refundAmount(120000L)).isNull();
+
+        Reservation split = saved(original.splitOff(Set.of(104L), 8L, CREATED_AT, "n"), 51L);
+        assertThat(original.refundAmount(120000L)).isEqualTo(90000L);
+        assertThat(split.refundAmount(120000L)).isEqualTo(30000L);
+        assertThat(split.refundAmount(30000L)).as("금액이 결제 금액과 같으면 전액").isNull();
+    }
+
+    @Test
+    @DisplayName("R9: 나눠 선물로 생긴 예매의 토스 멱등 키는 cancel-{결제 id}-r{예매 id}이고, 거절될 때마다 -2, -3을 붙인다. 원래 예매에는 이 키가 없다(결제의 키를 쓴다)")
+    void splitCancelIdempotencyKey() throws Exception {
+        Reservation original = saved(reservation(31L, List.of(101L, 102L)), 50L);
+        Reservation split = saved(original.splitOff(Set.of(102L), 8L, CREATED_AT, "n"), 51L);
+
+        assertThat(split.splitCancelIdempotencyKey()).isEqualTo("cancel-9-r51");
+        split.recordCancelDecline();
+        assertThat(split.getCancelDeclines()).isEqualTo(1);
+        assertThat(split.splitCancelIdempotencyKey()).isEqualTo("cancel-9-r51-2");
+        split.recordCancelDecline();
+        assertThat(split.splitCancelIdempotencyKey()).isEqualTo("cancel-9-r51-3");
+        assertThatThrownBy(original::splitCancelIdempotencyKey).isInstanceOf(IllegalStateException.class);
+    }
+
+    /** 저장된 예매처럼 id를 넣는다(나눠 선물로 생긴 예매는 원래 예매의 id를 가리킨다). */
+    private static Reservation saved(Reservation reservation, long id) throws Exception {
+        set(reservation, "id", id);
+        return reservation;
+    }
+
+    private static void set(Reservation reservation, String field, Object value) throws Exception {
+        Field f = Reservation.class.getDeclaredField(field);
+        f.setAccessible(true);
+        f.set(reservation, value);
+    }
+
     /** 결제된 선점(holdId, 좌석)으로 만든 예매(좌석당 30,000원). */
     private static Reservation reservation(long holdId, List<Long> seatIds) throws Exception {
         Hold hold = savedHold(holdId, seatIds);
         hold.pay(CREATED_AT.plusSeconds(60));
-        return Reservation.of(hold, 30000L * seatIds.size(), CREATED_AT.plusSeconds(60), NUMBER);
+        return Reservation.of(hold, 30000L * seatIds.size(), CREATED_AT.plusSeconds(60), NUMBER, 9L);
     }
 
     /** 저장된 선점처럼 id를 넣는다(예매는 선점 id를 가진다). */

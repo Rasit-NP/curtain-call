@@ -9,7 +9,7 @@
   - k6는 `run.sh`의 `K6_VERSION`(지금 v2.4.0)을 GitHub 릴리스에서 받아 `run.sh`에 적은 SHA-256과 맞는지 확인한 뒤 캐시(`~/.cache/curtain-call/k6/<판>/k6`)에 둔다.
     다른 k6를 쓰려면 `K6=<경로>`를 준다. 판을 올릴 때는 판과 플랫폼별 SHA-256(릴리스의 `k6-<판>-checksums.txt`)을 함께 바꾼다.
   - `k6 run --quiet --no-usage-report`로 돌린다(진행 막대를 로그에 남기지 않고, Grafana로 사용 통계를 보내지 않는다). k6의 종료 코드를 그대로 돌려준다(임계값 실패는 99).
-- `check.js`: 동시성 정확성 검사(R1·R5·R8, 결정 0311. R9는 #104, 결정 0373. R10은 #112, 결정 0411. R12·R13은 #155, 결정 0622). 전체 검증(`verify.sh`)과 PR CI에서 돈다.
+- `check.js`: 동시성 정확성 검사(R1·R5·R8, 결정 0311. R9는 #104, 결정 0373. R10은 #112, 결정 0411. R12·R13은 #155, 결정 0622. 나눠 선물의 R9·R10 라운드는 #166, 결정 0672). 전체 검증(`verify.sh`)과 PR CI에서 돈다.
   선점은 입장한 사용자만 할 수 있어(R13) 선점하는 라운드의 사용자는 setup에서 줄을 서 입장한다(`lib/api.js`의 `admitAll`). 입장 인원은 API에 나오지 않으므로
   공연을 고를 때 그 사용자들을 줄 세워 보아 모두 바로 입장하는 공연만 쓴다. R12 라운드는 줄을 세워 보아 줄이 생기는 공연(입장 인원이 작은 공연)을 찾고 그때의 입장 수를 입장 인원으로 쓴다.
   R5는 결제 준비한 주문 하나의 승인을 같은 주문 번호로 동시에 10건 보낸다(토스 결제 #147, 결정 0585). 예매를 만드는 라운드도 결제 준비 → 승인이다.
@@ -26,7 +26,7 @@
   정확성 검사(`check`)는 늘 임시 환경이다. 스테이징에는 측정 밖의 데이터가 있어 `full.js`는 `TARGET=staging`이면 측정 전에 팔린 좌석을 끝난 뒤 확인에서 빼고,
   측정 중 다른 사람이 판 좌석은 기록으로만 센다. 측정이 남긴 가상 사용자는 지우지 않는다(결정 0561, 초기화는 `docs/deploy.md` '스테이징 서버').
   스테이징의 결제는 늘 토스 테스트 모드라 측정 도구가 결제창을 거칠 수 없다. 그래서 `TARGET=staging`의 rush는 선점 → 1~2초 → 해제까지만 하고 결제하지 않으며 R5 검사도 없다(결정 0570의 6번, 0585).
-- `lib/api.js`: 두 시나리오가 함께 쓰는 API 도우미(요청 모양, 대기열 줄 서기·순서 확인·나가기와 모두 입장시키기 `admitAll`, 결제 준비 `prepareRequest`·승인 `confirmRequest`·가짜 결제 키 `fakePaymentKey`, 5xx 세기, 계정 만들기, 요청마다 기대 상태 정하기 `expecting`).
+- `lib/api.js`: 두 시나리오가 함께 쓰는 API 도우미(요청 모양, 좌석을 골라 하는 선물 `giftSeatsRequest`, 대기열 줄 서기·순서 확인·나가기와 모두 입장시키기 `admitAll`, 결제 준비 `prepareRequest`·승인 `confirmRequest`·가짜 결제 키 `fakePaymentKey`, 5xx 세기, 계정 만들기, 요청마다 기대 상태 정하기 `expecting`).
 - 결과는 `load/results/`(git에 넣지 않음)에 남는다: `<check|full|queue>-backend.log`(Gradle·백엔드 출력), `full-report.md`, `full-summary.json`, `queue-report.md`, `queue-summary.json`.
   실행마다 그 모드의 파일을 지우고 새로 쓴다.
 

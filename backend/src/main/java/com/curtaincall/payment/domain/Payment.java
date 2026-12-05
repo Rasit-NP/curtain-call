@@ -79,6 +79,10 @@ public class Payment {
     @Column(name = "cancel_declines", nullable = false)
     private int cancelDeclines;
 
+    /** 승인 응답의 일부 취소 가능 여부(isPartialCancelable, 결정 0662의 1번). 예전 결제·응답에 없음·이 값을 저장하기 전의 결제는 비어 있다. */
+    @Column(name = "partial_cancelable")
+    private @Nullable Boolean partialCancelable;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -104,12 +108,14 @@ public class Payment {
     }
 
     /**
-     * 토스가 승인함(spec 2.3): READY → SUCCEEDED와 토스 결제 키·승인 시각·만든 예매.
+     * 토스가 승인함(spec 2.3): READY → SUCCEEDED와 토스 결제 키·승인 시각·만든 예매·일부 취소 가능 여부.
      *
+     * @param partialCancelable 승인 응답의 isPartialCancelable. 응답에 없으면 null
      * @throws IllegalStateException READY가 아니면(한 주문은 한 번만 정해진다)
      */
-    public void approve(String paymentKey, long reservationId, Instant approvedAt) {
+    public void approve(String paymentKey, long reservationId, Instant approvedAt, @Nullable Boolean partialCancelable) {
         requireReady("승인");
+        this.partialCancelable = partialCancelable;
         this.status = PaymentStatus.SUCCEEDED;
         this.paymentKey = Objects.requireNonNull(paymentKey);
         this.reservationId = reservationId;
@@ -208,6 +214,14 @@ public class Payment {
             throw new IllegalStateException("저장하지 않은 결제다");
         }
         return CANCEL_KEY_PREFIX + id + (cancelDeclines == 0 ? "" : "-" + (cancelDeclines + 1));
+    }
+
+    /**
+     * 이 결제의 예매를 나눠 선물할 수 있는지(결정 0662의 1번, 응답의 splittable). 승인 응답이 일부 취소가 안 된다고 한 결제(false)만 막는다.
+     * 비어 있으면(예전 결제, 값을 저장하기 전의 결제, 응답에 없음) 나눌 수 있다고 본다.
+     */
+    public boolean isSplittable() {
+        return !Boolean.FALSE.equals(partialCancelable);
     }
 
     /** 토스가 이 결제의 취소를 거절했다(결정 0582). 다음 취소는 새 토스 멱등 키로 보낸다. 결제의 상태는 바꾸지 않는다. */
