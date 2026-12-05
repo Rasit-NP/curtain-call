@@ -1878,6 +1878,9 @@ describe('예매 상세 화면: 선물 응답 "예매 내용이 바뀌었습니�
     expect(first.getByRole('button', { name: '닫기' })).toBeEnabled();
     expect(nicknameInput()).toHaveValue('바다');
     expect(nicknameInput()).toHaveFocus();
+    // 칸에서 Enter를 눌러도 2단계로 가지 않는다.
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('dialog', { name: GIFT_TITLE })).toBeInTheDocument();
 
     open();
 
