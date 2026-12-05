@@ -179,6 +179,20 @@
   outline: none;
 }
 
+/* 나눠 선물 뒤 버튼 아래 안내(role="status"). 오류가 아니라 알림이라 버튼 아래 안내(.alert)와 달리 강조색 연한 바탕이다. */
+.gifted {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+  font-size: var(--font-size-400);
+}
+
+/* 초점은 창이 닫힐 때 옮겨 오는 것이라 테두리로 따로 보이지 않는다(.alert와 같다). */
+.gifted:focus {
+  outline: none;
+}
+
 .link {
   align-self: flex-start;
 }
@@ -234,8 +248,62 @@
   gap: var(--space-5);
 }
 
-/* 선물 창 2단계의 되돌릴 수 없다는 안내 */
+/* 선물 창 1단계의 좌석 자리: '선물할 좌석' 묶음(이름, 좌석 버튼, 고르지 않았을 때 문구) */
+.giftSeatField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.giftSeatLabel {
+  color: var(--color-text);
+  font-size: var(--font-size-300);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* 좌석 버튼은 최대 4개라 360px에서도 한 줄에 들어가지만, 넘치면 다음 줄로 접는다. */
+.giftSeats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.giftSeats > .giftSeat {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 var(--space-2);
+}
+
+/* 고른 좌석: 좌석 선택 화면처럼 강조색으로 채운다. 공통 버튼의 secondary 모양보다 앞서도록 묶음 안에서 고른다. */
+.giftSeats > .giftSeat[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+@media (hover: hover) {
+  .giftSeats > .giftSeat[aria-pressed='true']:hover {
+    border-color: var(--color-accent-hover);
+    background: var(--color-accent-hover);
+  }
+}
+
+.giftSeatError {
+  color: var(--color-text-danger);
+  font-size: var(--font-size-300);
+}
+
+/* 나눠 선물할 수 없는 결제의 안내(좌석 버튼 자리) */
+.giftSeatNotice {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-400);
+}
+
+/* 선물 창 2단계의 안내 두 줄 */
 .giftWarning {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   color: var(--color-text);
   font-size: var(--font-size-400);
 }

@@ -80,9 +80,9 @@ export function aReservation(overrides: Partial<Reservation> = {}): Reservation 
   };
 }
 
-/** 내 예매의 항목(spec 5 MyReservation). 기본은 선물받지 않은(giftedBy가 null) 예매다. */
+/** 내 예매의 항목(spec 5 MyReservation). 기본은 선물받지 않은(giftedBy가 null), 나눠 선물할 수 있는 결제(splittable)의 예매다. */
 export function aMyReservation(overrides: Partial<MyReservation> = {}): MyReservation {
-  return { ...aReservation(), giftedBy: null, ...overrides };
+  return { ...aReservation(), giftedBy: null, splittable: true, ...overrides };
 }
 
 /** 좌석 위치(spec 5 SeatPlace, 상태 없음) */
@@ -90,7 +90,7 @@ export function aSeatPlace(overrides: Partial<SeatPlace> = {}): SeatPlace {
   return { id: 101, row: 'A', number: 1, gridRow: 1, gridColumn: 1, ...overrides };
 }
 
-/** 내 예매 상세(spec 5 ReservationDetail). 기본은 취소·선물할 수 있는(AVAILABLE, giftedBy가 null) 예매다. */
+/** 내 예매 상세(spec 5 ReservationDetail). 기본은 취소·선물할 수 있는(AVAILABLE, giftedBy가 null), 나눠 선물할 수 있는 결제(splittable)의 예매다. */
 export function aReservationDetail(overrides: Partial<ReservationDetail> = {}): ReservationDetail {
   return {
     ...aReservation(),
@@ -98,6 +98,7 @@ export function aReservationDetail(overrides: Partial<ReservationDetail> = {}): 
     cancellation: 'AVAILABLE',
     seatMap: [aSeatPlace()],
     giftedBy: null,
+    splittable: true,
     ...overrides,
   };
 }

@@ -3,14 +3,14 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { errorMessage, isShownOnScreen } from '../../api/errorMessages';
 import { ApiError, type ApiErrorCode } from '../../api/errors';
 import { cancelReservation, getReservation } from '../../api/reservations';
-import type { Cancellation, ReservationDetail } from '../../api/types';
+import type { Cancellation, ReservationDetail, SeatRef } from '../../api/types';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { LoadStatus } from '../../components/LoadStatus';
 import { Poster } from '../../components/Poster';
 import { SeatMap } from '../../components/SeatMap';
-import { useLoad } from '../../components/useLoad';
-import { formatDateTime, formatPrice, formatSeats, seatName } from '../../format';
+import type { LoadState } from '../../components/useLoad';
+import { formatDateTime, formatPrice, formatSeats, formatSeatsWithObjectParticle, seatName } from '../../format';
 import { RESERVATIONS_PATH, reservationsNoticeState } from '../../paths';
 import { GiftDialog, type GiftClosingCode } from './GiftDialog';
 import styles from './ReservationDetailPage.module.css';
@@ -19,8 +19,8 @@ import styles from './ReservationDetailPage.module.css';
 const GUIDE = [
   '공연 시작 20분 전까지 이 화면에서 예매를 취소할 수 있습니다.',
   '공연 시작 20분 전부터 공연 시작 전까지는 현장에서 취소할 수 있습니다.',
-  '취소하면 결제 금액 전액이 환불됩니다.',
-  '공연 시작 전까지 다른 회원에게 닉네임으로 예매를 선물할 수 있습니다. 선물받은 예매는 다시 선물할 수 없습니다.',
+  '취소하면 이 예매의 금액이 환불됩니다.',
+  '공연 시작 전까지 다른 회원에게 닉네임으로 좌석을 골라 선물할 수 있습니다. 선물받은 예매는 다시 선물할 수 없습니다.',
 ];
 
 /**
@@ -53,6 +53,56 @@ interface Notice {
 
 type OpenDialog = 'cancel' | 'seats' | 'gift' | null;
 
+/** 나눠 선물 뒤 버튼 아래 안내(spec 7.12). id가 바뀌면 같은 문구라도 새로 그린다. */
+interface GiftedNotice {
+  id: number;
+  text: string;
+}
+
+/**
+ * 예매 상세를 불러오고, 취소·선물 응답 뒤 다시 불러온다(spec 7.12). 다시 불러오는 동안은 처음처럼 loading이라 지난 좌석을 보이지 않는다(결정 0680의 2번).
+ * 나중에 보낸 불러오기의 응답만 쓰고, 화면을 떠난 뒤 온 응답은 버린다. ApiError가 아닌 예외는 라우터의 오류 화면으로 넘긴다(useLoad와 같다).
+ */
+function useReservationDetail(reservationId: string): [LoadState<ReservationDetail>, () => void] {
+  const [state, setState] = useState<LoadState<ReservationDetail>>({ status: 'loading' });
+  const latest = useRef(0);
+
+  const fetchDetail = useCallback(() => {
+    latest.current += 1;
+    const request = latest.current;
+    getReservation(reservationId).then(
+      (data) => {
+        if (latest.current === request) setState({ status: 'success', data });
+      },
+      (error: unknown) => {
+        if (latest.current !== request) return;
+        if (error instanceof ApiError) {
+          setState({ status: 'error', code: error.code });
+        } else {
+          setState(() => {
+            throw error;
+          });
+        }
+      },
+    );
+  }, [reservationId]);
+
+  useEffect(() => {
+    fetchDetail();
+    return () => {
+      // 떠난 뒤 온 응답은 버린다.
+      latest.current += 1;
+    };
+  }, [fetchDetail]);
+
+  const reload = useCallback(() => {
+    setState({ status: 'loading' });
+    fetchDetail();
+  }, [fetchDetail]);
+
+  return [state, reload];
+}
+
 /**
  * 예매 하나를 티켓 모양으로 보여 주고, 예매 취소(R9)·좌석 보기·선물하기(R10)를 둔다(spec 7.12, 결정 0360·0362·0400·0402).
  * - '예매 취소'·'선물하기'를 누를 수 있는지는 서버가 준 cancellation과 giftedBy로만 정한다. 기기 시계로 다시 판단하지 않는다(R9, R10).
@@ -66,8 +116,7 @@ type OpenDialog = 'cancel' | 'seats' | 'gift' | null;
 function ReservationDetailPage({ reservationId }: { reservationId: string }) {
   const titleId = useId();
   const navigate = useNavigate();
-  const load = useCallback(() => getReservation(reservationId), [reservationId]);
-  const state = useLoad(load);
+  const [state, reload] = useReservationDetail(reservationId);
   const [dialog, setDialog] = useState<OpenDialog>(null);
   const [canceling, setCanceling] = useState(false);
   // 취소·선물 응답(409)으로 알게 된 취소 가능 여부. 있으면 불러온 cancellation 대신 쓴다.
@@ -75,9 +124,16 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
   // 선물 응답(409 REGIFT_NOT_ALLOWED)으로 알게 된 '선물받은 예매'. 보낸 사람은 모르므로 꼬리표는 쓰지 않는다(결정 0402).
   const [regiftBlocked, setRegiftBlocked] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [giftedNotice, setGiftedNotice] = useState<GiftedNotice | null>(null);
   const noticeCount = useRef(0);
   // 창이 닫힐 때 여는 버튼('예매 취소'·'선물하기')을 누를 수 없게 됐으면 이 안내로 초점을 옮긴다.
   const alertRef = useRef<HTMLDivElement>(null);
+  // 나눠 선물 뒤 다시 불러오느라 '선물하기'가 사라지면 이 안내로 초점을 옮긴다.
+  const giftedRef = useRef<HTMLParagraphElement>(null);
+  // 선물 창을 다시 불러오는 동안 열어 두면 '선물하기'가 새로 그려진다. 창이 닫힐 때 새 버튼으로 초점을 돌려준다.
+  const giftButtonRef = useRef<HTMLButtonElement>(null);
+  // 창을 닫고 다시 불러올 때 초점을 줄 안내(나눠 선물 안내, 취소의 '예매 내용이 바뀌었습니다'). 불러오기가 끝날 때까지 남겨 둔다.
+  const pendingFocus = useRef<'gifted' | 'alert' | null>(null);
   // 버튼이 막히기 전(다시 그리기 전)에 들어온 두 번째 클릭을 막는다.
   const inFlight = useRef(false);
   const mounted = useRef(false);
@@ -90,6 +146,15 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
     };
   }, []);
 
+  // 창을 닫고 다시 불러오면 다시 불러오는 동안 여는 버튼이 사라지거나(느린 응답) 그대로 남아(빠른 응답) 창이 돌려주는 초점이 달라진다.
+  // 그래서 창이 초점을 돌려준 뒤(창의 정리가 먼저 돈다) 안내에 초점을 두고, 다시 그린 안내에도 불러오기가 끝날 때까지 다시 둔다(결정 0681).
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (target === null) return;
+    (target === 'gifted' ? giftedRef : alertRef).current?.focus();
+    if (state.status !== 'loading') pendingFocus.current = null;
+  });
+
   /** ApiError가 아닌 예외는 코드 실수이므로 삼키지 않고 라우터의 오류 화면으로 넘긴다(useLoad와 같다). */
   function crash(error: unknown) {
     setFatal(() => {
@@ -97,11 +162,22 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
     });
   }
 
+  function nextNoticeId(): number {
+    noticeCount.current += 1;
+    return noticeCount.current;
+  }
+
   function showNotice(code: ApiErrorCode) {
     // AUTH_REQUIRED는 로그인 화면만 문구를 보여 준다(결정 0132).
     if (!isShownOnScreen(code)) return;
-    noticeCount.current += 1;
-    setNotice({ id: noticeCount.current, code });
+    setNotice({ id: nextNoticeId(), code });
+  }
+
+  /** 다시 불러온다. 취소·선물 응답으로 알게 된 상태는 새 응답이 대신한다. */
+  function reloadDetail() {
+    setClosedBy(null);
+    setRegiftBlocked(false);
+    reload();
   }
 
   function openCancel() {
@@ -116,9 +192,22 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
     setDialog('gift');
   }
 
-  function gifted(recipient: string) {
-    // 뒤로가기가 선물한 예매의 상세(이제 404)로 돌아가지 않게 지금 기록을 바꾼다.
-    void navigate(RESERVATIONS_PATH, { replace: true, state: reservationsNoticeState({ kind: 'gifted', recipient }) });
+  function gifted(recipient: string, seats: SeatRef[], whole: boolean) {
+    if (whole) {
+      // 통째 선물: 뒤로가기가 선물한 예매의 상세(이제 404)로 돌아가지 않게 지금 기록을 바꾼다.
+      void navigate(RESERVATIONS_PATH, { replace: true, state: reservationsNoticeState({ kind: 'gifted', recipient }) });
+      return;
+    }
+    // 나눠 선물: 창을 닫고 상세에 머물러 남은 좌석·금액을 다시 불러오고, 버튼 아래에 보낸 좌석을 알린다(spec 7.12, 결정 0664의 10번).
+    setDialog(null);
+    setGiftedNotice({ id: nextNoticeId(), text: `${recipient}님에게 ${formatSeatsWithObjectParticle(seats)} 선물했습니다.` });
+    pendingFocus.current = 'gifted';
+    reloadDetail();
+  }
+
+  function giftStale() {
+    // 예매가 바뀌었거나 나눌 수 없는 결제였다. 선물 창은 1단계로 열어 둔 채 다시 불러온다(spec 7.12, 결정 0664의 11번).
+    reloadDetail();
   }
 
   function giftRejected(code: GiftClosingCode) {
@@ -140,8 +229,14 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
     if (inFlight.current) return;
     inFlight.current = true;
     setCanceling(true);
+    // 다음 취소·선물 요청을 보내면 나눠 선물 안내를 지운다(spec 7.12).
+    setGiftedNotice(null);
     try {
-      await cancelReservation(reservation.id);
+      // 확인 창이 보여 준 좌석을 함께 보내, 그사이 예매가 바뀌었으면 서버가 거절하게 한다(spec 6.13, 결정 0664의 12번).
+      await cancelReservation(
+        reservation.id,
+        reservation.seats.map((seat) => seat.id),
+      );
       // 요청 중에 떠났으면 옮기지 않는다. 취소가 됐으면 내 예매에서 빠져 있다(결정 0132).
       if (mounted.current) {
         // 뒤로가기가 취소한 예매의 상세로 돌아가지 않게 지금 기록을 바꾼다. 이 화면은 사라지므로 막아 둔 채로 둔다.
@@ -165,6 +260,11 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
       } else if (error.code === 'CANCEL_DEADLINE_PASSED') {
         // 화면을 연 뒤 마감(시작 20분 전)이 지났다. 현장 취소만 남아 ON_SITE와 같이 보여 준다(R9).
         setClosedBy('ON_SITE');
+      } else if (error.code === 'RESERVATION_CHANGED') {
+        // 다른 창에서 먼저 나눠 선물했다. 지금 좌석·금액을 다시 불러오고 버튼 아래에 문구를 보여 준다(spec 7.12, 결정 0664의 12번).
+        showNotice(error.code);
+        pendingFocus.current = 'alert';
+        reloadDetail();
       } else {
         // 402 REFUND_FAILED, 404, 그 밖의 오류와 응답 없음: 문구만 보여 주고 다시 취소할 수 있게 둔다(이미 취소됐으면 204).
         showNotice(error.code);
@@ -181,86 +281,114 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
   const giftable = cancellation !== null && cancellation !== 'CLOSED' && !regift;
   const alert = alertOf(cancellation, regift, notice);
 
+  /**
+   * 선물 창이 닫힐 때 여는 버튼을 쓸 수 없으면 초점을 줄 곳(결정 0380). 거절 뒤 다시 불러오느라 새로 그린 '선물하기', 버튼 아래 안내 순서다.
+   * 나눠 선물 뒤에는 pendingFocus가 안내로 옮긴다.
+   */
+  function giftFocusFallback(): HTMLElement | null {
+    for (const element of [giftButtonRef.current, alertRef.current]) {
+      if (focusable(element)) return element;
+    }
+    return null;
+  }
+
+  // 선물 창은 거절 뒤 다시 불러오는 동안에도 열어 둔다(reservation이 null). 다시 불러오기가 실패하면 닫고 상세의 실패처럼 보인다(결정 0664의 11번).
+  const giftOpen = dialog === 'gift' && state.status !== 'error';
+
+  // 자리는 늘 같은 순서다. 다시 불러오는 동안(카드·버튼이 없음)에는 안내가 '불러오는 중입니다.'·오류 문구 위에 오고,
+  // 받은 뒤에는 버튼 아래에 온다. 같은 요소라 다시 그리지 않아 초점과 읽기가 이어진다(결정 0680의 2번).
   return (
     <section className={styles.page} aria-labelledby={titleId}>
       <h1 id={titleId}>예매 상세</h1>
+      {reservation !== null && <Ticket reservation={reservation} />}
+      {reservation !== null && (
+        <div className={styles.actions}>
+          <Button disabled={cancellation !== 'AVAILABLE'} onClick={openCancel}>
+            예매 취소
+          </Button>
+          <Button onClick={() => setDialog('seats')}>좌석 보기</Button>
+          <Button ref={giftButtonRef} disabled={!giftable} onClick={openGift}>
+            선물하기
+          </Button>
+        </div>
+      )}
+      {giftedNotice !== null && (
+        <p key={giftedNotice.id} ref={giftedRef} role="status" tabIndex={-1} className={styles.gifted}>
+          {giftedNotice.text}
+        </p>
+      )}
+      {alert !== null && (
+        <div key={alert.key} ref={alertRef} role="alert" tabIndex={-1} className={styles.alert}>
+          {alert.lines.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
+      )}
+      {cancellation !== 'CLOSED' && notice?.code === 'NOT_FOUND' && (
+        <Link className={styles.link} to={RESERVATIONS_PATH}>
+          내 예매
+        </Link>
+      )}
       <LoadStatus state={state} />
       {state.status === 'error' && state.code === 'NOT_FOUND' && <Link to={RESERVATIONS_PATH}>내 예매</Link>}
       {reservation !== null && (
-        <>
-          <Ticket reservation={reservation} />
-          <div className={styles.actions}>
-            <Button disabled={cancellation !== 'AVAILABLE'} onClick={openCancel}>
+        <ul className={styles.guide}>
+          {GUIDE.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+      {dialog === 'cancel' && reservation !== null && (
+        <Dialog
+          title="예매를 취소할까요?"
+          busy={canceling}
+          onClose={() => setDialog(null)}
+          returnFocusFallback={() => alertRef.current}
+        >
+          <div className={styles.confirm}>
+            <p className={styles.confirmTitle}>{reservation.performance.title}</p>
+            <p>
+              {formatDateTime(reservation.performance.startsAt)} · {reservation.performance.venue}
+            </p>
+            <p>좌석 {formatSeats(reservation.seats)}</p>
+            <p className={styles.refund}>환불 금액 {formatPrice(reservation.amount)}</p>
+            {reservation.giftedBy !== null && <p>환불은 결제한 {reservation.giftedBy}님에게 됩니다.</p>}
+          </div>
+          {canceling && (
+            <p role="status" className={styles.status}>
+              예매를 취소하는 중입니다.
+            </p>
+          )}
+          <div className={styles.dialogActions}>
+            {/* 되돌리기 쉬운 쪽에 먼저 초점을 둔다(결정 0380). */}
+            <Button size="lg" disabled={canceling} onClick={() => setDialog(null)} data-autofocus>
+              닫기
+            </Button>
+            <Button variant="primary" size="lg" disabled={canceling} onClick={() => void cancel(reservation)}>
               예매 취소
             </Button>
-            <Button onClick={() => setDialog('seats')}>좌석 보기</Button>
-            <Button disabled={!giftable} onClick={openGift}>
-              선물하기
-            </Button>
           </div>
-          {alert !== null && (
-            <div key={alert.key} ref={alertRef} role="alert" tabIndex={-1} className={styles.alert}>
-              {alert.lines.map((line) => (
-                <p key={line}>{line}</p>
-              ))}
-            </div>
-          )}
-          {cancellation !== 'CLOSED' && notice?.code === 'NOT_FOUND' && (
-            <Link className={styles.link} to={RESERVATIONS_PATH}>
-              내 예매
-            </Link>
-          )}
-          <ul className={styles.guide}>
-            {GUIDE.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-          {dialog === 'cancel' && (
-            <Dialog
-              title="예매를 취소할까요?"
-              busy={canceling}
-              onClose={() => setDialog(null)}
-              returnFocusFallback={() => alertRef.current}
-            >
-              <div className={styles.confirm}>
-                <p className={styles.confirmTitle}>{reservation.performance.title}</p>
-                <p>
-                  {formatDateTime(reservation.performance.startsAt)} · {reservation.performance.venue}
-                </p>
-                <p>좌석 {formatSeats(reservation.seats)}</p>
-                <p className={styles.refund}>환불 금액 {formatPrice(reservation.amount)}</p>
-                {reservation.giftedBy !== null && <p>환불은 결제한 {reservation.giftedBy}님에게 됩니다.</p>}
-              </div>
-              {canceling && (
-                <p role="status" className={styles.status}>
-                  예매를 취소하는 중입니다.
-                </p>
-              )}
-              <div className={styles.dialogActions}>
-                {/* 되돌리기 쉬운 쪽에 먼저 초점을 둔다(결정 0380). */}
-                <Button size="lg" disabled={canceling} onClick={() => setDialog(null)} data-autofocus>
-                  닫기
-                </Button>
-                <Button variant="primary" size="lg" disabled={canceling} onClick={() => void cancel(reservation)}>
-                  예매 취소
-                </Button>
-              </div>
-            </Dialog>
-          )}
-          {dialog === 'seats' && <SeatView reservation={reservation} onClose={() => setDialog(null)} />}
-          {dialog === 'gift' && (
-            <GiftDialog
-              reservation={reservation}
-              onClose={() => setDialog(null)}
-              onGifted={gifted}
-              onRejected={giftRejected}
-              returnFocusFallback={() => alertRef.current}
-            />
-          )}
-        </>
+        </Dialog>
+      )}
+      {dialog === 'seats' && reservation !== null && <SeatView reservation={reservation} onClose={() => setDialog(null)} />}
+      {giftOpen && (
+        <GiftDialog
+          reservation={reservation}
+          onClose={() => setDialog(null)}
+          onSend={() => setGiftedNotice(null)}
+          onGifted={gifted}
+          onRejected={giftRejected}
+          onStale={giftStale}
+          returnFocusFallback={giftFocusFallback}
+        />
       )}
     </section>
   );
+}
+
+/** 창이 닫힐 때 초점을 줄 수 있는 요소인지(Dialog의 규칙과 같다: 문서에 있고 막히지 않음) */
+function focusable(element: HTMLElement | null): element is HTMLElement {
+  return element !== null && element.isConnected && !(element instanceof HTMLButtonElement && element.disabled);
 }
 
 /**
