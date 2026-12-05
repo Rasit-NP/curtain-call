@@ -133,7 +133,7 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
   // 선물 창을 다시 불러오는 동안 열어 두면 '선물하기'가 새로 그려진다. 창이 닫힐 때 새 버튼으로 초점을 돌려준다.
   const giftButtonRef = useRef<HTMLButtonElement>(null);
   // 창을 닫고 다시 불러올 때 초점을 줄 안내(나눠 선물 안내, 취소의 '예매 내용이 바뀌었습니다'). 불러오기가 끝날 때까지 남겨 둔다.
-  const pendingFocus = useRef<'gifted' | 'alert' | null>(null);
+  const pendingFocus = useRef<'gifted' | 'alert' | 'gift' | null>(null);
   // 버튼이 막히기 전(다시 그리기 전)에 들어온 두 번째 클릭을 막는다.
   const inFlight = useRef(false);
   const mounted = useRef(false);
@@ -151,7 +151,8 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
   useEffect(() => {
     const target = pendingFocus.current;
     if (target === null) return;
-    (target === 'gifted' ? giftedRef : alertRef).current?.focus();
+    if (target === 'gift') giftFocusFallback()?.focus();
+    else (target === 'gifted' ? giftedRef : alertRef).current?.focus();
     if (state.status !== 'loading') pendingFocus.current = null;
   });
 
@@ -285,6 +286,14 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
    * 선물 창이 닫힐 때 여는 버튼을 쓸 수 없으면 초점을 줄 곳(결정 0380). 거절 뒤 다시 불러오느라 새로 그린 '선물하기', 버튼 아래 안내 순서다.
    * 나눠 선물 뒤에는 pendingFocus가 안내로 옮긴다.
    */
+  /**
+   * 거절 뒤 다시 불러오는 동안 선물 창을 닫으면 돌려줄 곳이 아직 없다. 불러온 뒤 새로 그린 '선물하기'(쓸 수 없으면 안내)에 초점을 둔다(결정 0683).
+   */
+  function closeGift() {
+    setDialog(null);
+    if (state.status === 'loading') pendingFocus.current = 'gift';
+  }
+
   function giftFocusFallback(): HTMLElement | null {
     for (const element of [giftButtonRef.current, alertRef.current]) {
       if (focusable(element)) return element;
@@ -374,7 +383,7 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
       {giftOpen && (
         <GiftDialog
           reservation={reservation}
-          onClose={() => setDialog(null)}
+          onClose={closeGift}
           onSend={() => setGiftedNotice(null)}
           onGifted={gifted}
           onRejected={giftRejected}

@@ -1579,6 +1579,8 @@ describe('예매 상세 화면: 선물 창 1단계의 좌석 고르기', () => {
 
     expect(first.queryByRole('group')).not.toBeInTheDocument();
     expect(first.getByText(SPLIT_NOT_ALLOWED)).toBeInTheDocument();
+    // 처음 열 때의 안내는 거절이 아니라 읽어 주는 알림(alert)이 아니다.
+    expect(first.queryByRole('alert')).not.toBeInTheDocument();
     expect(nicknameInput()).toHaveFocus();
 
     await user.type(nicknameInput(), '바다');
@@ -1607,7 +1609,7 @@ describe('예매 상세 화면: 선물 창 1단계의 좌석 고르기', () => {
     expect(seatIdsOf(requests)).toEqual([[101]]);
   });
 
-  it('선물 창의 좌석 버튼은 Tab으로 차례로 가며 Space·Enter로 고르고(Enter가 "다음"을 누르지 않음), Tab은 창 밖으로 나가지 않는다', async () => {
+  it('R10: 선물 창의 좌석 버튼은 Tab으로 차례로 가며 Space·Enter로 고르고(Enter가 "다음"을 누르지 않음), Tab은 창 밖으로 나가지 않는다', async () => {
     const { user } = await openPage(PAGE_PATH, fourSeats());
     const requests = gifts(noContent);
     await openGift(user);
@@ -1916,7 +1918,8 @@ describe('예매 상세 화면: 선물 응답 "예매 내용이 바뀌었습니�
     const first = within(await screen.findByRole('dialog', { name: GIFT_TITLE }));
     await waitFor(() => expect(first.getAllByText(SPLIT_NOT_ALLOWED)).toHaveLength(1));
     expect(first.queryByRole('group')).not.toBeInTheDocument();
-    expect(first.queryByRole('alert')).not.toBeInTheDocument();
+    // 보이는 문장은 한 번이지만, 그 거절로 다시 불러온 뒤에는 좌석 자리의 안내를 읽어 준다(리뷰 지적).
+    expect(first.getByRole('alert')).toHaveTextContent(SPLIT_NOT_ALLOWED);
     expect(nicknameInput()).toHaveValue('바다');
     expect(nicknameInput()).toHaveFocus();
 
@@ -1992,6 +1995,48 @@ describe('예매 상세 화면: 선물 응답 "예매 내용이 바뀌었습니�
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(page().queryByRole('link', { name: '내 예매' })).not.toBeInTheDocument();
     expect(page().queryByRole('article')).not.toBeInTheDocument();
+  });
+
+  it('R10: 거절 뒤 다시 불러오는 동안 Esc로 창을 닫으면, 불러온 뒤 새로 그린 "선물하기"에 초점을 둔다', async () => {
+    const { open, opened } = gate();
+    const { user } = await openPageWith(fourSeats(), async () => {
+      await opened;
+      return HttpResponse.json(remainingA1A2());
+    });
+    gifts(() => problem(409, 'RESERVATION_CHANGED'));
+    const dialog = await openGiftConfirm(user, '바다', ['A1']);
+    await user.click(dialog.getByRole('button', { name: '선물하기' }));
+    await within(await screen.findByRole('dialog', { name: GIFT_TITLE })).findByRole('status');
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    open();
+
+    await waitFor(() => expect(ticketText()).toContain('A1, A2'));
+    await waitFor(() => expect(giftButton()).toHaveFocus());
+  });
+
+  it('R10: 거절 뒤 다시 불러오는 동안 닉네임을 고쳐 쓰면, 불러온 뒤에도 초점을 좌석 버튼으로 옮기지 않는다', async () => {
+    const { open, opened } = gate();
+    const { user } = await openPageWith(fourSeats(), async () => {
+      await opened;
+      return HttpResponse.json(remainingA1A2());
+    });
+    gifts(() => problem(409, 'RESERVATION_CHANGED'));
+    const dialog = await openGiftConfirm(user, '바다', ['A1']);
+    await user.click(dialog.getByRole('button', { name: '선물하기' }));
+    const first = within(await screen.findByRole('dialog', { name: GIFT_TITLE }));
+    await first.findByRole('status');
+    expect(nicknameInput()).toHaveFocus();
+
+    await user.type(nicknameInput(), '하늘');
+    open();
+
+    expect(await first.findByText(RESERVATION_CHANGED)).toBeInTheDocument();
+    expect(nicknameInput()).toHaveFocus();
+    expect(nicknameInput()).toHaveValue('바다하늘');
+    await user.keyboard(' ');
+    expect(seatButton('A1')).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('R10: 다시 불러오는 동안 "닫기"로 창을 닫으면 불러온 뒤 상세만 보이고, 다시 열면 빈 1단계다', async () => {

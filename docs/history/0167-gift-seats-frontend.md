@@ -3,7 +3,7 @@
 - 기간: 2026-12-05 ~
 - Issue: [#167](https://github.com/Rasit-NP/curtain-call/issues/167)
 - 관련 결정: 명세 [0660](../decisions/0660-gift-seats-adopted.md)(채택), [0664](../decisions/0664-gift-seats-api-and-screen-details.md)의 9~12번, [0665](../decisions/0665-gift-seats-test-matrix-and-docs.md),
-  이 Issue의 [0680](../decisions/0680-gift-seats-screen-gaps-adopted.md)(채택), [0681](../decisions/0681-gift-seats-screen-impl.md), [0682](../decisions/0682-e2e-gift-dialog-adapt.md)
+  이 Issue의 [0680](../decisions/0680-gift-seats-screen-gaps-adopted.md)(채택), [0681](../decisions/0681-gift-seats-screen-impl.md), [0682](../decisions/0682-e2e-gift-dialog-adapt.md), [0683](../decisions/0683-gift-dialog-review-focus-fixes.md), [0684](../decisions/0684-gift-reload-notice-clear-adopted.md)(채택)
 
 ## 배경
 
@@ -31,3 +31,11 @@
 10. **대응표의 키보드 행**: '좌석 버튼은 Tab으로 차례로 가며 Space·Enter로 고른다' 행을 쓰려다 그 테스트가 없는 것을 보고 더했다(Enter가 '다음'을 누르지 않는지 포함).
 11. **기존 E2E 맞추기**(결정 [0682](../decisions/0682-e2e-gift-dialog-adapt.md)): 시나리오 11은 2석을 모두 골라 통째 선물, 360px 선물 테스트는 첫 좌석 초점·좌석 문구·모두 골라 선물로 맞췄다. 두 테스트를 돌려 통과했다.
 12. **문서**: 명세 7.12에 0680의 답을, 대응표에 프론트 행(작성)과 바뀐 #102·#110 프론트 행·시나리오 11 행을, `frontend/CLAUDE.md`·`e2e/CLAUDE.md`에 선물 창과 시나리오 11을 고쳤다.
+13. **PR 전 검증과 리뷰 요청**: 실패 경우 목록을 테스트로 확인하고 `./scripts/verify.sh` 전체를 통과한 뒤(`d0115c7`) 브랜치를 올리고 메인 세션에 리뷰를 요청했다.
+14. **리뷰와 수정**(결정 [0683](../decisions/0683-gift-dialog-review-focus-fixes.md)): 메인 세션 리뷰가 고칠 곳 넷과 확인할 정책 하나를 지적했다.
+    - 선물 거절 뒤 다시 불러오는 동안 창을 Esc·'닫기'로 닫으면 돌려줄 버튼·안내가 없어 초점이 문서 처음으로 감 → 불러온 뒤 새 '선물하기'에 초점.
+    - 다시 불러오는 동안 닉네임 칸을 고쳐 쓰고 있어도 불러온 뒤 첫 좌석 버튼으로 초점을 빼앗음 → 칸에 초점이 있고 값이 그대로일 때만 옮김.
+    - 나눌 수 없다는 거절 뒤 좌석 자리 안내가 보통 문단이라 읽히지 않음 → 그 거절로 다시 불러왔을 때만 알림으로 그림.
+    - 키보드 테스트 이름에 규칙 번호가 빠짐 → 'R10: '을 붙임.
+    세 수정 모두 테스트를 먼저 써서 실패를 본 뒤 고쳤다. 혼자 점검할 때 '창을 닫는 길'과 '기다리는 동안의 입력'을 실패 경우 목록에 넣지 않아 놓쳤다.
+15. **정책 확인**(결정 [0684](../decisions/0684-gift-reload-notice-clear-adopted.md)): 리뷰가 0681의 6번(까닭 문구를 지우는 때)을 사람에게 확인하라고 해 물었고, 사람이 추천대로 '다음'으로 넘어갈 때를 골랐다(구현 그대로).

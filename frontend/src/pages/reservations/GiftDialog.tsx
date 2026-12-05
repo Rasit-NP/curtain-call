@@ -149,6 +149,8 @@ export function GiftDialog({ reservation, onClose, onSend, onGifted, onRejected,
   const nicknameRef = useRef<HTMLInputElement>(null);
   const firstSeatRef = useRef<HTMLButtonElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
+  // 다시 불러오는 동안 미뤄 둔 'first' 요청과, 그때 닉네임 칸에 있던 값
+  const deferredFirst = useRef<{ id: number; value: string } | null>(null);
   // 버튼이 막히기 전(다시 그리기 전)에 들어온 두 번째 클릭을 막는다.
   const inFlight = useRef(false);
   const mounted = useRef(false);
@@ -163,11 +165,27 @@ export function GiftDialog({ reservation, onClose, onSend, onGifted, onRejected,
 
   // 단계가 바뀌거나 요청이 끝난 뒤에는 새로 그린 요소(막혔다가 풀린 버튼 포함)에 초점을 준다.
   // 'first'는 다시 불러오는 동안(reservation이 null) 닉네임 칸에 두고, 불러온 뒤 첫 좌석 버튼(없으면 닉네임 칸)으로 옮긴다.
+  // 다만 기다리는 동안 사용자가 칸을 고쳐 쓰거나 다른 곳으로 초점을 옮겼으면 그대로 둔다(결정 0683).
   useEffect(() => {
     if (focusRequest === null) return;
-    if (focusRequest.target === 'back') backRef.current?.focus();
-    else if (focusRequest.target === 'nickname' || reservation === null) nicknameRef.current?.focus();
-    else (firstSeatRef.current ?? nicknameRef.current)?.focus();
+    if (focusRequest.target === 'back') {
+      backRef.current?.focus();
+      return;
+    }
+    const field = nicknameRef.current;
+    if (focusRequest.target === 'nickname') {
+      field?.focus();
+      return;
+    }
+    if (reservation === null) {
+      field?.focus();
+      deferredFirst.current = { id: focusRequest.id, value: field?.value ?? '' };
+      return;
+    }
+    const deferred = deferredFirst.current;
+    deferredFirst.current = null;
+    if (deferred !== null && deferred.id === focusRequest.id && (document.activeElement !== field || field?.value !== deferred.value)) return;
+    (firstSeatRef.current ?? field)?.focus();
   }, [focusRequest, reservation]);
 
   function nextId(): number {
@@ -371,7 +389,15 @@ export function GiftDialog({ reservation, onClose, onSend, onGifted, onRejected,
             )}
           </div>
         )}
-        {splitNoticeShown && <p className={styles.giftSeatNotice}>{SPLIT_NOT_ALLOWED_NOTICE}</p>}
+        {splitNoticeShown &&
+          (reloadNotice?.code === 'SPLIT_GIFT_NOT_ALLOWED' ? (
+            // 나눌 수 없다는 거절로 다시 불러왔으면 같은 문장을 읽어 준다(결정 0683). 보이는 문장은 그대로 하나다.
+            <p key={reloadNotice.id} role="alert" className={styles.giftSeatNotice}>
+              {SPLIT_NOT_ALLOWED_NOTICE}
+            </p>
+          ) : (
+            <p className={styles.giftSeatNotice}>{SPLIT_NOT_ALLOWED_NOTICE}</p>
+          ))}
         {reloadMessage !== null && (
           <p key={reloadMessage.id} role="alert" className={styles.alert}>
             {errorMessage(reloadMessage.code)}
