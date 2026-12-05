@@ -111,6 +111,7 @@ public abstract class IntegrationTest {
     void resetSharedState() {
         clock.reset();
         toss.reset();
+        toss.strictPayments(true);
         databaseCleaner.truncateAllTables();
         queueStore.reset();
         testQueues.clear();

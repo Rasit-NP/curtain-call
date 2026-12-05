@@ -6,7 +6,7 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
- * 토스페이먼츠 연동(spec 6.7, 6.7.2, 6.7.3, 6.7.4): 결제 승인, 결제 취소(전액), 주문 번호로 조회. 실제 돈이 오가는 결제는 하지 않는다(테스트 키만, spec 6.7.5).
+ * 토스페이먼츠 연동(spec 6.7, 6.7.2, 6.7.3, 6.7.4): 결제 승인, 결제 취소(전액·일부), 주문 번호로 조회. 실제 돈이 오가는 결제는 하지 않는다(테스트 키만, spec 6.7.5).
  *
  * <p>구현은 둘이고 프로필로만 고른다(바꾸는 설정은 없다, 결정 0571의 7번·0573): prod는 토스 테스트 모드({@code payment.infra.TossPaymentsClient}),
  * 그 밖(local, e2e, test)은 가짜 토스({@code payment.infra.FakeTossPayments}).
@@ -28,14 +28,16 @@ public interface TossPayments {
     Checkout checkout();
 
     /**
-     * 결제 승인({@code POST /v1/payments/confirm}). 토스 응답이 승인(DONE)이고 주문 번호·금액이 요청과 같으면 {@link ConfirmResult#APPROVED}다.
+     * 결제 승인({@code POST /v1/payments/confirm}). 토스 응답이 승인(DONE)이고 주문 번호·금액이 요청과 같으면 승인({@link ConfirmResult#approved()})이고,
+     * 토스 응답의 일부 취소 가능 여부({@code isPartialCancelable})를 함께 돌려준다(결정 0662의 1번).
      *
      * @throws PaymentGatewayException 결과를 모름
      */
     ConfirmResult confirm(ConfirmRequest request);
 
     /**
-     * 결제 취소(전액, {@code POST /v1/payments/{paymentKey}/cancel}). 이미 취소된 결제도 {@link CancelResult#CANCELED}다(결정 0571의 5번).
+     * 결제 취소({@code POST /v1/payments/{paymentKey}/cancel}). 요청에 금액이 없으면 전액, 있으면 그 금액만 취소한다(일부 취소, spec 6.7.3).
+     * 전액·일부 취소됨과 남은 금액이 0인 결제(이미 취소·환불된 결제)는 {@link CancelResult#CANCELED}다(결정 0662의 4번).
      *
      * @throws PaymentGatewayException 결과를 모름
      */
@@ -83,17 +85,26 @@ public interface TossPayments {
     }
 
     /**
-     * 결제 취소 요청. 금액을 넣지 않아 전액 취소다(부분 취소 없음, spec 8장).
+     * 결제 취소 요청(spec 6.7.3). 금액이 없으면 전액 취소, 있으면 그 금액만 취소한다(나뉜 예매의 일부 취소, 결정 0662의 2번).
      *
      * @param reason 토스의 {@code cancelReason}(필수)
-     * @param idempotencyKey 토스 멱등 키({@code cancel-{결제 id}}, {@link Payment#cancelIdempotencyKey()})
+     * @param idempotencyKey 토스 멱등 키(예매마다 따로, 결정 0662의 3번)
+     * @param cancelAmount 일부 취소 금액(토스의 {@code cancelAmount}, 1 이상). 전액 취소면 null
      */
-    record CancelRequest(String paymentKey, String reason, String idempotencyKey) {
+    record CancelRequest(String paymentKey, String reason, String idempotencyKey, @Nullable Long cancelAmount) {
 
         public CancelRequest {
             Objects.requireNonNull(paymentKey);
             Objects.requireNonNull(reason);
             Objects.requireNonNull(idempotencyKey);
+            if (cancelAmount != null && cancelAmount < 1) {
+                throw new IllegalArgumentException("일부 취소 금액은 1 이상이다: " + cancelAmount);
+            }
+        }
+
+        /** 전액 취소 요청(주문 정리, 나뉘지 않은 예매의 취소). */
+        public CancelRequest(String paymentKey, String reason, String idempotencyKey) {
+            this(paymentKey, reason, idempotencyKey, null);
         }
     }
 
@@ -105,11 +116,26 @@ public interface TossPayments {
         }
     }
 
-    enum ConfirmResult {
+    /**
+     * 승인의 결과: 승인됨(일부 취소 가능 여부와 함께) 또는 거절됨(카드 거절, 인증 만료 등, 402 PAYMENT_FAILED).
+     *
+     * @param partialCancelable 승인한 토스 결제의 일부 취소 가능 여부. 토스 응답에 없거나 거절이면 null
+     */
+    record ConfirmResult(boolean approved, @Nullable Boolean partialCancelable) {
+
+        /** 토스가 승인을 거절함. */
+        public static final ConfirmResult DECLINED = new ConfirmResult(false, null);
+
+        public ConfirmResult {
+            if (!approved && partialCancelable != null) {
+                throw new IllegalArgumentException("거절한 결제에는 일부 취소 가능 여부가 없다");
+            }
+        }
+
         /** 승인됨. */
-        APPROVED,
-        /** 토스가 승인을 거절함(카드 거절, 인증 만료 등). 402 PAYMENT_FAILED. */
-        DECLINED
+        public static ConfirmResult approved(@Nullable Boolean partialCancelable) {
+            return new ConfirmResult(true, partialCancelable);
+        }
     }
 
     enum CancelResult {

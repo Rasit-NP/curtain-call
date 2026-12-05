@@ -142,7 +142,7 @@ class TossPaymentsClientTest {
     void confirmRequestShape() throws Exception {
         respond(200, payment("DONE", ORDER_ID, 60000));
 
-        assertThat(client.confirm(CONFIRM)).isEqualTo(ConfirmResult.APPROVED);
+        assertThat(client.confirm(CONFIRM)).isEqualTo(ConfirmResult.approved(null));
 
         assertThat(received).hasSize(1);
         Recorded request = received.getFirst();
@@ -235,7 +235,7 @@ class TossPaymentsClientTest {
         respond(400, error("ALREADY_PROCESSED_PAYMENT"));
         respond(404, error("NOT_FOUND_PAYMENT"));
 
-        assertThat(client.confirm(CONFIRM)).isEqualTo(ConfirmResult.APPROVED);
+        assertThat(client.confirm(CONFIRM)).isEqualTo(ConfirmResult.approved(null));
         assertThat(client.confirm(CONFIRM)).isEqualTo(ConfirmResult.DECLINED);
         assertThat(client.confirm(CONFIRM)).isEqualTo(ConfirmResult.DECLINED);
         assertThat(received).extracting(Recorded::method).containsExactly("POST", "GET", "POST", "GET", "POST", "GET");
@@ -312,17 +312,98 @@ class TossPaymentsClientTest {
     }
 
     @Test
-    @DisplayName("결제 취소의 '이미 취소된 결제'는 취소로 보고, 그 밖의 토스 4xx는 거절, CANCELED가 아닌 200은 결과를 모른다")
+    @DisplayName("결제 취소의 '이미 취소된 결제'는 취소로 보고, 그 밖의 토스 4xx는 거절, CANCELED·PARTIAL_CANCELED가 아닌 200은 결과를 모른다")
     void cancelResults() {
         respond(400, error("ALREADY_CANCELED_PAYMENT"));
-        respond(403, error("NOT_CANCELABLE_PAYMENT"));
         respond(403, error("FORBIDDEN_CONSECUTIVE_REQUEST"));
         respond(200, payment("DONE", ORDER_ID, 60000));
 
         assertThat(client.cancel(CANCEL)).isEqualTo(CancelResult.CANCELED);
         assertThat(client.cancel(CANCEL)).isEqualTo(CancelResult.DECLINED);
-        assertThat(client.cancel(CANCEL)).isEqualTo(CancelResult.DECLINED);
         assertThatThrownBy(() -> client.cancel(CANCEL)).isInstanceOf(PaymentGatewayException.class);
+        assertThat(received).as("조회 없이 한 번씩").extracting(Recorded::method).containsExactly("POST", "POST", "POST");
+    }
+
+    @Test
+    @DisplayName("R9: 나뉜 예매의 결제 취소는 본문에 cancelReason과 cancelAmount(그 예매의 금액)를 보내고, 일부 취소됨(PARTIAL_CANCELED)과 전액 취소됨(CANCELED)은 취소다")
+    void partialCancelRequestShape() throws Exception {
+        respond(200, payment("PARTIAL_CANCELED", ORDER_ID, 120000));
+        respond(200, payment("CANCELED", ORDER_ID, 120000));
+        CancelRequest partial = new CancelRequest("tgen_key/1?#", "예매 취소", "cancel-9-r12", 60000L);
+
+        assertThat(client.cancel(partial)).isEqualTo(CancelResult.CANCELED);
+        assertThat(client.cancel(partial)).isEqualTo(CancelResult.CANCELED);
+
+        Recorded request = received.getFirst();
+        assertThat(request.path()).isEqualTo("/v1/payments/tgen_key%2F1%3F%23/cancel");
+        assertThat(request.header("Idempotency-Key")).isEqualTo("cancel-9-r12");
+        assertThat(JSON.readValue(request.body(), Map.class)).isEqualTo(Map.of("cancelReason", "예매 취소", "cancelAmount", 60000));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"ALREADY_CANCELED_PAYMENT", "ALREADY_REFUND_PAYMENT"})
+    @DisplayName("R9: 결제에 남은 금액이 0이라는 응답(이미 취소·환불된 결제)은 일부 취소에서도 취소다(결정 0662의 4번)")
+    void nothingLeftIsCanceled(String code) {
+        respond(400, error(code));
+
+        assertThat(client.cancel(new CancelRequest("tgen_key/1?#", "예매 취소", "cancel-9-r12", 60000L))).isEqualTo(CancelResult.CANCELED);
+        assertThat(received).hasSize(1);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"NOT_CANCELABLE_AMOUNT", "NOT_ALLOWED_PARTIAL_REFUND", "FORBIDDEN_CONSECUTIVE_REQUEST", "INVALID_REQUEST"})
+    @DisplayName("R9: 일부 취소의 그 밖의 토스 4xx(남은 금액보다 큼, 일부 취소가 안 되는 결제, 연속 요청 등)는 거절이다")
+    void partialCancelDeclined(String code) {
+        respond(code.startsWith("FORBIDDEN") ? 403 : 400, error(code));
+
+        assertThat(client.cancel(new CancelRequest("tgen_key/1?#", "예매 취소", "cancel-9-r12", 60000L))).isEqualTo(CancelResult.DECLINED);
+        assertThat(received).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("R9: NOT_CANCELABLE_PAYMENT는 결제 키로 조회해(GET /v1/payments/{결제 키}) CANCELED(남은 금액 0)면 취소, 일부 취소됨·승인·없음이면 거절이다")
+    void notCancelableIsJudgedByPaymentLookup() {
+        respond(403, error("NOT_CANCELABLE_PAYMENT"));
+        respond(200, payment("CANCELED", ORDER_ID, 120000));
+        respond(403, error("NOT_CANCELABLE_PAYMENT"));
+        respond(200, payment("PARTIAL_CANCELED", ORDER_ID, 120000));
+        respond(403, error("NOT_CANCELABLE_PAYMENT"));
+        respond(200, payment("DONE", ORDER_ID, 120000));
+        respond(403, error("NOT_CANCELABLE_PAYMENT"));
+        respond(404, error("NOT_FOUND_PAYMENT"));
+
+        assertThat(client.cancel(CANCEL)).isEqualTo(CancelResult.CANCELED);
+        assertThat(client.cancel(CANCEL)).isEqualTo(CancelResult.DECLINED);
+        assertThat(client.cancel(CANCEL)).isEqualTo(CancelResult.DECLINED);
+        assertThat(client.cancel(CANCEL)).isEqualTo(CancelResult.DECLINED);
+
+        Recorded lookup = received.get(1);
+        assertThat(lookup.method()).isEqualTo("GET");
+        assertThat(lookup.path()).isEqualTo("/v1/payments/tgen_key%2F1%3F%23");
+        assertThat(lookup.header("Authorization")).isEqualTo(BASIC);
+        assertThat(lookup.header("Idempotency-Key")).isNull();
+        assertThat(received).extracting(Recorded::method).containsExactly("POST", "GET", "POST", "GET", "POST", "GET", "POST", "GET");
+    }
+
+    @Test
+    @DisplayName("R9: NOT_CANCELABLE_PAYMENT 뒤 조회의 결과를 모르면(5xx) 결제 취소도 결과를 모른다(502)")
+    void notCancelableWithUnknownLookupIsUnknown() {
+        respond(403, error("NOT_CANCELABLE_PAYMENT"));
+        respond(500, "{}");
+
+        assertThatThrownBy(() -> client.cancel(CANCEL)).isInstanceOf(PaymentGatewayException.class);
+    }
+
+    @Test
+    @DisplayName("승인 응답의 isPartialCancelable(일부 취소 가능 여부)을 함께 돌려주고, 없으면 null이다(결정 0662의 1번)")
+    void confirmReturnsPartialCancelable() {
+        respond(200, payment("DONE", ORDER_ID, 60000).replace("}", ",\"isPartialCancelable\":true}"));
+        respond(200, payment("DONE", ORDER_ID, 60000).replace("}", ",\"isPartialCancelable\":false}"));
+        respond(200, payment("DONE", ORDER_ID, 60000));
+
+        assertThat(client.confirm(CONFIRM)).isEqualTo(ConfirmResult.approved(true));
+        assertThat(client.confirm(CONFIRM)).isEqualTo(ConfirmResult.approved(false));
+        assertThat(client.confirm(CONFIRM)).isEqualTo(ConfirmResult.approved(null));
     }
 
     @ParameterizedTest(name = "HTTP {0}")
