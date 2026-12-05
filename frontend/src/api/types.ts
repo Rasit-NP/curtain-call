@@ -105,12 +105,14 @@ export interface Reservation {
 }
 
 /**
- * 내 예매(GET /api/reservations, spec 5 MyReservation, 6.8)의 항목. Reservation의 항목에 giftedBy를 더한 것이다.
- * 결제 응답(Reservation)에는 giftedBy가 없다. 이미 저장된 멱등 응답과 모양이 달라지기 때문이다(spec 5, 결정 0400).
+ * 내 예매(GET /api/reservations, spec 5 MyReservation, 6.8)의 항목. Reservation의 항목에 giftedBy와 splittable을 더한 것이다.
+ * 결제 응답(Reservation)에는 둘 다 없다. 이미 저장된 멱등 응답과 모양이 달라지기 때문이다(spec 5, 결정 0400·0664).
  */
 export interface MyReservation extends Reservation {
   /** 선물받은 예매(R10)면 보낸 사람의 닉네임, 아니면 null. null이어도 항목은 늘 있다. */
   giftedBy: string | null;
+  /** 이 예매의 결제가 나눠 선물할 수 있는 결제면 true(spec 5). 선물할 수 있는지, 좌석 수와는 따로다. */
+  splittable: boolean;
 }
 
 /**
@@ -145,6 +147,11 @@ export interface ReservationDetail extends Reservation {
    * 선물할 수 있는지를 따로 담는 항목은 없다.
    */
   giftedBy: string | null;
+  /**
+   * 이 예매의 결제가 나눠 선물할 수 있는 결제면 true(spec 5, R10). 선물할 수 있는지, 좌석 수, 선물받은 예매인지와는 따로다.
+   * 화면은 선물 창에서 좌석을 고르게 할지(2석 이상이고 true) 정한다(spec 7.12).
+   */
+  splittable: boolean;
 }
 
 /**

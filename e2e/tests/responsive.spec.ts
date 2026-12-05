@@ -380,8 +380,8 @@ test('360px 폭: 예매 상세(티켓 카드, 버튼 세 개가 한 줄)와 확�
 const DETAIL_GUIDE = [
   '공연 시작 20분 전까지 이 화면에서 예매를 취소할 수 있습니다.',
   '공연 시작 20분 전부터 공연 시작 전까지는 현장에서 취소할 수 있습니다.',
-  '취소하면 결제 금액 전액이 환불됩니다.',
-  '공연 시작 전까지 다른 회원에게 닉네임으로 예매를 선물할 수 있습니다. 선물받은 예매는 다시 선물할 수 없습니다.',
+  '취소하면 이 예매의 금액이 환불됩니다.',
+  '공연 시작 전까지 다른 회원에게 닉네임으로 좌석을 골라 선물할 수 있습니다. 선물받은 예매는 다시 선물할 수 없습니다.',
 ];
 
 test("360px 폭: 선물 창의 두 단계, '…님이 보낸 선물'이 있는 내 예매 카드·티켓 카드, 예매 상세 아래 안내 네 줄에 가로 스크롤이 없다(Issue #116)", async ({
@@ -417,16 +417,22 @@ test("360px 폭: 선물 창의 두 단계, '…님이 보낸 선물'이 있는 �
     await detailScreen.getByRole('button', { name: '선물하기', exact: true }).click();
     const nicknameStep = appDialog(page, '예매 선물하기');
     const nicknameField = nicknameStep.getByLabel('받는 분 닉네임', { exact: true });
-    await expect(nicknameField).toBeFocused();
+    // 두 석 예매라 '선물할 좌석' 버튼이 있고 초점은 첫 좌석이다(Issue #167). 좌석 버튼은 아래 '넘친 버튼' 검사에 함께 든다.
+    const giftSeats = nicknameStep.getByRole('group', { name: '선물할 좌석', exact: true }).getByRole('button');
+    await expect(giftSeats).toHaveCount(2);
+    await expect(giftSeats.first()).toBeFocused();
     await expectNoHorizontalScroll(page, `선물 창 1단계(${venue})`);
     expect(await outsideScreen(nicknameStep), `선물 창 1단계(${venue}): 창이 화면 폭을 넘음`).toBeNull();
     expect(await overflowing(nicknameStep.getByRole('button')), `선물 창 1단계(${venue}): 넘친 버튼`).toEqual([]);
-    // 빈칸으로 '다음': 안내 글자 아래에 문구가 하나 더 뜬다(창이 가장 길어지는 1단계, spec 7.12).
+    // 좌석을 고르지 않고 빈칸으로 '다음': 좌석 묶음 아래와 안내 글자 아래에 문구가 하나씩 더 뜬다(창이 가장 길어지는 1단계, spec 7.12).
     await nicknameStep.getByRole('button', { name: '다음', exact: true }).click();
+    await expect(nicknameStep.getByText('선물할 좌석을 골라 주세요.', { exact: true })).toBeVisible();
     await expect(nicknameField).toHaveAccessibleDescription('한글·영문·숫자 2~10자 받는 분 닉네임을 입력해 주세요.');
     await expectNoHorizontalScroll(page, `선물 창 1단계(${venue}, 칸 아래 문구)`);
     expect(await outsideScreen(nicknameStep), `선물 창 1단계(${venue}, 칸 아래 문구): 창이 화면 폭을 넘음`).toBeNull();
 
+    // 두 석을 모두 골라 통째로 선물한다(받는 사람의 내 예매 카드가 공연장마다 하나).
+    for (const button of await giftSeats.all()) await button.click();
     await nicknameField.fill(recipient.nickname);
     await nicknameStep.getByRole('button', { name: '다음', exact: true }).click();
     const confirmStep = appDialog(page, `${recipient.nickname}님에게 선물할까요?`);

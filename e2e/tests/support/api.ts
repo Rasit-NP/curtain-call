@@ -198,6 +198,8 @@ export interface ReservationDetail {
   seatMap: { id: number; row: string; number: number; gridRow: number; gridColumn: number }[];
   /** 선물받은 예매면 보낸 사람(결제한 사람)의 닉네임, 아니면 null(R10) */
   giftedBy: string | null;
+  /** 이 예매의 결제가 나눠 선물할 수 있는 결제면 true(spec 5, R10) */
+  splittable: boolean;
 }
 
 /** account의 예매 상세 API(spec 6.14). 화면이 보여 준 예매번호·금액·배치도를 실제 서버의 값과 맞춰 볼 때 쓴다. */

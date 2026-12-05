@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDateTime, formatPrice, formatSeats, formatShortDate, formatTime, koreaDate, seatName } from './format';
+import { formatDateTime, formatPrice, formatSeats, formatSeatsWithObjectParticle, formatShortDate, formatTime, koreaDate, seatName } from './format';
 
 describe('일시 형식', () => {
   it('UTC 시각을 한국 시간으로 바꿔 "2026. 12. 20.(일) 19:00" 형식으로 보여 준다', () => {
@@ -64,5 +64,37 @@ describe('좌석 형식', () => {
         { id: 3, row: 'B', number: 10 },
       ]),
     ).toBe('A1, A2, B10');
+  });
+
+  it.each([
+    [0, '을'],
+    [1, '을'],
+    [2, '를'],
+    [3, '을'],
+    [4, '를'],
+    [5, '를'],
+    [6, '을'],
+    [7, '을'],
+    [8, '을'],
+    [9, '를'],
+    [10, '을'],
+    [12, '를'],
+  ])('좌석 목록 뒤의 "을/를"은 마지막 좌석 번호를 읽는 소리로 고른다(%i → %s, 결정 0680의 4번)', (number, particle) => {
+    expect(formatSeatsWithObjectParticle([{ id: 1, row: 'B', number }])).toBe(`B${number}${particle}`);
+  });
+
+  it('여러 좌석이면 쉼표로 잇고 마지막 좌석으로 "을/를"을 고른다(A3, A4를 / A1, A3을)', () => {
+    expect(
+      formatSeatsWithObjectParticle([
+        { id: 3, row: 'A', number: 3 },
+        { id: 4, row: 'A', number: 4 },
+      ]),
+    ).toBe('A3, A4를');
+    expect(
+      formatSeatsWithObjectParticle([
+        { id: 1, row: 'A', number: 1 },
+        { id: 3, row: 'A', number: 3 },
+      ]),
+    ).toBe('A1, A3을');
   });
 });
