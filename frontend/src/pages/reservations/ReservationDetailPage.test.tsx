@@ -1607,6 +1607,37 @@ describe('예매 상세 화면: 선물 창 1단계의 좌석 고르기', () => {
     expect(seatIdsOf(requests)).toEqual([[101]]);
   });
 
+  it('선물 창의 좌석 버튼은 Tab으로 차례로 가며 Space·Enter로 고르고(Enter가 "다음"을 누르지 않음), Tab은 창 밖으로 나가지 않는다', async () => {
+    const { user } = await openPage(PAGE_PATH, fourSeats());
+    const requests = gifts(noContent);
+    await openGift(user);
+    expect(seatButton('A1')).toHaveFocus();
+
+    await user.tab();
+    expect(seatButton('A2')).toHaveFocus();
+    await user.keyboard(' ');
+    expect(seatButton('A2')).toHaveAttribute('aria-pressed', 'true');
+    await user.tab();
+    await user.keyboard('{Enter}');
+    expect(seatButton('A3')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('dialog', { name: GIFT_TITLE })).toBeInTheDocument();
+    expect(nicknameInput()).not.toHaveAttribute('aria-invalid');
+
+    await user.tab();
+    expect(seatButton('A4')).toHaveFocus();
+    await user.tab();
+    expect(nicknameInput()).toHaveFocus();
+    await user.tab();
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: '닫기' })).toHaveFocus();
+    await user.tab();
+    expect(nextButton()).toHaveFocus();
+    await user.tab();
+    expect(seatButton('A1')).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(nextButton()).toHaveFocus();
+    expect(requests).toEqual([]);
+  });
+
   it('R10: 닫았다가 다시 열면 아무 좌석도 고르지 않은 1단계부터이고 초점은 첫 좌석 버튼이다', async () => {
     const { user } = await openPage(PAGE_PATH, fourSeats());
     await openGift(user);
