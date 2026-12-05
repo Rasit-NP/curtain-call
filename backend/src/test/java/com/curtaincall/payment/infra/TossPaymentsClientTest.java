@@ -242,6 +242,21 @@ class TossPaymentsClientTest {
     }
 
     @Test
+    @DisplayName("승인의 '이미 처리된 결제'가 승인이면 조회한 결제의 isPartialCancelable(일부 취소 가능 여부)을 함께 돌려주고, 없으면 null이다. 조회 결과에도 담긴다")
+    void alreadyProcessedCarriesPartialCancelable() {
+        for (String flag : new String[] {",\"isPartialCancelable\":false}", ",\"isPartialCancelable\":true}", "}"}) {
+            respond(400, error("ALREADY_PROCESSED_PAYMENT"));
+            respond(200, payment("DONE", ORDER_ID, 60000).replace("}", flag));
+        }
+        respond(200, payment("DONE", ORDER_ID, 60000).replace("}", ",\"isPartialCancelable\":false}"));
+
+        assertThat(client.confirm(CONFIRM)).isEqualTo(ConfirmResult.approved(false));
+        assertThat(client.confirm(CONFIRM)).isEqualTo(ConfirmResult.approved(true));
+        assertThat(client.confirm(CONFIRM)).isEqualTo(ConfirmResult.approved(null));
+        assertThat(client.findApproval(ORDER_ID)).contains(new Approval("tgen_key/1?#", 60000, false));
+    }
+
+    @Test
     @DisplayName("승인의 '이미 처리된 결제'는 조회한 결제의 결제 키가 요청과 다르면 거절이다(다른 결제창의 승인으로 예매를 만들지 않는다)")
     void alreadyProcessedWithOtherPaymentKeyIsDeclined() {
         respond(400, error("ALREADY_PROCESSED_PAYMENT"));
@@ -392,6 +407,21 @@ class TossPaymentsClientTest {
         respond(500, "{}");
 
         assertThatThrownBy(() -> client.cancel(CANCEL)).isInstanceOf(PaymentGatewayException.class);
+    }
+
+    @Test
+    @DisplayName("R9: NOT_CANCELABLE_PAYMENT 뒤 조회한 결제의 남은 금액(balanceAmount)이 0이면 상태가 PARTIAL_CANCELED여도 취소다. 남은 금액이 있으면 거절이다")
+    void notCancelableWithZeroBalanceIsCanceled() {
+        respond(403, error("NOT_CANCELABLE_PAYMENT"));
+        respond(200, payment("PARTIAL_CANCELED", ORDER_ID, 120000).replace("}", ",\"balanceAmount\":0}"));
+        respond(403, error("NOT_CANCELABLE_PAYMENT"));
+        respond(200, payment("PARTIAL_CANCELED", ORDER_ID, 120000).replace("}", ",\"balanceAmount\":60000}"));
+        respond(403, error("NOT_CANCELABLE_PAYMENT"));
+        respond(200, payment("CANCELED", ORDER_ID, 120000).replace("}", ",\"balanceAmount\":0}"));
+
+        assertThat(client.cancel(CANCEL)).isEqualTo(CancelResult.CANCELED);
+        assertThat(client.cancel(CANCEL)).isEqualTo(CancelResult.DECLINED);
+        assertThat(client.cancel(CANCEL)).isEqualTo(CancelResult.CANCELED);
     }
 
     @Test

@@ -108,11 +108,21 @@ public interface TossPayments {
         }
     }
 
-    /** 토스에서 승인돼 있는 결제(조회 결과). */
-    record Approval(String paymentKey, long totalAmount) {
+    /**
+     * 토스에서 승인돼 있는 결제(조회 결과).
+     *
+     * @param partialCancelable 그 결제의 일부 취소 가능 여부(토스의 {@code isPartialCancelable}). 응답에 없으면 null.
+     *     승인의 '이미 처리된 결제' 응답 확인이 승인 결과에 그대로 담는다(결정 0674)
+     */
+    record Approval(String paymentKey, long totalAmount, @Nullable Boolean partialCancelable) {
 
         public Approval {
             Objects.requireNonNull(paymentKey);
+        }
+
+        /** 일부 취소 가능 여부를 모르는 승인(주문 정리처럼 그 값을 쓰지 않는 곳, 시험). */
+        public Approval(String paymentKey, long totalAmount) {
+            this(paymentKey, totalAmount, null);
         }
     }
 

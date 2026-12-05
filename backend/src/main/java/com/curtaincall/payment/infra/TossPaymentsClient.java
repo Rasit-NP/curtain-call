@@ -39,7 +39,7 @@ import tools.jackson.databind.json.JsonMapper;
  *       결과를 모름. 승인의 ALREADY_PROCESSED_PAYMENT는 조회로 판정. 그 밖의 토스 4xx는 거절. 5xx·시간 초과·연결 실패·읽을 수 없는 응답·예상과 다른 200은 결과를 모름.
  *       승인 응답의 isPartialCancelable(일부 취소 가능 여부)을 함께 돌려준다(없으면 null).
  *       결제 취소(결정 0662의 4번): CANCELED·PARTIAL_CANCELED와, 남은 금액이 0이라는 ALREADY_CANCELED_PAYMENT·ALREADY_REFUND_PAYMENT가 취소다.
- *       NOT_CANCELABLE_PAYMENT는 다른 이유로도 오므로 결제를 결제 키로 조회해 CANCELED(남은 금액 0)일 때만 취소, 아니면 거절이다(조회 결과를 모르면 결과를 모름).
+ *       NOT_CANCELABLE_PAYMENT는 다른 이유로도 오므로 결제를 결제 키로 조회해 남은 금액이 0일 때(CANCELED, 또는 balanceAmount 0)만 취소, 아니면 거절이다(조회 결과를 모르면 결과를 모름).
  *       그 밖의 4xx(NOT_CANCELABLE_AMOUNT, NOT_ALLOWED_PARTIAL_REFUND 등)는 거절이다.</li>
  *   <li>시크릿 키와 인증 헤더 값은 로그·예외 메시지에 남기지 않는다(spec 6.7.5). 로그에는 호출 이름, HTTP 상태, 토스의 오류 코드·설명만 쓴다.</li>
  * </ul>
@@ -107,10 +107,10 @@ public class TossPaymentsClient implements TossPayments {
         String code = reply.errorCode();
         if ("ALREADY_PROCESSED_PAYMENT".equals(code)) {
             // 같은 토스 멱등 키면 처음 응답이 와서 거의 오지 않는다. 그 주문이 같은 결제 키·금액으로 승인돼 있는지 조회로 판정한다(결정 0571의 5번).
-            // 일부 취소 가능 여부는 이 경로에서 읽지 않는다(비워 두면 나눠 선물할 수 있다고 본다, 결정 0662의 1번·0671).
+            // 일부 취소 가능 여부는 조회한 결제의 값을 그대로 담는다(결정 0662의 1번, 0674).
             return findApproval(request.orderId())
                     .filter(approval -> approval.paymentKey().equals(request.paymentKey()) && approval.totalAmount() == request.amount())
-                    .map(approval -> ConfirmResult.approved(null))
+                    .map(approval -> ConfirmResult.approved(approval.partialCancelable()))
                     .orElse(ConfirmResult.DECLINED);
         }
         log.info("토스 승인 거절: HTTP {} {} {}", reply.status(), code, reply.errorMessage());
@@ -136,7 +136,7 @@ public class TossPaymentsClient implements TossPayments {
             return CancelResult.CANCELED;
         }
         if ("NOT_CANCELABLE_PAYMENT".equals(code)) {
-            // 토스 문서끼리 '이미 취소된 결제'의 코드가 달라(FAQ는 이 코드) 받는다. 다른 이유로도 오므로 조회해 남은 금액이 0(CANCELED)일 때만 취소로 본다.
+            // 토스 문서끼리 '이미 취소된 결제'의 코드가 달라(FAQ는 이 코드) 받는다. 다른 이유로도 오므로 조회해 남은 금액이 0일 때만 취소로 본다.
             return isFullyCanceled(request.paymentKey()) ? CancelResult.CANCELED : CancelResult.DECLINED;
         }
         log.info("토스 결제 취소 거절: HTTP {} {} {}", reply.status(), code, reply.errorMessage());
@@ -144,7 +144,8 @@ public class TossPaymentsClient implements TossPayments {
     }
 
     /**
-     * 결제 키로 조회해({@code GET /v1/payments/{paymentKey}}) 상태가 CANCELED(남은 금액 0)인지. 토스가 4xx로 답하면(결제 없음 등) 아니다.
+     * 결제 키로 조회해({@code GET /v1/payments/{paymentKey}}) 남은 금액이 0인지: 상태가 CANCELED이거나 남은 금액({@code balanceAmount})이 0이면(PARTIAL_CANCELED여도) 그렇다.
+     * 토스가 4xx로 답하면(결제 없음 등) 아니다(결정 0662의 4번, 0674).
      *
      * @throws PaymentGatewayException 결과를 모름
      */
@@ -154,9 +155,9 @@ public class TossPaymentsClient implements TossPayments {
             log.info("토스 결제 키 조회: HTTP {} {} {}", reply.status(), reply.errorCode(), reply.errorMessage());
             return false;
         }
-        String status = reply.payment().status();
-        log.info("토스 결제 취소 거절(NOT_CANCELABLE_PAYMENT) 뒤 조회한 결제 상태: {}", status);
-        return "CANCELED".equals(status);
+        PaymentBody payment = reply.payment();
+        log.info("토스 결제 취소 거절(NOT_CANCELABLE_PAYMENT) 뒤 조회한 결제 상태: {}, 남은 금액: {}", payment.status(), payment.balanceAmount());
+        return "CANCELED".equals(payment.status()) || Long.valueOf(0).equals(payment.balanceAmount());
     }
 
     private static String paymentPath(String paymentKey) {
@@ -175,7 +176,7 @@ public class TossPaymentsClient implements TossPayments {
             if (payment.paymentKey() == null || payment.totalAmount() == null) {
                 throw unknown("조회", "결제 키나 금액이 없는 승인 응답");
             }
-            return Optional.of(new Approval(payment.paymentKey(), payment.totalAmount()));
+            return Optional.of(new Approval(payment.paymentKey(), payment.totalAmount(), payment.isPartialCancelable()));
         }
         if (reply.status() == 404) {
             return Optional.empty();
@@ -298,10 +299,10 @@ public class TossPaymentsClient implements TossPayments {
         }
     }
 
-    /** 토스 Payment 객체 중 쓰는 값. isPartialCancelable은 일부 취소 가능 여부다(결정 0662의 1번). */
+    /** 토스 Payment 객체 중 쓰는 값. isPartialCancelable은 일부 취소 가능 여부(결정 0662의 1번), balanceAmount는 취소할 수 있는 남은 금액이다. */
     @JsonIgnoreProperties(ignoreUnknown = true)
     record PaymentBody(@Nullable String paymentKey, @Nullable String orderId, @Nullable String status, @Nullable Long totalAmount,
-            @JsonProperty("isPartialCancelable") @Nullable Boolean isPartialCancelable) {
+            @JsonProperty("isPartialCancelable") @Nullable Boolean isPartialCancelable, @Nullable Long balanceAmount) {
     }
 
     /** 토스 오류 응답 {@code { code, message }}. */

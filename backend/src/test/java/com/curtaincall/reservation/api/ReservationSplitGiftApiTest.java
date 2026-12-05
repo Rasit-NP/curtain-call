@@ -673,6 +673,30 @@ class ReservationSplitGiftApiTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("되돌리기 호환: 직전 판 백엔드가 나뉜 원래 예매를 취소해 결제를 전액 취소하고 REFUNDED로 바꿨어도, 받는 사람은 나뉜 예매를 취소할 수 있다(토스는 이미 취소된 결제, 결제는 REFUNDED 그대로)")
+    void splitCancelAfterPreviousBackendRefundedPayment() throws Exception {
+        long original = reserve(alice, seat[1], seat[2], seat[3], seat[4]);
+        mockMvc.perform(giftSeats(alice, original, "바다", seat[3], seat[4])).andExpect(status().isNoContent());
+        long split = onlyReservationOf(bada);
+        // 직전 판 백엔드의 원래 예매 취소: 금액 없이 전액 취소하고, 원래 예매 CANCELED·그 좌석 AVAILABLE·결제 REFUNDED.
+        String paymentKey = paymentKeyOf(original);
+        toss.cancel(new CancelRequest(paymentKey, "예매 취소", "cancel-" + payments.paymentIdOfReservation(original)));
+        payments.updateReservationStatus(original, "CANCELED", clock.instant());
+        holds.updateSeat(seat[1], "AVAILABLE", null);
+        holds.updateSeat(seat[2], "AVAILABLE", null);
+        payments.updatePaymentStatus((String) payments.paymentRowOfReservation(original).get("order_id"), "REFUNDED");
+        toss.clearCalls();
+        clock.setInstant(AT_18);
+
+        mockMvc.perform(cancel(bada, split)).andExpect(status().isNoContent());
+        assertThat(toss.cancelOutcomes()).extracting(CancelOutcome::code).containsExactly("ALREADY_CANCELED_PAYMENT");
+        assertThat(payments.reservationStatus(split)).isEqualTo("CANCELED");
+        assertThat(holds.seatStatus(seat[3])).isEqualTo("AVAILABLE");
+        assertThat(holds.seatStatus(seat[4])).isEqualTo("AVAILABLE");
+        assertThat(payments.paymentStatusOfReservation(split)).isEqualTo("REFUNDED");
+    }
+
+    @Test
     @DisplayName("R9: 선물받은 예매(나눠 선물로 생긴 예매)는 받는 사람이 같은 마감으로 취소한다. 마감이 지난 18:50에 받은 예매는 409 CANCEL_DEADLINE_PASSED다")
     void splitReservationReceivedAfterDeadline() throws Exception {
         long original = reserve(alice, seat[1], seat[2], seat[3], seat[4]);
@@ -694,6 +718,22 @@ class ReservationSplitGiftApiTest extends IntegrationTest {
         expectProblem(mockMvc.perform(cancel(alice, reservation)), 500, "INTERNAL_ERROR");
         assertThat(payments.reservationStatus(reservation)).isEqualTo("CONFIRMED");
         assertThat(payments.paymentStatusOfReservation(reservation)).isEqualTo("SUCCEEDED");
+    }
+
+    @Test
+    @DisplayName("결제를 찾을 수 없는 예매(예매의 결제 열이 비었고 그 예매를 가리키는 결제도 없음)의 취소는 예매가 없다는 404가 아니라 예상하지 못한 오류(500)다. 없는 예매는 404 그대로다")
+    void reservationWithoutAnyPaymentIsServerError() throws Exception {
+        Instant at = clock.instant();
+        long hold = holds.insertHold(alice, performance, "PAID", at, at.plusSeconds(300));
+        long orphan = payments.insertReservation(alice, performance, hold, PRICE, at);
+        payments.insertReservationSeat(orphan, seat[1]);
+        holds.updateSeat(seat[1], "SOLD", null);
+        clock.setInstant(AT_18);
+
+        expectProblem(mockMvc.perform(cancel(alice, orphan)), 500, "INTERNAL_ERROR");
+        assertThat(payments.reservationStatus(orphan)).isEqualTo("CONFIRMED");
+        expectProblem(mockMvc.perform(cancel(alice, orphan + 1000)), 404, "NOT_FOUND");
+        assertThat(toss.cancels().callCount()).isZero();
     }
 
     // ---- 도우미 ----

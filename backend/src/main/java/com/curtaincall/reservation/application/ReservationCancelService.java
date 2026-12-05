@@ -16,6 +16,7 @@ import com.curtaincall.common.api.ErrorCode;
 import com.curtaincall.payment.domain.Payment;
 import com.curtaincall.payment.domain.PaymentGatewayException;
 import com.curtaincall.payment.domain.PaymentRepository;
+import com.curtaincall.payment.domain.PaymentStatus;
 import com.curtaincall.payment.domain.TossPayments;
 import com.curtaincall.performance.domain.Performance;
 import com.curtaincall.performance.domain.PerformanceRepository;
@@ -81,7 +82,10 @@ public class ReservationCancelService {
     @Transactional
     public CancelOutcome cancel(long userId, long reservationId, @Nullable Set<Long> seatIds) {
         // 결제 행 → 예매 행 순서로 잠근다(결정 0663). 어느 결제인지는 잠그기 전에 읽는다(예매의 결제는 바뀌지 않는다).
-        long paymentId = reservationRepository.findPaymentIdOf(reservationId).orElseThrow(ReservationQueryService::reservationNotFound);
+        // 예매가 없으면 404다. 예매는 있는데 결제를 찾을 수 없으면(예매의 결제 열도, 그 예매를 가리키는 결제도 없음) 예상하지 못한 오류(500)다.
+        long paymentId = reservationRepository.findPaymentIdOf(reservationId).orElseThrow(() -> reservationRepository.existsById(reservationId)
+                ? new IllegalStateException("결제를 찾을 수 없는 예매다: " + reservationId)
+                : ReservationQueryService.reservationNotFound());
         // 예매가 가리키는 결제는 늘 있다(FK). 없으면 예상하지 못한 오류(500)다.
         Payment payment = paymentRepository.lockById(paymentId).orElseThrow();
         Reservation reservation = reservationRepository.lockById(reservationId)
@@ -128,7 +132,9 @@ public class ReservationCancelService {
         reservation.cancel(now);
         seats.forEach(Seat::cancelSale);
         // 같은 결제의 다른 예매 취소는 결제 행에서 한 줄로 서므로, 이 판정은 앞 취소가 커밋한 값을 본다(결정 0663의 2번).
-        if (!reservationRepository.existsOtherConfirmedOfPayment(payment.getId(), reservation.getId())) {
+        // 이미 REFUNDED인 결제는 그대로 둔다: 되돌린 동안 직전 판 백엔드가 나뉜 원래 예매를 취소하며 결제를 REFUNDED로 바꾼 뒤 나뉜 예매를 취소하는 경우다(결정 0674).
+        if (payment.getStatus() != PaymentStatus.REFUNDED
+                && !reservationRepository.existsOtherConfirmedOfPayment(payment.getId(), reservation.getId())) {
             payment.refund();
         }
         // 좌석 알림(R11): 같은 트랜잭션 안의 NOTIFY라 취소가 커밋되어야 전해진다(환불 거절·거부는 좌석이 그대로라 보내지 않는다).
