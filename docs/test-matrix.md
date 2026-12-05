@@ -90,7 +90,7 @@ R1~R13(루트 `CLAUDE.md`)마다 정상·실패·경계값 테스트를 어느 �
 | 경계 | R2: 결제 준비 뒤 결제창에 있는 동안에도 그 선점은 보유 좌석 수에 든다(같은 사용자가 같은 공연에 새로 선점해 4석을 넘으면 409 HOLD_LIMIT_EXCEEDED, spec 2.4, #145) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/payment/api/PaymentPrepareApiTest.java`) |
 | 경계 | R2: 입장해 있어도 보유 좌석 수 + 요청 좌석 수가 4를 넘으면 409 HOLD_LIMIT_EXCEEDED이고, 같은 입장 안에서 4석까지는 여러 번 선점할 수 있다(spec 2.6, #153) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/queue/AdmissionHoldApiTest.java`) |
 | 정상 | R2: 결제 승인으로 입장을 반납해도 예매 좌석은 보유 좌석 수에 들어, 다시 줄 서 입장한 뒤의 선점도 4석 한도를 따른다(#153) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/queue/AdmissionHoldApiTest.java`) |
-| 경계 | R2: 나눠 선물한 좌석만 받는 사람의 보유 좌석 수에 들고 보낸 사람의 수에서 빠진다(4석 예매에서 2석을 받은 사람은 같은 공연에 3석이면 409 HOLD_LIMIT_EXCEEDED·2석은 201, 2석을 보낸 사람은 2석은 201·3석은 409, spec 2.2, #164) | 백엔드 통합 | 미작성 |
+| 경계 | R2: 나눠 선물한 좌석만 받는 사람의 보유 좌석 수에 들고 보낸 사람의 수에서 빠진다(4석 예매에서 2석을 받은 사람은 같은 공연에 3석이면 409 HOLD_LIMIT_EXCEEDED·2석은 201, 2석을 보낸 사람은 2석은 201·3석은 409, spec 2.2, #164) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
 
 - 좌석 골라 선물하기(#164): 위 나눠 선물 행을 미작성으로 더했다. 백엔드 행은 백엔드 Issue가 쓴다([결정 0665](decisions/0665-gift-seats-test-matrix-and-docs.md)).
 - 결제와 선점이 부딪히는 행(5단계)은 결제가 만료 1초 전에 판정을 통과한 뒤 토스 승인(가짜 토스, #147 전에는 모의 결제)을 래치로 멈추고, 시각을 만료 시각으로 옮긴 뒤 같은 사용자가 선점한다.
@@ -184,7 +184,7 @@ R1~R13(루트 `CLAUDE.md`)마다 정상·실패·경계값 테스트를 어느 �
 | - | 같은 키 재요청은 화면 조작으로 만들 수 없어 백엔드 통합 테스트가 맡는다 | E2E | 해당 없음 |
 | 실패 | R5: 한 사용자가 실제 HTTP 서버에 결제 준비한 주문 하나의 승인을 같은 주문 번호로 동시에 10번 보내면 모두 201이고 응답(상태·Content-Type·본문)이 모두 같으며, 예매는 1건이고 그 좌석은 SOLD다(5라운드, 가짜 토스, #147) | 부하(k6, PR 검사) | 작성(`load/check.js`) |
 | 정상 | R5: 전체 측정(임시 환경)의 결제는 결제 준비 → 승인이고, 승인의 30%를 같은 주문 번호로 다시 보내면 처음과 같은 201이다(#147). 스테이징 측정은 결제하지 않는다(결정 0570의 6번) | 부하(k6, 수동 전체 측정) | 작성(`load/full.js`) |
-| 정상 | R5: 결제한 예매를 나눠 선물한 뒤 같은 주문 번호로 다시 승인을 요청해도 토스를 부르지 않고 저장한 201(결제할 때의 예매·좌석·금액)을 그대로 주며, 예매가 새로 생기거나 원래 예매·나눠 선물로 생긴 예매가 바뀌지 않는다(spec 6.7.1, #164) | 백엔드 통합 | 미작성 |
+| 정상 | R5: 결제한 예매를 나눠 선물한 뒤 같은 주문 번호로 다시 승인을 요청해도 토스를 부르지 않고 저장한 201(결제할 때의 예매·좌석·금액)을 그대로 주며, 예매가 새로 생기거나 원래 예매·나눠 선물로 생긴 예매가 바뀌지 않는다(spec 6.7.1, #164) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
 
 - 좌석 골라 선물하기(#164): 나눠 선물 뒤에도 저장한 승인 응답이 그대로인지 보는 행을 미작성으로 더했다(spec 6.7.1). 백엔드 Issue가 쓴다.
 - 토스 결제(#147): 멱등 키가 주문 번호가 되어 `Idempotency-Key` 헤더를 쓰던 백엔드 행(헤더 형식·길이·여러 개, 같은 키 다른 선점, 다른 사용자의 같은 키, 멱등 기록 스키마·한 번만 채우기)은 기능이 없어져 지우고 위 주문 번호 행으로 바꿨다(헤더 규칙 결정 0141은 0570이 대체, 0575의 3번).
@@ -359,7 +359,7 @@ R1~R13(루트 `CLAUDE.md`)마다 정상·실패·경계값 테스트를 어느 �
 | 실패 | R7: 시작한 공연의 선점은 입장해 있어도, 입장하지 않았어도 409 PERFORMANCE_STARTED다(공연 확인이 입장 확인보다 먼저, spec 6.4, #153) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/queue/AdmissionHoldApiTest.java`) |
 | 실패 | R7: 대기 표시 중 순서 확인이 409 PERFORMANCE_STARTED면 확인을 멈추고 대기 표시 대신 시작한 공연 안내와 '공연 목록' 링크를 보여 주며, 줄 서기가 409면 공연 상세의 409와 같이 보여 준다(spec 7.2, 7.13, #153) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
 | 경계 | R7: 공연 시작 직전에 확인을 통과한 선점도 사용자 행 잠금을 기다리는 사이 공연이 시작하면 잠근 뒤의 현재 시각으로 409 PERFORMANCE_STARTED이고 좌석을 잡지 않는다(#156, 결정 0632. 좌석 잠금을 기다리는 사이는 결제가 막는다, 결정 0636) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/queue/QueueConcurrencyTest.java`) |
-| 경계 | R7: 공연이 시작했으면 나눠 선물(seatIds 있음)과 seatIds를 담은 예매 취소도 409 PERFORMANCE_STARTED이고 예매는 그대로이며 토스를 부르지 않는다(시작 1초 전 나눠 선물은 204, spec 6.13·6.15, #164) | 백엔드 통합 | 미작성 |
+| 경계 | R7: 공연이 시작했으면 나눠 선물(seatIds 있음)과 seatIds를 담은 예매 취소도 409 PERFORMANCE_STARTED이고 예매는 그대로이며 토스를 부르지 않는다(시작 1초 전 나눠 선물은 204, spec 6.13·6.15, #164) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
 
 ## R8. 같은 아이디·닉네임으로 동시에 가입하면 한 명만 성공
 
@@ -455,23 +455,23 @@ E2E 행(#92)은 실제 서버가 준 409를 화면이 그 칸 아래에 보여 �
 | 정상 | R9: 예전 결제(orderId·paymentKey 없음)의 예매를 취소하면 토스를 부르지 않고 204이며 결제는 REFUNDED다(spec 6.7.3, 결정 0570) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationCancelApiTest.java`) |
 | 실패 | R9: 같은 예매에 취소가 동시에 와도 토스 결제 취소는 한 번이고 모두 204다(가짜 토스 래치, spec 2.4, #145) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/reservation/ReservationCancelConcurrencyTest.java`) |
 | 실패 | R9: 예매 취소 응답이 502 PAYMENT_GATEWAY_ERROR면 그 문구를 보여 주고 예매 상세에 머물러 다시 취소할 수 있다(spec 6.13, 7.6, #145) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
-| 정상 | R9: 예매의 환불은 예매 금액이 결제 금액과 같으면(나뉜 적 없음) 전액 취소(cancelAmount 없음), 다르면 그 예매의 금액만이다. 토스 멱등 키는 원래 예매면 cancel-{결제 id}(거절 n번 뒤 -{n+1}, 결제의 거절 횟수), 나눠 선물로 생긴 예매면 cancel-{결제 id}-r{예매 id}(거절 n번 뒤 -{n+1}, 그 예매의 거절 횟수)다(spec 6.7.3, 결정 0662) | 백엔드 단위 | 미작성 |
-| 정상 | R9: 4석(120,000원) 중 2석을 나눠 선물한 뒤 원래 예매(남은 2석)를 취소하면 204이고, 토스 결제 취소를 cancelAmount 60,000으로 한 번 부르며 결제는 SUCCEEDED 그대로, 받는 사람의 예매와 그 좌석(SOLD)은 그대로다(#164) | 백엔드 통합 | 미작성 |
-| 정상 | R9: 나눠 선물로 받은 예매를 받는 사람이 취소하면 결제한 사람의 결제(paymentKey)로 cancelAmount 60,000 일부 취소를 키 cancel-{결제 id}-r{예매 id}로 부르고, 같은 결제의 남은 예매까지 취소하면 결제가 REFUNDED다. 두 취소의 cancelAmount 합은 결제 금액(120,000원)이다(#164) | 백엔드 통합 | 미작성 |
-| 정상 | R9: 나뉜 적 없는 예매(통째로 선물받은 예매 포함)는 지금처럼 cancelAmount 없이 전액 취소하고 키는 cancel-{결제 id}다(#164) | 백엔드 통합 | 미작성 |
-| 경계 | R9: 나눠 선물로 생긴 예매의 토스 취소가 거절되면 402 REFUND_FAILED이고 그 예매의 거절 횟수만 올라 다음 취소는 cancel-{결제 id}-r{예매 id}-2로 승인될 수 있으며, 원래 예매의 다음 키(cancel-{결제 id})는 그대로다(결정 0662) | 백엔드 통합 | 미작성 |
-| 경계 | R9: 나뉜 예매의 일부 취소 결과를 모르면(가짜 토스: 토스에서는 처리됨) 502이고 예매는 그대로이며, 다시 취소하면 같은 토스 멱등 키로 불러 토스가 처음 결과를 주어 204가 되고 가짜 토스가 새로 처리한 일부 취소는 한 번이다(결정 0662의 근거 3번) | 백엔드 통합 | 미작성 |
-| 경계 | R9: 토스가 ALREADY_CANCELED_PAYMENT·ALREADY_REFUND_PAYMENT로 답하면 환불 승인(204), NOT_CANCELABLE_PAYMENT면 결제를 조회해 CANCELED(남은 금액 0)일 때만 204이고 남은 금액이 있으면 402 REFUND_FAILED, 조회 결과를 모르면 502다(spec 6.7.3) | 백엔드 통합 | 미작성 |
-| 실패 | R9: 남은 금액보다 큰 일부 취소를 토스가 거절하면(가짜 토스 NOT_CANCELABLE_AMOUNT) 402 REFUND_FAILED이고 예매·좌석은 그대로다(환불 합계는 결제 금액을 넘지 않는다) | 백엔드 통합 | 미작성 |
-| 실패 | R9: 취소 요청의 seatIds가 이 예매의 좌석과 다르면(다른 창에서 먼저 나눠 선물함) 409 RESERVATION_CHANGED이고 토스를 부르지 않으며 예매·좌석은 그대로다. 같으면 보통처럼 204, seatIds가 없으면 지금처럼 남은 좌석의 예매를 취소한다(spec 6.13, #164) | 백엔드 통합 | 미작성 |
-| 경계 | R9: 이미 취소한 예매는 seatIds가 없거나 그 예매의 좌석과 같으면 204이고, 다르면 409 RESERVATION_CHANGED(시작한 공연이면 409 PERFORMANCE_STARTED)다(spec 6.13, 결정 0664의 6번) | 백엔드 통합 | 미작성 |
-| 실패 | R9: 취소 요청의 본문이 올바른 JSON이 아니거나, seatIds가 배열이 아니거나 비었거나 5개 이상이거나 양의 정수가 아닌 값·같은 값이 있으면 400 INVALID_INPUT이고, seatIds가 null이면 없는 것과 같다(spec 6.13) | 백엔드 통합 | 미작성 |
-| 실패 | R9: 취소의 오류 검사 순서는 404 → 이미 취소함(204) → 409 PERFORMANCE_STARTED → 409 RESERVATION_CHANGED → 409 CANCEL_DEADLINE_PASSED → 402 REFUND_FAILED다(마감이 지났어도 좌석이 다르면 RESERVATION_CHANGED, spec 6.13) | 백엔드 통합 | 미작성 |
-| 실패 | R9: 같은 결제에서 나뉜 두 예매(보낸 사람의 남은 예매, 받은 사람의 예매)의 취소가 동시에 오면 결제 행에서 한 줄로 서서 토스 일부 취소가 겹치지 않고(앞 취소를 래치로 멈추면 나중 취소는 잠금을 기다림), 둘 다 204이며 결제는 REFUNDED다(20회 반복, spec 2.4) | 백엔드 통합(동시성) | 미작성 |
-| 경계 | R9: 앞 예매의 일부 취소가 거절되면 같은 결제의 다른 예매 취소는 보통처럼 처리되고, 마지막 예매의 취소가 승인될 때만 결제가 REFUNDED다(결제 행을 잠근 뒤 남은 예매로 판정, spec 2.3·2.4) | 백엔드 통합(동시성) | 미작성 |
+| 정상 | R9: 예매의 환불은 예매 금액이 결제 금액과 같으면(나뉜 적 없음) 전액 취소(cancelAmount 없음), 다르면 그 예매의 금액만이다. 토스 멱등 키는 원래 예매면 cancel-{결제 id}(거절 n번 뒤 -{n+1}, 결제의 거절 횟수), 나눠 선물로 생긴 예매면 cancel-{결제 id}-r{예매 id}(거절 n번 뒤 -{n+1}, 그 예매의 거절 횟수)다(spec 6.7.3, 결정 0662) | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/reservation/domain/ReservationTest.java`) |
+| 정상 | R9: 4석(120,000원) 중 2석을 나눠 선물한 뒤 원래 예매(남은 2석)를 취소하면 204이고, 토스 결제 취소를 cancelAmount 60,000으로 한 번 부르며 결제는 SUCCEEDED 그대로, 받는 사람의 예매와 그 좌석(SOLD)은 그대로다(#164) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
+| 정상 | R9: 나눠 선물로 받은 예매를 받는 사람이 취소하면 결제한 사람의 결제(paymentKey)로 cancelAmount 60,000 일부 취소를 키 cancel-{결제 id}-r{예매 id}로 부르고, 같은 결제의 남은 예매까지 취소하면 결제가 REFUNDED다. 두 취소의 cancelAmount 합은 결제 금액(120,000원)이다(#164) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
+| 정상 | R9: 나뉜 적 없는 예매(통째로 선물받은 예매 포함)는 지금처럼 cancelAmount 없이 전액 취소하고 키는 cancel-{결제 id}다(#164) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
+| 경계 | R9: 나눠 선물로 생긴 예매의 토스 취소가 거절되면 402 REFUND_FAILED이고 그 예매의 거절 횟수만 올라 다음 취소는 cancel-{결제 id}-r{예매 id}-2로 승인될 수 있으며, 원래 예매의 다음 키(cancel-{결제 id})는 그대로다(결정 0662) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
+| 경계 | R9: 나뉜 예매의 일부 취소 결과를 모르면(가짜 토스: 토스에서는 처리됨) 502이고 예매는 그대로이며, 다시 취소하면 같은 토스 멱등 키로 불러 토스가 처음 결과를 주어 204가 되고 가짜 토스가 새로 처리한 일부 취소는 한 번이다(결정 0662의 근거 3번) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
+| 경계 | R9: 토스가 ALREADY_CANCELED_PAYMENT·ALREADY_REFUND_PAYMENT로 답하면 환불 승인(204), NOT_CANCELABLE_PAYMENT면 결제를 조회해 CANCELED(남은 금액 0)일 때만 204이고 남은 금액이 있으면 402 REFUND_FAILED, 조회 결과를 모르면 502다(spec 6.7.3) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`, `backend/src/test/java/com/curtaincall/payment/infra/TossPaymentsClientTest.java`) |
+| 실패 | R9: 남은 금액보다 큰 일부 취소를 토스가 거절하면(가짜 토스 NOT_CANCELABLE_AMOUNT) 402 REFUND_FAILED이고 예매·좌석은 그대로다(환불 합계는 결제 금액을 넘지 않는다) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
+| 실패 | R9: 취소 요청의 seatIds가 이 예매의 좌석과 다르면(다른 창에서 먼저 나눠 선물함) 409 RESERVATION_CHANGED이고 토스를 부르지 않으며 예매·좌석은 그대로다. 같으면 보통처럼 204, seatIds가 없으면 지금처럼 남은 좌석의 예매를 취소한다(spec 6.13, #164) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
+| 경계 | R9: 이미 취소한 예매는 seatIds가 없거나 그 예매의 좌석과 같으면 204이고, 다르면 409 RESERVATION_CHANGED(시작한 공연이면 409 PERFORMANCE_STARTED)다(spec 6.13, 결정 0664의 6번) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
+| 실패 | R9: 취소 요청의 본문이 올바른 JSON이 아니거나, seatIds가 배열이 아니거나 비었거나 5개 이상이거나 양의 정수가 아닌 값·같은 값이 있으면 400 INVALID_INPUT이고, seatIds가 null이면 없는 것과 같다(spec 6.13) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
+| 실패 | R9: 취소의 오류 검사 순서는 404 → 이미 취소함(204) → 409 PERFORMANCE_STARTED → 409 RESERVATION_CHANGED → 409 CANCEL_DEADLINE_PASSED → 402 REFUND_FAILED다(마감이 지났어도 좌석이 다르면 RESERVATION_CHANGED, spec 6.13) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`, `backend/src/test/java/com/curtaincall/reservation/api/ReservationCancelApiTest.java`) |
+| 실패 | R9: 같은 결제에서 나뉜 두 예매(보낸 사람의 남은 예매, 받은 사람의 예매)의 취소가 동시에 오면 결제 행에서 한 줄로 서서 토스 일부 취소가 겹치지 않고(앞 취소를 래치로 멈추면 나중 취소는 잠금을 기다림), 둘 다 204이며 결제는 REFUNDED다(20회 반복, spec 2.4) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/reservation/ReservationSplitGiftConcurrencyTest.java`) |
+| 경계 | R9: 앞 예매의 일부 취소가 거절되면 같은 결제의 다른 예매 취소는 보통처럼 처리되고, 마지막 예매의 취소가 승인될 때만 결제가 REFUNDED다(결제 행을 잠근 뒤 남은 예매로 판정, spec 2.3·2.4) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/reservation/ReservationSplitGiftConcurrencyTest.java`) |
 | 정상 | R9: 확인 창의 '예매 취소'는 seatIds(확인 창이 보여 준 좌석)를 담은 취소 요청을 보낸다(본문 없는 요청을 보는 위 행을 이것으로 고친다, spec 7.12) | 프론트 | 미작성 |
 | 실패 | R9: 취소 응답이 409 RESERVATION_CHANGED면 확인 창을 닫고 상세를 다시 불러와 지금 좌석·금액을 보여 주며, 버튼 아래에 '예매 내용이 바뀌었습니다. 좌석을 다시 확인해 주세요.'를 보여 준다(spec 7.12) | 프론트 | 미작성 |
-| 실패 | R9: 실제 HTTP 서버에 같은 결제에서 나뉜 두 예매(보낸 사람의 남은 예매, 받은 사람의 예매)의 취소를 각각 5건씩 동시에 보내면 모두 204이고 5xx·연결 실패가 없으며, 두 예매 모두 내 예매에서 빠지고 네 좌석이 AVAILABLE이다(라운드) | 부하(k6) | 미작성 |
+| 실패 | R9: 실제 HTTP 서버에 같은 결제에서 나뉜 두 예매(보낸 사람의 남은 예매, 받은 사람의 예매)의 취소를 각각 5건씩 동시에 보내면 모두 204이고 5xx·연결 실패가 없으며, 두 예매 모두 내 예매에서 빠지고 네 좌석이 AVAILABLE이다(라운드) | 부하(k6) | 작성(`load/check.js`) |
 
 - 좌석 골라 선물하기(#164): 위 나뉜 예매·일부 취소·좌석 목록(seatIds) 행을 미작성으로 더했다(spec 2.3, 2.4, 6.7.3, 6.13, 7.12, [결정 0665](decisions/0665-gift-seats-test-matrix-and-docs.md)).
   백엔드 단위·통합·k6 행은 백엔드 Issue가, 프론트 행은 프론트엔드 Issue가 쓴다. 본문 없는 취소 요청을 보는 프론트 행은 프론트엔드 Issue가 seatIds 행으로 고친다(화면이 보내는 요청이 바뀐다).
@@ -513,7 +513,7 @@ E2E 행(#92)은 실제 서버가 준 409를 화면이 그 칸 아래에 보여 �
 | 실패 | R10: reservationId가 정수가 아니거나, recipientNickname이 없거나(null 포함) 문자열이 아니거나(숫자·불리언·배열) 닉네임 규칙에 맞지 않으면(1자, 11자, 빈 값, 공백, 특수문자, 자음만), 본문이 올바른 JSON·JSON 형식이 아니면 400 INVALID_INPUT이다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationGiftApiTest.java`) |
 | 실패 | R10: 없는 예매, 다른 사용자의 예매, 취소한 예매, 다른 사람에게 이미 선물한 예매(다른 받는 사람으로 다시 보냄)는 404 NOT_FOUND이고 아무것도 바뀌지 않는다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationGiftApiTest.java`) |
 | 정상 | R10: 같은 받는 사람에게 이미 선물한 예매를 보낸 사람이 다시 선물하면 다시 옮기지 않고 204다(그 뒤 받는 사람이 취소했거나 공연이 시작했어도) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationGiftApiTest.java`) |
-| 실패 | R10: 오류 검사 순서는 400 → 이미 선물함(204) → 404 → 409 PERFORMANCE_STARTED → 409 REGIFT_NOT_ALLOWED → 404 RECIPIENT_NOT_FOUND → 400 GIFT_TO_SELF → 409 HOLD_LIMIT_EXCEEDED다(취소한 예매는 받는 사람이 없어도 404, 받는 사람이 4석을 넘어도 시작한 공연이면 409 PERFORMANCE_STARTED) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationGiftApiTest.java`) |
+| 실패 | R10: 좌석 목록(seatIds)이 없는 선물(통째 선물)의 오류 검사 순서는 400 → 이미 선물함(204) → 404 → 409 PERFORMANCE_STARTED → 409 REGIFT_NOT_ALLOWED → 404 RECIPIENT_NOT_FOUND → 400 GIFT_TO_SELF → 409 HOLD_LIMIT_EXCEEDED다(취소한 예매는 받는 사람이 없어도 404, 받는 사람이 4석을 넘어도 시작한 공연이면 409 PERFORMANCE_STARTED). 좌석 목록이 없으면 RESERVATION_CHANGED·SPLIT_GIFT_NOT_ALLOWED가 나올 수 없어 그대로이고, 좌석 목록이 있는 순서는 아래 #164 행이다(#166) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationGiftApiTest.java`) |
 | 실패 | R10: 같은 예매에 선물과 보낸 사람의 취소가 동시에 오면 하나만 처리된다(선물이 먼저면 취소는 404이고 토스 결제 취소를 부르지 않으며, 취소가 먼저면 선물은 404. 20회 반복) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/reservation/ReservationGiftConcurrencyTest.java`) |
 | 경계 | R10: 취소가 토스 결제 취소를 기다리는 동안 같은 예매의 선물은 기다렸다가, 환불이 승인되면 404, 거절되면 204로 옮겨진다(토스 결제 취소를 래치로 멈춤) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/reservation/ReservationGiftConcurrencyTest.java`) |
 | 실패 | R10: 같은 예매를 서로 다른 받는 사람 다섯에게 동시에 선물하면 하나만 204이고 나머지는 404이며, 같은 받는 사람에게 다섯 번 보내면 모두 204이고 예매는 한 번만 옮겨진다(5회 반복) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/reservation/ReservationGiftConcurrencyTest.java`) |
@@ -541,20 +541,20 @@ E2E 행(#92)은 실제 서버가 준 409를 화면이 그 칸 아래에 보여 �
 | 실패 | R10: 실제 HTTP 서버에 서로 다른 5명이 한 사람에게 2석 예매를 동시에 선물하면 204는 2건이고 나머지 3건은 409 HOLD_LIMIT_EXCEEDED, 5xx가 없으며 받는 사람의 내 예매는 받은 2건(4석)뿐이다(라운드. 받는 사람이 0석에서 시작하므로 '2건 이하'가 아니라 '2건', 결정 0411) | 부하(k6) | 작성(`load/check.js`) |
 | 정상 | R10: 선물받은 토스 결제 예매를 받는 사람이 취소하면 결제한 사람의 결제(paymentKey)로 토스 결제 취소를 부르고, 그 결제가 REFUNDED가 된다(spec 6.7.3, #145) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationCancelApiTest.java`) |
 | 정상 | R10: 선물은 토스를 부르지 않고 결제와 저장한 승인 응답을 바꾸지 않는다(spec 2.3, #145) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationGiftApiTest.java`) |
-| 정상 | R10: 예매를 나누면 고른 좌석과 그 금액(1석 가격 × 고른 좌석 수)으로 받는 사람의 새 예매가 생기고(보낸 사람·선물한 시각, reservedAt·결제는 원래 예매의 것, 원래 예매를 가리킴), 원래 예매는 남은 좌석과 줄어든 금액으로 남는다(예매번호·reservedAt·주인 그대로). 빈 좌석, 모든 좌석, 이 예매에 없는 좌석으로는 나누지 않는다(spec 2.3, 결정 0661) | 백엔드 단위 | 미작성 |
-| 정상 | R10: 4석(120,000원) 예매에서 A3·A4를 시작 1시간 전에 나눠 선물하면 204이고, 받는 사람의 내 예매에 A3·A4(60,000원)가 새 예매번호(앞 8자리는 결제한 날짜)·giftedBy와 함께 나오며, 보낸 사람의 예매는 같은 예매번호로 A1·A2(60,000원)만 남는다. 좌석은 SOLD·선점은 PAID·결제는 SUCCEEDED(저장한 승인 응답 그대로)이고 토스를 부르지 않는다(#164) | 백엔드 통합 | 미작성 |
-| 정상 | R10: seatIds에 예매의 모든 좌석을 담거나 seatIds가 없으면 지금처럼 예매를 그대로 넘긴다(예매번호 그대로, 새 예매 없음, #164) | 백엔드 통합 | 미작성 |
-| 정상 | R10: 나눠 선물하고 남은 좌석은 다시 골라 선물할 수 있고(A3를 바다에게 보낸 뒤 A4도 바다에게 보내면 바다의 예매는 따로 둘), 나눠 선물로 받은 예매를 다시 선물하면 409 REGIFT_NOT_ALLOWED다(#164) | 백엔드 통합 | 미작성 |
-| 경계 | R10: 받는 사람의 4석은 고른 좌석 수로 센다(받는 사람의 보유 좌석이 2석이면 4석 예매에서 2석 나눠 선물은 204, 3석은 409 HOLD_LIMIT_EXCEEDED이고 예매는 그대로). 취소 마감과 같은 시각에도 나눠 선물할 수 있다(#164) | 백엔드 통합 | 미작성 |
-| 실패 | R10: 선물 요청의 seatIds가 배열이 아니거나 비었거나 5개 이상이거나 양의 정수가 아닌 값·같은 값이 있으면 400 INVALID_INPUT이고, seatIds가 null이면 없는 것과 같다(spec 6.15) | 백엔드 통합 | 미작성 |
-| 실패 | R10: seatIds에 이 예매에 없는 좌석(다른 창에서 먼저 선물해 나간 좌석, 다른 예매의 좌석)이 있으면 409 RESERVATION_CHANGED이고 아무것도 바뀌지 않는다(spec 6.15) | 백엔드 통합 | 미작성 |
-| 실패 | R10: 일부 취소가 안 되는 결제(승인 때 isPartialCancelable false)의 예매를 나눠 선물하면 409 SPLIT_GIFT_NOT_ALLOWED이고, 모든 좌석을 고르면 통째 선물로 204다. 값이 없는 결제(예전 결제, 저장 전의 토스 결제)는 나눌 수 있다(spec 6.15, 결정 0662) | 백엔드 통합 | 미작성 |
-| 정상 | R10: 같은 나눠 선물을 다시 보내면(같은 받는 사람, 같은 좌석 묶음) 다시 나누지 않고 204다(그 뒤 받는 사람이 취소했거나 원래 예매를 취소했어도). 좌석이 일부만 겹치거나 다른 받는 사람이면 409 RESERVATION_CHANGED다(spec 6.15, 결정 0664의 4번) | 백엔드 통합 | 미작성 |
-| 실패 | R10: 선물의 오류 검사 순서는 400 → 이미 선물함(204) → 404 → 409 PERFORMANCE_STARTED → 409 REGIFT_NOT_ALLOWED → 409 RESERVATION_CHANGED → 409 SPLIT_GIFT_NOT_ALLOWED → 404 RECIPIENT_NOT_FOUND → 400 GIFT_TO_SELF → 409 HOLD_LIMIT_EXCEEDED다(위 #110 순서 행을 이것으로 고친다, spec 6.15) | 백엔드 통합 | 미작성 |
-| 실패 | R10: 같은 예매의 나눠 선물과 확인 창 좌석을 담은 보낸 사람의 취소가 동시에 오면 하나만 처리된다(나눠 선물이 먼저면 취소는 409 RESERVATION_CHANGED이고 토스를 부르지 않으며, 취소가 먼저면 선물은 404. 20회 반복, spec 2.4) | 백엔드 통합(동시성) | 미작성 |
-| 실패 | R10: 같은 예매에서 같은 좌석을 고른 나눠 선물이 서로 다른 받는 사람 다섯에게 동시에 오면 하나만 204이고 나머지는 409 RESERVATION_CHANGED이며 그 좌석은 한 번만 옮겨진다. 서로 다른 좌석을 고른 나눠 선물 둘은 둘 다 204다(5회 반복, spec 2.4) | 백엔드 통합(동시성) | 미작성 |
-| 경계 | R10: 같은 결제의 다른 예매 취소가 토스 일부 취소에서 멈춘 동안에도 나눠 선물은 기다리지 않고 204다(나눠 선물은 결제 행을 잠그지 않음, 토스 결제 취소를 래치로 멈춤, spec 2.4) | 백엔드 통합(동시성) | 미작성 |
-| 실패 | R10: 받는 사람의 3석 선점과 그 사람에게 오는 2석 나눠 선물이 동시에 오면 하나만 성공하고 나머지는 409 HOLD_LIMIT_EXCEEDED이며 받는 사람은 4석을 넘지 않는다(20회 반복) | 백엔드 통합(동시성) | 미작성 |
+| 정상 | R10: 예매를 나누면 고른 좌석과 그 금액(1석 가격 × 고른 좌석 수)으로 받는 사람의 새 예매가 생기고(보낸 사람·선물한 시각, reservedAt·결제는 원래 예매의 것, 원래 예매를 가리킴), 원래 예매는 남은 좌석과 줄어든 금액으로 남는다(예매번호·reservedAt·주인 그대로). 빈 좌석, 모든 좌석, 이 예매에 없는 좌석으로는 나누지 않는다(spec 2.3, 결정 0661) | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/reservation/domain/ReservationTest.java`) |
+| 정상 | R10: 4석(120,000원) 예매에서 A3·A4를 시작 1시간 전에 나눠 선물하면 204이고, 받는 사람의 내 예매에 A3·A4(60,000원)가 새 예매번호(앞 8자리는 결제한 날짜)·giftedBy와 함께 나오며, 보낸 사람의 예매는 같은 예매번호로 A1·A2(60,000원)만 남는다. 좌석은 SOLD·선점은 PAID·결제는 SUCCEEDED(저장한 승인 응답 그대로)이고 토스를 부르지 않는다(#164) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
+| 정상 | R10: seatIds에 예매의 모든 좌석을 담거나 seatIds가 없으면 지금처럼 예매를 그대로 넘긴다(예매번호 그대로, 새 예매 없음, #164) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
+| 정상 | R10: 나눠 선물하고 남은 좌석은 다시 골라 선물할 수 있고(A3를 바다에게 보낸 뒤 A4도 바다에게 보내면 바다의 예매는 따로 둘), 나눠 선물로 받은 예매를 다시 선물하면 409 REGIFT_NOT_ALLOWED다(#164) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
+| 경계 | R10: 받는 사람의 4석은 고른 좌석 수로 센다(받는 사람의 보유 좌석이 2석이면 4석 예매에서 2석 나눠 선물은 204, 3석은 409 HOLD_LIMIT_EXCEEDED이고 예매는 그대로). 취소 마감과 같은 시각에도 나눠 선물할 수 있다(#164) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
+| 실패 | R10: 선물 요청의 seatIds가 배열이 아니거나 비었거나 5개 이상이거나 양의 정수가 아닌 값·같은 값이 있으면 400 INVALID_INPUT이고, seatIds가 null이면 없는 것과 같다(spec 6.15) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
+| 실패 | R10: seatIds에 이 예매에 없는 좌석(다른 창에서 먼저 선물해 나간 좌석, 다른 예매의 좌석)이 있으면 409 RESERVATION_CHANGED이고 아무것도 바뀌지 않는다(spec 6.15) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
+| 실패 | R10: 일부 취소가 안 되는 결제(승인 때 isPartialCancelable false)의 예매를 나눠 선물하면 409 SPLIT_GIFT_NOT_ALLOWED이고, 모든 좌석을 고르면 통째 선물로 204다. 값이 없는 결제(예전 결제, 저장 전의 토스 결제)는 나눌 수 있다(spec 6.15, 결정 0662) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
+| 정상 | R10: 같은 나눠 선물을 다시 보내면(같은 받는 사람, 같은 좌석 묶음) 다시 나누지 않고 204다(그 뒤 받는 사람이 취소했거나 원래 예매를 취소했어도). 좌석이 일부만 겹치거나 다른 받는 사람이면 409 RESERVATION_CHANGED다(spec 6.15, 결정 0664의 4번) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
+| 실패 | R10: 선물의 오류 검사 순서는 400 → 이미 선물함(204) → 404 → 409 PERFORMANCE_STARTED → 409 REGIFT_NOT_ALLOWED → 409 RESERVATION_CHANGED → 409 SPLIT_GIFT_NOT_ALLOWED → 404 RECIPIENT_NOT_FOUND → 400 GIFT_TO_SELF → 409 HOLD_LIMIT_EXCEEDED다(위 #110 순서 행을 이것으로 고친다, spec 6.15) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
+| 실패 | R10: 같은 예매의 나눠 선물과 확인 창 좌석을 담은 보낸 사람의 취소가 동시에 오면 하나만 처리된다(나눠 선물이 먼저면 취소는 409 RESERVATION_CHANGED이고 토스를 부르지 않으며, 취소가 먼저면 선물은 404. 20회 반복, spec 2.4) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/reservation/ReservationSplitGiftConcurrencyTest.java`) |
+| 실패 | R10: 같은 예매에서 같은 좌석을 고른 나눠 선물이 서로 다른 받는 사람 다섯에게 동시에 오면 하나만 204이고 나머지는 409 RESERVATION_CHANGED이며 그 좌석은 한 번만 옮겨진다. 서로 다른 좌석을 고른 나눠 선물 둘은 둘 다 204다(5회 반복, spec 2.4) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/reservation/ReservationSplitGiftConcurrencyTest.java`) |
+| 경계 | R10: 같은 결제의 다른 예매 취소가 토스 일부 취소에서 멈춘 동안에도 나눠 선물은 기다리지 않고 204다(나눠 선물은 결제 행을 잠그지 않음, 토스 결제 취소를 래치로 멈춤, spec 2.4) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/reservation/ReservationSplitGiftConcurrencyTest.java`) |
+| 실패 | R10: 받는 사람의 3석 선점과 그 사람에게 오는 2석 나눠 선물이 동시에 오면 하나만 성공하고 나머지는 409 HOLD_LIMIT_EXCEEDED이며 받는 사람은 4석을 넘지 않는다(20회 반복) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/reservation/ReservationSplitGiftConcurrencyTest.java`) |
 | 정상 | R10: 선물할 수 있는 2석 이상 예매(splittable true)의 선물 창 1단계는 '선물할 좌석' 묶음(좌석마다 버튼, aria-pressed, 처음에는 아무것도 고르지 않음)과 닉네임 칸을 함께 보여 주고, 버튼을 누르면 고름·풂이 바뀐다(spec 7.12) | 프론트 | 미작성 |
 | 실패 | R10: 좌석을 고르지 않고 '다음'을 누르면 '선물할 좌석을 골라 주세요.'를 보여 주고 요청 없이 머물며 초점은 첫 좌석 버튼이다(닉네임도 틀렸으면 두 문구 모두). 좌석을 하나 고르면 문구가 사라진다(spec 7.12) | 프론트 | 미작성 |
 | 정상 | R10: 일부를 고르고 '다음'을 누르면 2단계에 '보내는 좌석 A3, A4'·'내게 남는 좌석 A1, A2'와 안내 두 줄('선물한 좌석은 내 예매에서 빠지고 되돌릴 수 없습니다.'·'받는 분이 취소하면 그 좌석의 금액은 내게 환불됩니다.')을 보여 주고, 모두 고르면 '내게 남는 좌석' 줄이 없다. '이전'으로 돌아가면 고른 좌석과 닉네임이 그대로다(위 2단계 행을 이것으로 고친다, spec 7.12) | 프론트 | 미작성 |
@@ -562,11 +562,11 @@ E2E 행(#92)은 실제 서버가 준 409를 화면이 그 칸 아래에 보여 �
 | 정상 | R10: '선물하기'는 recipientNickname과 seatIds(고른 좌석)를 보내고, 일부를 고른 204면 창을 닫고 상세를 다시 불러와 남은 좌석을 보여 주며 버튼 아래에 '{닉네임}님에게 A3, A4를 선물했습니다.'(role="status")를 보여 준다. 모두 고른 204는 지금처럼 내 예매로 옮긴다(위 선물 요청 행을 이것으로 고친다, spec 7.12) | 프론트 | 미작성 |
 | 실패 | R10: 선물 응답이 409 RESERVATION_CHANGED·SPLIT_GIFT_NOT_ALLOWED면 1단계로 돌아가 상세를 다시 불러오고, 고른 좌석은 비우고 닉네임은 둔 채 좌석 자리 아래에 그 code의 문구를 보여 주며 다시 불러온 좌석으로 버튼을 다시 그린다. 다시 불러오기가 404면 창을 닫고 404 처리, 그 밖의 실패면 창을 닫고 불러오기 오류다(spec 7.12) | 프론트 | 미작성 |
 | 정상 | R10: 보낸 사람이 화면으로 3석 예매의 한 좌석을 나눠 선물하면 상세에 남은 두 좌석과 선물 안내가 보이고, 받는 사람의 내 예매·예매 상세에 그 좌석이 새 예매번호와 '{보낸 사람}님이 보낸 선물'로 보이며, 받는 사람이 취소하면 결제한 보낸 사람에게 1석 금액이 환불된다는 안내가 보이고, 보낸 사람은 남은 좌석을 다시 골라 선물할 수 있다(시나리오 15, 실제 서버) | E2E | 미작성 |
-| 실패 | R10: 실제 HTTP 서버에 같은 예매에서 같은 좌석을 고른 나눠 선물(서로 다른 받는 사람 5건)이 동시에 오면 204는 1건이고 나머지는 409 RESERVATION_CHANGED, 5xx·연결 실패가 없으며 그 좌석은 한 사람의 내 예매에만 있고 보낸 사람의 예매는 남은 좌석뿐이다(라운드) | 부하(k6) | 미작성 |
+| 실패 | R10: 실제 HTTP 서버에 같은 예매에서 같은 좌석을 고른 나눠 선물(서로 다른 받는 사람 5건)이 동시에 오면 204는 1건이고 나머지는 409 RESERVATION_CHANGED, 5xx·연결 실패가 없으며 그 좌석은 한 사람의 내 예매에만 있고 보낸 사람의 예매는 남은 좌석뿐이다(라운드) | 부하(k6) | 작성(`load/check.js`) |
 
 - 좌석 골라 선물하기(#164): 위 나눠 선물 행을 미작성으로 더했다(spec 2.1~2.4, 6.15, 7.12, [결정 0665](decisions/0665-gift-seats-test-matrix-and-docs.md)).
   백엔드 단위·통합·k6 행은 백엔드 Issue가, 프론트 행은 프론트엔드 Issue가(백엔드 PR이 먼저 병합된 뒤 따로, 결정 0660의 8번), E2E 행(시나리오 15)은 E2E Issue가 쓴다.
-  recipientNickname만 담은 선물 요청과 2단계의 좌석·안내 문구를 보는 #110 프론트 행, #110의 오류 검사 순서 행은 그 Issue들이 새 행대로 고친다(요청과 문구가 바뀐다).
+  recipientNickname만 담은 선물 요청과 2단계의 좌석·안내 문구를 보는 #110 프론트 행은 프론트엔드 Issue가 새 행대로 고친다(요청과 문구가 바뀐다). #110의 오류 검사 순서 행은 백엔드 Issue(#166)가 좌석 목록이 없는 선물의 순서로 고쳤다.
   되돌림 확인 계획: 이미 나간 좌석 검사를 빼면 같은 좌석 나눠 선물 동시성 행이, 예매 행 잠금을 빼면 나눠 선물·취소 동시성 행이, 4석을 예매 전체 좌석 수로 세면 4석 경계 행이,
   일부 취소 가능 여부 검사를 빼면 SPLIT_GIFT_NOT_ALLOWED 행이, 같은 묶음 비교를 빼면 다시 보낸 나눠 선물 행이 실패해야 한다.
 - 되돌림 확인 계획: 선물의 받는 사람 사용자 행 잠금을 빼면 받는 사람의 선점·결제·다른 선물과 겹치는 동시성 테스트가, 예매 행 잠금을 빼면 같은 예매의 선물·취소와 선물·선물 테스트가 실패해야 한다.
@@ -617,7 +617,7 @@ E2E 행(#92)은 실제 서버가 준 409를 화면이 그 칸 아래에 보여 �
 | 정상 | R11: 입장하지 않은 사용자(기다리는 중, 줄에 없음)도 공연 상세를 조회하고 좌석 알림에 연결할 수 있다(spec 2.6, #153) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/queue/AdmissionHoldApiTest.java`, `backend/src/test/java/com/curtaincall/seatevent/api/SeatEventApiTest.java`) |
 | 실패 | R11: 줄 서기·입장·나가기·반납은 좌석 알림을 보내지 않는다(좌석이 그대로다, #153) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/queue/QueueApiTest.java`) |
 | 정상 | R11: 대기 표시 중에는 좌석 알림에 연결하지 않고, 입장하면 공연 상세로 맞춘 뒤 연결한다. '다시 줄 서기'를 누르면 연결을 닫는다(spec 7.2, #153) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
-| 정상 | R11: 나눠 선물은 좌석 상태를 바꾸지 않으므로 좌석 알림을 보내지 않고, 나뉜 예매를 취소하면 그 예매의 좌석만 AVAILABLE로 알린다(같은 결제의 다른 예매 좌석은 SOLD 그대로라 알리지 않는다, #164) | 백엔드 통합 | 미작성 |
+| 정상 | R11: 나눠 선물은 좌석 상태를 바꾸지 않으므로 좌석 알림을 보내지 않고, 나뉜 예매를 취소하면 그 예매의 좌석만 AVAILABLE로 알린다(같은 결제의 다른 예매 좌석은 SOLD 그대로라 알리지 않는다, #164) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/seatevent/SeatEventNotificationTest.java`) |
 
 - 되돌림 확인 계획: `NOTIFY`를 좌석을 바꾼 트랜잭션 밖에서 바로 보내게 바꾸면 '커밋 전에는 알림이 없다' 테스트가, 마지막으로 알린 상태와 비교하지 않으면 '돌아온 좌석' 테스트가,
   1초 비교를 바꾸면(마지막 알림 뒤 1초에도 기다림) 모아 보내기 경계 테스트가, 새 연결 15초를 빼면 새 연결 테스트가, 만료 예약을 빼면 R3의 만료 알림 테스트가 실패해야 한다.
@@ -695,7 +695,7 @@ E2E 행(#92)은 실제 서버가 준 409를 화면이 그 칸 아래에 보여 �
 | 실패 | R13: 줄을 서지 않은 사용자가 API로 선점하면 409 ADMISSION_REQUIRED이고, 화면으로 들어가 입장한 뒤에는 같은 좌석을 선점할 수 있다(줄을 건너뛸 수 없음, 시나리오 14) | E2E | 작성(`e2e/tests/queue.spec.ts`) |
 | - | 입장 5분·무응답 2분 경계는 시간을 옮겨야 해서 E2E에서 다루지 않고 백엔드·프론트에서 본다 | E2E | 해당 없음 |
 | 실패 | R13: 입장하지 않은 사용자의 선점은 동시에 많이 와도 모두 409 ADMISSION_REQUIRED이고 좌석이 잡히지 않는다 | 부하(k6) | 작성(`load/check.js`) |
-| 정상 | R13: 나눠 선물과 seatIds를 담은 예매 취소도 입장을 확인하지 않는다(입장하지 않은 사용자도 된다, #164) | 백엔드 통합 | 미작성 |
+| 정상 | R13: 나눠 선물과 seatIds를 담은 예매 취소도 입장을 확인하지 않는다(입장하지 않은 사용자도 된다, #164) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/queue/AdmissionHoldApiTest.java`) |
 
 - 되돌림 확인 계획: 입장 확인을 빼면 '입장하지 않은 선점' 테스트가, 만료 비교를 '≤'에서 '<'로 바꾸면 만료 경계 테스트가, 확인을 잠금 뒤로 옮기면 '잠금을 기다리는 동안 만료' 테스트가,
   끝난 입장 기록을 남기지 않으면 ADMISSION_EXPIRED 테스트가, Redis 오류를 통과로 처리하면 Redis 멈춤 테스트가 실패해야 한다.
@@ -1069,13 +1069,13 @@ R1~R13에 직접 속하지 않지만 명세에 정한 동작이다. 테스트 �
 | 대기 표시(7.13, 7.5, #153) | 360px에서 대기 표시('내 앞에 1명', '다음 차례입니다')와 '대기 취소'가 가로 스크롤 없이 넘치거나 잘리지 않는다(시나리오 5, #159) | E2E | 작성(`e2e/tests/responsive.spec.ts`) |
 | 대기열과 입장(7.2, 7.13, #159) | 줄 서기·순서 확인이 401인데 그사이 다른 탭에서 다시 로그인했으면(토큰이 바뀜) 새 로그인으로 곧바로 다시 보내 배치도·대기 표시를 이어 가고, 토큰이 보낸 때와 같으면 공통 처리가 지우지 않았어도 다시 보내지 않는다(결정 0640). 그사이 다른 탭에서 로그아웃했으면(토큰 없음) 로그인 화면으로 간다(결정 0645) | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`, `frontend/src/pages/seat/SeatSelectPage.queueAuth.test.tsx`) |
 | 대기열과 입장(7.2, #159) | 줄 서기 실패 중 '나가기'는 나가기(DELETE)를 보내고 공연 목록으로 간다 | 프론트 | 작성(`frontend/src/pages/seat/SeatSelectPage.queue.test.tsx`) |
-| 내 예매(5, 6.8, #164) | 나눠 선물하고 남은 예매는 남은 좌석과 그 금액으로, 나눠 선물로 받은 예매는 받는 사람의 내 예매에 giftedBy와 따로 나오고(같은 사람에게 두 번 받으면 둘), reservedAt은 결제한 시각이라 같으면 id 내림차순이다. MyReservation에 splittable이 있다 | 백엔드 통합 | 미작성 |
-| 예매 상세(5, 6.14, #164) | ReservationDetail의 splittable은 결제의 일부 취소 가능 여부가 false일 때만 false이고(예전 결제·값이 없는 토스 결제는 true), 결제 응답(Reservation)에는 없다. 나눠 선물로 받은 예매의 상세는 새 예매번호·그 예매의 amount·결제한 시각의 reservedAt이다 | 백엔드 통합 | 미작성 |
-| 예매번호(2.1, #164) | 나눠 선물로 생긴 예매의 예매번호는 원래 예매의 reservedAt(결제한 시각)의 한국 날짜로 시작하고 다른 모든 예매와 다르며, 원래 예매의 번호는 그대로다(결제가 15:00Z 1초 전이면 그 날짜) | 백엔드 통합 | 미작성 |
-| 예매 스키마(2.1, #164) | 새 마이그레이션 뒤 기존 예매는 모두 결제(payment_id)를 가리키고(payments.reservation_id로 채움, 취소한 예매 포함), 원래 예매만 선점 하나에 예매 하나 유니크가 걸리며, 나눠 선물로 생긴 예매는 원래 예매를 가리키고 같은 선점을 가리킬 수 있다. 판매 좌석 유니크(취소하지 않은 예매의 좌석)는 좌석을 옮긴 뒤에도 지켜진다(결정 0661) | 백엔드 통합 | 미작성 |
-| 결제 승인(6.7, #164) | 토스 승인 응답의 isPartialCancelable(true·false·없음)을 결제 행에 그대로 저장하고, 저장한 201 응답의 모양은 바뀌지 않는다(결정 0662) | 백엔드 통합 | 미작성 |
-| 토스 연동(6.7.3, #164) | 나뉜 예매의 결제 취소는 본문에 cancelAmount(그 예매의 금액)와 cancelReason, 헤더에 그 예매의 토스 멱등 키를 담고, 나뉘지 않은 예매는 cancelAmount가 없다. NOT_CANCELABLE_PAYMENT면 GET /v1/payments/{paymentKey}로 조회하고, IDEMPOTENT_REQUEST_PROCESSING은 결과 모름이다(가짜 HTTP 서버) | 백엔드 단위 | 미작성 |
-| 가짜 토스(6.7.2, #164) | 가짜 토스는 결제마다 남은 금액을 두어 cancelAmount만큼(없으면 남은 금액 전부) 취소하고, 남은 금액보다 크면 NOT_CANCELABLE_AMOUNT, 0이면 ALREADY_CANCELED_PAYMENT, 일부 취소가 안 되는 결제의 일부 취소는 NOT_ALLOWED_PARTIAL_REFUND로 거절한다. 승인 응답에 isPartialCancelable(테스트가 정함, 기본 true)을 담고 받은 cancelAmount를 남긴다(구현 전 설계 메모, 결정 0650·0662) | 백엔드 단위 | 미작성 |
+| 내 예매(5, 6.8, #164) | 나눠 선물하고 남은 예매는 남은 좌석과 그 금액으로, 나눠 선물로 받은 예매는 받는 사람의 내 예매에 giftedBy와 따로 나오고(같은 사람에게 두 번 받으면 둘), reservedAt은 결제한 시각이라 같으면 id 내림차순이다. MyReservation에 splittable이 있다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`, `backend/src/test/java/com/curtaincall/reservation/api/ReservationApiTest.java`) |
+| 예매 상세(5, 6.14, #164) | ReservationDetail의 splittable은 결제의 일부 취소 가능 여부가 false일 때만 false이고(예전 결제·값이 없는 토스 결제는 true), 결제 응답(Reservation)에는 없다. 나눠 선물로 받은 예매의 상세는 새 예매번호·그 예매의 amount·결제한 시각의 reservedAt이다 | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`, `backend/src/test/java/com/curtaincall/reservation/api/ReservationDetailApiTest.java`) |
+| 예매번호(2.1, #164) | 나눠 선물로 생긴 예매의 예매번호는 원래 예매의 reservedAt(결제한 시각)의 한국 날짜로 시작하고 다른 모든 예매와 다르며, 원래 예매의 번호는 그대로다(결제가 15:00Z 1초 전이면 그 날짜) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
+| 예매 스키마(2.1, #164) | 새 마이그레이션 뒤 기존 예매는 모두 결제(payment_id)를 가리키고(payments.reservation_id로 채움, 취소한 예매 포함), 원래 예매만 선점 하나에 예매 하나 유니크가 걸리며, 나눠 선물로 생긴 예매는 원래 예매를 가리키고 같은 선점을 가리킬 수 있다. 판매 좌석 유니크(취소하지 않은 예매의 좌석)는 좌석을 옮긴 뒤에도 지켜진다(결정 0661) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/domain/SplitReservationMigrationTest.java`, `backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`) |
+| 결제 승인(6.7, #164) | 토스 승인 응답의 isPartialCancelable(true·false·없음)을 결제 행에 그대로 저장하고, 저장한 201 응답의 모양은 바뀌지 않는다(결정 0662) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/reservation/api/ReservationSplitGiftApiTest.java`, `backend/src/test/java/com/curtaincall/reservation/api/ReservationApiTest.java`) |
+| 토스 연동(6.7.3, #164) | 나뉜 예매의 결제 취소는 본문에 cancelAmount(그 예매의 금액)와 cancelReason, 헤더에 그 예매의 토스 멱등 키를 담고, 나뉘지 않은 예매는 cancelAmount가 없다. NOT_CANCELABLE_PAYMENT면 GET /v1/payments/{paymentKey}로 조회하고, IDEMPOTENT_REQUEST_PROCESSING은 결과 모름이다(가짜 HTTP 서버) | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/payment/infra/TossPaymentsClientTest.java`) |
+| 가짜 토스(6.7.2, #164) | 가짜 토스는 결제마다 남은 금액을 두어 cancelAmount만큼(없으면 남은 금액 전부) 취소하고, 남은 금액보다 크면 NOT_CANCELABLE_AMOUNT, 0이면 ALREADY_CANCELED_PAYMENT, 일부 취소가 안 되는 결제의 일부 취소는 NOT_ALLOWED_PARTIAL_REFUND로 거절한다. 승인 응답에 isPartialCancelable(테스트가 정함, 기본 true)을 담고 받은 cancelAmount를 남긴다(구현 전 설계 메모, 결정 0650·0662) | 백엔드 단위 | 작성(`backend/src/test/java/com/curtaincall/payment/infra/FakeTossPaymentsTest.java`) |
 | 예매 상세 화면(7.12, #164) | 아래 안내 목록의 두 줄이 '취소하면 이 예매의 금액이 환불됩니다.'와 '공연 시작 전까지 다른 회원에게 닉네임으로 좌석을 골라 선물할 수 있습니다. 선물받은 예매는 다시 선물할 수 없습니다.'다(결제 금액 전액 문구 없음. 위 #102·#110 안내 목록 행을 이것으로 고친다) | 프론트 | 미작성 |
 | 예매 상세 화면(7.12, #164) | 나눠 선물 뒤의 '…님에게 A3, A4를 선물했습니다.'는 다음 취소·선물 요청을 보내면 지우고, 다시 불러오기가 실패하면 불러오기 오류 문구 위에 그대로 둔다 | 프론트 | 미작성 |
 | 앱 안의 창(7.12, 결정 0380, #164) | 선물 창의 '선물할 좌석'은 이름이 있는 묶음(role="group")이고 좌석 버튼은 Tab으로 차례로 가며 Space·Enter로 고르고, 창의 Tab 가두기와 Esc는 지금과 같다 | 프론트 | 미작성 |
