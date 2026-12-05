@@ -168,7 +168,8 @@ public class Reservation {
 
     /** 1석 가격: 이 예매의 금액 ÷ 좌석 수(spec 2.2). 나누기는 1석 가격 × 좌석 수로만 옮기므로 늘 나누어떨어진다. */
     private long unitPrice() {
-        if (seatIds.isEmpty() || amount % seatIds.size() != 0) {
+        // 나누는 예매는 좌석이 둘 이상이다(splitOff가 먼저 확인한다).
+        if (amount % seatIds.size() != 0) {
             throw new IllegalStateException("1석 가격으로 나누어떨어지지 않는 예매다: " + id + ", " + amount + "원 / " + seatIds.size() + "석");
         }
         return amount / seatIds.size();

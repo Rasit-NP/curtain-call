@@ -131,10 +131,9 @@ public class ReservationGiftService {
      * 결제 행은 잠그지 않는다(일부 취소 가능 여부는 승인 뒤 바뀌지 않는다, 결정 0663의 3번).
      */
     private long splittablePaymentOf(Reservation reservation) {
-        long paymentId = reservationRepository.findPaymentIdOf(reservation.getId())
-                .orElseThrow(() -> new IllegalStateException("예매의 결제가 없다: " + reservation.getId()));
-        Payment payment = paymentRepository.findById(paymentId)
-                .orElseThrow(() -> new IllegalStateException("예매의 결제가 없다: " + reservation.getId()));
+        // 모든 예매에는 승인된 결제가 있다(V4·V10·V14의 FK). 없으면 예상하지 못한 오류(500)다.
+        long paymentId = reservationRepository.findPaymentIdOf(reservation.getId()).orElseThrow();
+        Payment payment = paymentRepository.findById(paymentId).orElseThrow();
         if (!payment.isSplittable()) {
             throw new ApiException(ErrorCode.SPLIT_GIFT_NOT_ALLOWED);
         }

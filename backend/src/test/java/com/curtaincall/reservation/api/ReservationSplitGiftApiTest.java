@@ -212,6 +212,20 @@ class ReservationSplitGiftApiTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("R10: 모든 좌석을 담은 선물(통째 선물)을 같은 좌석으로 다시 보내면 204이고, 좌석 목록 없이 보내도 204다. 일부 좌석만 담아 다시 보내면 이제 받는 사람의 예매라 404다")
+    void sameWholeGiftWithSeatsAgainIsNoContent() throws Exception {
+        long original = reserve(alice, seat[1], seat[2]);
+        mockMvc.perform(giftSeats(alice, original, "바다", seat[1], seat[2])).andExpect(status().isNoContent());
+        assertThat(payments.reservationOwner(original)).isEqualTo(bada);
+
+        mockMvc.perform(giftSeats(alice, original, "바다", seat[2], seat[1])).andExpect(status().isNoContent());
+        mockMvc.perform(gift(alice, original, "바다")).andExpect(status().isNoContent());
+        expectProblem(mockMvc.perform(giftSeats(alice, original, "바다", seat[1])), 404, "NOT_FOUND");
+        assertThat(payments.countReservations()).isEqualTo(1);
+        assertThat(payments.reservationOwner(original)).isEqualTo(bada);
+    }
+
+    @Test
     @DisplayName("R10: 나간 좌석이 섞인 선물은 409 RESERVATION_CHANGED다: 다른 받는 사람에게 같은 좌석, 일부만 겹치는 좌석, 다른 예매·다른 공연의 좌석, 없는 좌석. 아무것도 바뀌지 않는다")
     void seatsNotInReservationAreChanged() throws Exception {
         long original = reserve(alice, seat[1], seat[2], seat[3], seat[4]);
@@ -644,6 +658,8 @@ class ReservationSplitGiftApiTest extends IntegrationTest {
 
         mockMvc.perform(cancel(alice, whole)).andExpect(status().isNoContent());
         assertThat(payments.paymentStatusOfReservation(whole)).isEqualTo("REFUNDED");
+        assertThat(payments.reservationSplit(whole).get("payment_id")).as("취소하며 결제를 이었다")
+                .isEqualTo(payments.paymentIdOfReservation(whole));
         assertThat(toss.cancels().requests()).extracting(CancelRequest::idempotencyKey, CancelRequest::cancelAmount)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("cancel-" + payments.paymentIdOfReservation(whole), null));
 

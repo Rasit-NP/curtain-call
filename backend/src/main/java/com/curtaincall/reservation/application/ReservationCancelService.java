@@ -82,8 +82,8 @@ public class ReservationCancelService {
     public CancelOutcome cancel(long userId, long reservationId, @Nullable Set<Long> seatIds) {
         // 결제 행 → 예매 행 순서로 잠근다(결정 0663). 어느 결제인지는 잠그기 전에 읽는다(예매의 결제는 바뀌지 않는다).
         long paymentId = reservationRepository.findPaymentIdOf(reservationId).orElseThrow(ReservationQueryService::reservationNotFound);
-        Payment payment = paymentRepository.lockById(paymentId)
-                .orElseThrow(() -> new IllegalStateException("예매의 승인된 결제가 없다: " + reservationId));
+        // 예매가 가리키는 결제는 늘 있다(FK). 없으면 예상하지 못한 오류(500)다.
+        Payment payment = paymentRepository.lockById(paymentId).orElseThrow();
         Reservation reservation = reservationRepository.lockById(reservationId)
                 .filter(found -> found.getUserId() == userId)
                 .orElseThrow(ReservationQueryService::reservationNotFound);
