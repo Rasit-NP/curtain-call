@@ -35,7 +35,8 @@
 4. **토스 응답을 우리 응답으로**(0571의 5번에 더함)
    - `CANCELED`·`PARTIAL_CANCELED` → 환불 승인.
    - `ALREADY_CANCELED_PAYMENT`·`ALREADY_REFUND_PAYMENT` → 환불 승인(결제에 남은 금액이 0이다).
-   - `NOT_CANCELABLE_PAYMENT` → 토스에 결제를 조회해(`GET /v1/payments/{paymentKey}`) 상태가 `CANCELED`(남은 금액 0)이면 환불 승인, 아니면 `402 REFUND_FAILED`. 조회 결과를 모르면 `502`.
+   - `NOT_CANCELABLE_PAYMENT` → 토스에 결제를 조회해(`GET /v1/payments/{paymentKey}`) 남은 금액이 0이면(상태 `CANCELED`, 또는 `balanceAmount` 0) 환불 승인, 아니면 `402 REFUND_FAILED`. 조회 결과를 모르면 `502`.
+     (문장만 바로잡음: 처음에는 '상태가 `CANCELED`(남은 금액 0)'라고 적었다. [0674](0674-gift-seats-review-fixes.md)의 3번)
      문서끼리 '이미 취소된 결제'의 코드가 달라 둘 다 받는다. 이 코드는 다른 이유로도 오므로 조회로 남은 금액을 확인한다.
    - `IDEMPOTENT_REQUEST_PROCESSING` → 결과 모름(`502`, 결제 승인과 같다, 결정 0581).
    - 그 밖의 토스 4xx(`NOT_CANCELABLE_AMOUNT`, `NOT_ALLOWED_PARTIAL_REFUND`, `FORBIDDEN_CONSECUTIVE_REQUEST` 등) → `402 REFUND_FAILED`(거절, 거절 횟수 +1). 키 문제는 `500`, 5xx·시간 초과·연결 실패는 `502`(지금과 같다).
