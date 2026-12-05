@@ -28,7 +28,7 @@ class SplitReservationMigrationTest {
     private static final Instant AT = Instant.parse("2026-12-01T10:00:00Z");
 
     @Test
-    @DisplayName("V13의 예매·결제가 있는 DB에 V14를 적용하면 예매의 결제가 채워지고, 직전 판처럼 새 열 없이 넣는 예매도 들어간다")
+    @DisplayName("V13의 예매(취소한 예매 포함)·결제가 있는 DB에 V14를 적용하면 예매의 결제가 채워지고, 직전 판처럼 새 열 없이 넣는 예매도 들어간다")
     void existingReservationsGetTheirPayment() {
         FreshDatabases.Database database = FreshDatabases.create("v14_existing");
         flyway(database, "13").migrate();
@@ -40,9 +40,16 @@ class SplitReservationMigrationTest {
         long payment = id(jdbc, "INSERT INTO payments (user_id, hold_id, amount, status, reservation_id, created_at) VALUES (?, ?, 30000, 'SUCCEEDED', ?, ?) RETURNING id",
                 user, hold, reservation, Timestamp.from(AT));
 
+        long canceledHold = hold(jdbc, user, performance);
+        long canceled = reservation(jdbc, user, performance, canceledHold, "2026-1201-0000-0003");
+        jdbc.update("UPDATE reservations SET status = 'CANCELED', canceled_at = ? WHERE id = ?", Timestamp.from(AT), canceled);
+        long refunded = id(jdbc, "INSERT INTO payments (user_id, hold_id, amount, status, reservation_id, created_at) VALUES (?, ?, 30000, 'REFUNDED', ?, ?) RETURNING id",
+                user, canceledHold, canceled, Timestamp.from(AT));
+
         flyway(database, "latest").migrate();
 
         assertThat(jdbc.queryForObject("SELECT payment_id FROM reservations WHERE id = ?", Long.class, reservation)).isEqualTo(payment);
+        assertThat(jdbc.queryForObject("SELECT payment_id FROM reservations WHERE id = ?", Long.class, canceled)).as("취소한 예매").isEqualTo(refunded);
         assertThat(jdbc.queryForObject("SELECT split_from_reservation_id FROM reservations WHERE id = ?", Long.class, reservation)).isNull();
         assertThat(jdbc.queryForObject("SELECT cancel_declines FROM reservations WHERE id = ?", Integer.class, reservation)).isZero();
         assertThat(jdbc.queryForObject("SELECT partial_cancelable FROM payments WHERE id = ?", Boolean.class, payment)).isNull();

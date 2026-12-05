@@ -99,9 +99,9 @@ class ReservationSplitGiftConcurrencyTest extends IntegrationTest {
      * 결제 행 잠금이 없으면 두 취소가 서로의 커밋을 보지 못해 둘 다 '다른 예매가 남음'으로 끝나 결제가 SUCCEEDED로 남을 수 있다.
      */
     @Test
-    @DisplayName("R9: 같은 결제에서 나뉜 두 예매를 각자 동시에 취소하면 둘 다 204이고 토스 일부 취소가 두 번(60,000원씩), 토스의 남은 금액은 0, 결제는 REFUNDED다(5회 반복)")
+    @DisplayName("R9: 같은 결제에서 나뉜 두 예매를 각자 동시에 취소하면 둘 다 204이고 토스 일부 취소가 두 번(60,000원씩), 토스의 남은 금액은 0, 결제는 REFUNDED다(20회 반복)")
     void concurrentCancelsOfSplitReservationsOfOnePayment() throws Exception {
-        for (int round = 0; round < SAME_REPETITIONS; round++) {
+        for (int round = 0; round < REPETITIONS; round++) {
             long performance = newPerformance();
             long[] seats = addSeats(performance, 4);
             long original = reserve(alice, performance, seats);
@@ -148,6 +148,47 @@ class ReservationSplitGiftConcurrencyTest extends IntegrationTest {
         assertThat(status(second)).isEqualTo(204);
         assertThat(toss.cancels().requests()).extracting(r -> r.idempotencyKey()).containsExactly(
                 "cancel-" + payments.paymentIdOfReservation(original) + "-r" + split, "cancel-" + payments.paymentIdOfReservation(original));
+        assertThat(payments.paymentStatusOfReservation(original)).isEqualTo("REFUNDED");
+    }
+
+    /**
+     * 앞 예매(바다)의 일부 취소가 토스에서 멈췄다가 거절되는 동안 같은 결제의 다른 예매(A) 취소는 결제 행을 기다렸다가 보통처럼 처리된다.
+     * 바다의 예매가 남았으므로 결제는 SUCCEEDED이고, 바다가 다시 취소해 승인되면(새 토스 멱등 키) 그때 REFUNDED다.
+     */
+    @Test
+    @DisplayName("R9: 앞 예매의 일부 취소가 거절되면 같은 결제의 다른 예매 취소는 보통처럼 204이고 결제는 SUCCEEDED로 남으며, 거절된 예매를 다시 취소해 승인될 때 결제가 REFUNDED다")
+    void declinedCancelDoesNotRefundPaymentOfOtherReservation() throws Exception {
+        long performance = newPerformance();
+        long[] seats = addSeats(performance, 4);
+        long original = reserve(alice, performance, seats);
+        assertThat(status(submit(giftSeats(alice, original, "바다", seats[2], seats[3])))).isEqualTo(204);
+        long split = latestReservationOf(bada);
+        long paymentId = payments.paymentIdOfReservation(original);
+        String paymentKey = paymentKeyOf(original);
+        toss.clearCalls();
+
+        toss.cancels().declineNext();
+        FakeTossPayments.Pause pause = toss.cancels().pauseNext();
+        Future<MvcResult> declined = submit(cancel(bada, split));
+        assertThat(pause.awaitEntered(WAIT)).as("바다의 취소가 토스 일부 취소에서 멈춤").isTrue();
+        Future<MvcResult> other = submit(cancel(alice, original));
+        Observed observed = locks.awaitLockWaitersOrDone(1, WAIT, other);
+        pause.resume();
+
+        assertThat(observed).as("A의 취소는 결제 행을 기다린다").isEqualTo(Observed.WAITING_FOR_LOCK);
+        assertThat(status(declined)).isEqualTo(402);
+        assertThat(code(declined)).isEqualTo("REFUND_FAILED");
+        assertThat(status(other)).isEqualTo(204);
+        assertThat(payments.reservationStatus(split)).isEqualTo("CONFIRMED");
+        assertThat(payments.reservationStatus(original)).isEqualTo("CANCELED");
+        assertThat(payments.paymentStatusOfReservation(original)).as("바다의 예매가 남음").isEqualTo("SUCCEEDED");
+        assertThat(toss.balance(paymentKey)).isEqualTo(2L * PRICE);
+        assertThat(holds.seatStatus(seats[2])).isEqualTo("SOLD");
+
+        assertThat(status(submit(cancel(bada, split)))).isEqualTo(204);
+        assertThat(toss.cancels().requests()).extracting(r -> r.idempotencyKey()).containsExactly(
+                "cancel-" + paymentId + "-r" + split, "cancel-" + paymentId, "cancel-" + paymentId + "-r" + split + "-2");
+        assertThat(toss.balance(paymentKey)).isZero();
         assertThat(payments.paymentStatusOfReservation(original)).isEqualTo("REFUNDED");
     }
 
