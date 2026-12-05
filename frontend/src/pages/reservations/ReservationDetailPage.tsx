@@ -283,10 +283,6 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
   const alert = alertOf(cancellation, regift, notice);
 
   /**
-   * 선물 창이 닫힐 때 여는 버튼을 쓸 수 없으면 초점을 줄 곳(결정 0380). 거절 뒤 다시 불러오느라 새로 그린 '선물하기', 버튼 아래 안내 순서다.
-   * 나눠 선물 뒤에는 pendingFocus가 안내로 옮긴다.
-   */
-  /**
    * 거절 뒤 다시 불러오는 동안 선물 창을 닫으면 돌려줄 곳이 아직 없다. 불러온 뒤 새로 그린 '선물하기'(쓸 수 없으면 안내)에 초점을 둔다(결정 0683).
    */
   function closeGift() {
@@ -294,6 +290,10 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
     if (state.status === 'loading') pendingFocus.current = 'gift';
   }
 
+  /**
+   * 선물 창이 닫힐 때 여는 버튼을 쓸 수 없으면 초점을 줄 곳(결정 0380). 거절 뒤 다시 불러오느라 새로 그린 '선물하기', 버튼 아래 안내 순서다.
+   * 나눠 선물 뒤에는 pendingFocus가 안내로 옮긴다.
+   */
   function giftFocusFallback(): HTMLElement | null {
     for (const element of [giftButtonRef.current, alertRef.current]) {
       if (focusable(element)) return element;
