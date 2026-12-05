@@ -301,6 +301,127 @@ class ReservationSplitGiftApiTest extends IntegrationTest {
         createHold(alice, seat[7], seat[8]);
     }
 
+    @Test
+    @DisplayName("R2: 나눠 선물한 좌석만 받는 사람의 수에 들고 보낸 사람의 수에서 빠진다. 4석 예매에서 2석을 받은 바다는 3석 선점이 409·2석은 201, 2석을 보낸 A는 3석이 409·2석은 201이다")
+    void splitSeatsMoveBetweenHoldLimits() throws Exception {
+        long original = reserve(alice, seat[1], seat[2], seat[3], seat[4]);
+        mockMvc.perform(giftSeats(alice, original, "바다", seat[3], seat[4])).andExpect(status().isNoContent());
+
+        expectProblem(mockMvc.perform(hold(bada, performance, seat[5], seat[6], seat[7])), 409, "HOLD_LIMIT_EXCEEDED");
+        expectProblem(mockMvc.perform(hold(alice, performance, seat[5], seat[6], seat[7])), 409, "HOLD_LIMIT_EXCEEDED");
+        mockMvc.perform(hold(bada, performance, seat[5], seat[6])).andExpect(status().isCreated());
+        mockMvc.perform(hold(alice, performance, seat[7], seat[8])).andExpect(status().isCreated());
+    }
+
+    @Test
+    @DisplayName("R5: 나눠 선물한 뒤 같은 주문 번호로 다시 승인을 요청해도 토스를 부르지 않고 저장한 201(결제할 때의 예매·좌석·금액)을 그대로 주며, 예매가 새로 생기거나 바뀌지 않는다")
+    void storedConfirmResponseAfterSplit() throws Exception {
+        long holdId = createHold(alice, seat[1], seat[2], seat[3], seat[4]);
+        Order order = prepareOrder(alice, holdId);
+        String first = mockMvc.perform(PaymentRequests.confirm(order)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long original = com.jayway.jsonpath.JsonPath.<Number>read(first, "$.reservation.id").longValue();
+        mockMvc.perform(giftSeats(alice, original, "바다", seat[3], seat[4])).andExpect(status().isNoContent());
+        int reservationsBefore = payments.countReservations();
+        toss.clearCalls();
+
+        String again = mockMvc.perform(PaymentRequests.confirm(order)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+
+        assertThat(again).isEqualTo(first);
+        assertThat(com.jayway.jsonpath.JsonPath.<Number>read(again, "$.reservation.amount").longValue()).isEqualTo(4 * PRICE);
+        assertThat(toss.confirms().callCount()).isZero();
+        assertThat(payments.countReservations()).isEqualTo(reservationsBefore);
+        assertThat(payments.reservationSeatIds(original)).containsExactly(seat[1], seat[2]);
+    }
+
+    @Test
+    @DisplayName("R7·R10: 시작 1초 전과 취소 마감 시각에는 나눠 선물할 수 있고, 시작 시각에는 409 PERFORMANCE_STARTED이며 예매는 그대로이고 토스를 부르지 않는다")
+    void splitGiftAroundStart() throws Exception {
+        long original = reserve(alice, seat[1], seat[2], seat[3], seat[4]);
+        clock.setInstant(DEADLINE);
+        mockMvc.perform(giftSeats(alice, original, "바다", seat[4])).andExpect(status().isNoContent());
+        clock.setInstant(STARTS_AT.minusSeconds(1));
+        mockMvc.perform(giftSeats(alice, original, "캐롤", seat[3])).andExpect(status().isNoContent());
+        toss.clearCalls();
+
+        clock.setInstant(STARTS_AT);
+        expectProblem(mockMvc.perform(giftSeats(alice, original, "캐롤", seat[2])), 409, "PERFORMANCE_STARTED");
+        expectProblem(mockMvc.perform(cancelSeats(alice, original, seat[1], seat[2])), 409, "PERFORMANCE_STARTED");
+        assertThat(payments.reservationSeatIds(original)).containsExactly(seat[1], seat[2]);
+        assertThat(payments.reservationStatus(original)).isEqualTo("CONFIRMED");
+        assertThat(toss.cancels().callCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("R10: 같은 사람에게 두 번 나눠 선물하면(A3, 그다음 A4) 받는 사람의 예매가 따로 둘이고, 결제한 시각이 같아 내 예매에는 id 내림차순(나중에 나뉜 예매가 앞)으로 나온다")
+    void twoSplitsToOneRecipientAreSeparate() throws Exception {
+        long original = reserve(alice, seat[1], seat[2], seat[3], seat[4]);
+        mockMvc.perform(giftSeats(alice, original, "바다", seat[3])).andExpect(status().isNoContent());
+        long first = onlyReservationOf(bada);
+        mockMvc.perform(giftSeats(alice, original, "바다", seat[4])).andExpect(status().isNoContent());
+
+        String body = mockMvc.perform(reservations(bada)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].seats[0].id", contains(asInt(seat[4]), asInt(seat[3]))))
+                .andExpect(jsonPath("$[*].amount", contains((int) PRICE, (int) PRICE)))
+                .andReturn().getResponse().getContentAsString();
+        List<Number> ids = com.jayway.jsonpath.JsonPath.read(body, "$[*].id");
+        assertThat(ids.get(1).longValue()).isEqualTo(first);
+        assertThat(ids.get(0).longValue()).isGreaterThan(first);
+        assertThat(payments.reservationNumber(ids.get(0).longValue())).isNotEqualTo(payments.reservationNumber(first));
+    }
+
+    @Test
+    @DisplayName("예매번호: 나눠 선물로 생긴 예매의 번호는 결제한 시각의 한국 날짜로 시작한다(15:00Z 1초 전에 결제하면 그날, 15:00Z에 결제하면 다음 날). 원래 예매의 번호는 그대로다")
+    void splitReservationNumberUsesPaymentDate() throws Exception {
+        clock.setInstant(Instant.parse("2026-12-01T14:59:59Z"));
+        long before = reserve(alice, seat[1], seat[2]);
+        clock.setInstant(Instant.parse("2026-12-01T15:00:00Z"));
+        long after = reserve(alice, seat[3], seat[4]);
+        clock.setInstant(Instant.parse("2026-12-05T03:00:00Z"));
+
+        mockMvc.perform(giftSeats(alice, before, "바다", seat[2])).andExpect(status().isNoContent());
+        mockMvc.perform(giftSeats(alice, after, "캐롤", seat[4])).andExpect(status().isNoContent());
+
+        assertThat(payments.reservationNumber(onlyReservationOf(bada))).startsWith("2026-1201-");
+        assertThat(payments.reservationNumber(onlyReservationOf(carol))).startsWith("2026-1202-");
+        assertThat(payments.reservationNumber(before)).startsWith("2026-1201-");
+        assertThat(payments.reservationNumber(after)).startsWith("2026-1202-");
+        assertThat(payments.reservationNumbers()).doesNotHaveDuplicates();
+    }
+
+    @Test
+    @DisplayName("R9: 토스에서 이미 남은 금액이 0인 결제(다른 곳에서 전액 취소됨)의 예매 취소는 토스가 '이미 취소된 결제'로 답해 환불 승인(204)이다")
+    void alreadyCanceledInTossIsApprovedForSplit() throws Exception {
+        long original = reserve(alice, seat[1], seat[2], seat[3], seat[4]);
+        mockMvc.perform(giftSeats(alice, original, "바다", seat[3], seat[4])).andExpect(status().isNoContent());
+        String paymentKey = paymentKeyOf(original);
+        toss.cancel(new CancelRequest(paymentKey, "다른 곳에서 취소", "external-1"));
+        toss.clearCalls();
+        clock.setInstant(AT_18);
+
+        mockMvc.perform(cancel(alice, original)).andExpect(status().isNoContent());
+        assertThat(toss.cancelOutcomes()).extracting(CancelOutcome::code).containsExactly("ALREADY_CANCELED_PAYMENT");
+        assertThat(payments.reservationStatus(original)).isEqualTo("CANCELED");
+        assertThat(payments.paymentStatusOfReservation(original)).isEqualTo("SUCCEEDED");
+    }
+
+    @Test
+    @DisplayName("R9: 토스에 남은 금액보다 큰 일부 취소는 토스가 거절해(NOT_CANCELABLE_AMOUNT) 402 REFUND_FAILED이고 예매·좌석은 그대로라, 한 결제의 환불 합계가 결제 금액을 넘지 않는다")
+    void partialCancelOverBalanceIsRefundFailed() throws Exception {
+        long original = reserve(alice, seat[1], seat[2], seat[3], seat[4]);
+        mockMvc.perform(giftSeats(alice, original, "바다", seat[3], seat[4])).andExpect(status().isNoContent());
+        long split = onlyReservationOf(bada);
+        String paymentKey = paymentKeyOf(original);
+        toss.cancel(new CancelRequest(paymentKey, "다른 곳에서 일부 취소", "external-1", 3 * PRICE));
+        toss.clearCalls();
+        clock.setInstant(AT_18);
+
+        expectProblem(mockMvc.perform(cancel(bada, split)), 402, "REFUND_FAILED");
+        assertThat(toss.cancelOutcomes()).extracting(CancelOutcome::code).containsExactly("NOT_CANCELABLE_AMOUNT");
+        assertThat(toss.balance(paymentKey)).isEqualTo(PRICE);
+        assertThat(payments.reservationStatus(split)).isEqualTo("CONFIRMED");
+        assertThat(holds.seatStatus(seat[3])).isEqualTo("SOLD");
+    }
+
     @ParameterizedTest(name = "seatIds {0}")
     @ValueSource(strings = {"[]", "[1,2,3,4,5]", "[0]", "[-1]", "[1,1]", "[1.5]", "[\"1\"]", "[null]", "1", "\"x\"", "{}"})
     @DisplayName("R10: seatIds가 배열이 아니거나 비었거나 5개 이상이거나 양의 정수가 아닌 값·같은 값이 있으면 선물·취소 모두 400 INVALID_INPUT이다")

@@ -259,6 +259,20 @@ class AdmissionHoldApiTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("R13: 나눠 선물과 좌석 목록(seatIds)을 담은 예매 취소도 입장을 확인하지 않는다(입장하지 않은 사용자도 된다, #166)")
+    void splitGiftAndCancelWithSeatsDoNotNeedAdmission() throws Exception {
+        expectQueue(enter(alice, performance), "ADMITTED 0");
+        long held = createHold(alice, a1, a2, a3);
+        MvcResult paid = prepareAndConfirm(alice, held).andExpect(status().isCreated()).andReturn();
+        long reservation = PaymentRequests.reservationId(paid);
+        expectNotInLine(alice);
+
+        mockMvc.perform(ReservationRequests.giftSeats(alice, reservation, "밥이", a3)).andExpect(status().isNoContent());
+        mockMvc.perform(ReservationRequests.cancelSeats(alice, reservation, a1, a2)).andExpect(status().isNoContent());
+        expectRejected(alice, "ADMISSION_REQUIRED");
+    }
+
+    @Test
     @DisplayName("R12: 입장한 A의 결제가 승인(201)되면 입장이 반납되고 C의 다음 순서 확인이 ADMITTED, D의 ahead가 0이다")
     void paymentReleasesAdmission() throws Exception {
         expectQueue(enter(alice, performance), "ADMITTED 0");
