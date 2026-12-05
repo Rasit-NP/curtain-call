@@ -534,6 +534,35 @@ PIT는 컴파일된 바이트코드만 바꾼다. 다음은 바이트코드 밖(
 - 다시 리뷰 뒤 고침(#156): 결제 뒤 반납의 범위 만들기를 예외 잡기 안으로 옮긴 뒤(`da926e8`, 결정 0633) 다시 쟀다. 변이 620개 중 606개 감지(시간 초과 4), **98%(97.7)**, 줄 커버리지 98%(941/959), 테스트 4,603개.
   `QueueService`·`HoldService`의 변이는 모두 감지했고 새로 살아남은 변이는 없다. 살아남은 11개는 #147과 같은 자리와 위의 두 동등 변이(`QueueScope.timeToCleanup:24`, `CurrentUserIds.from:20`, 이번에는 살아남음)다.
 
+## 좌석 골라 선물하기(#166, 2026-12-05)
+
+나눠 선물·일부 취소는 이미 대상인 `Reservation`·`ReservationCancelService`·`ReservationGiftService`·`Payment`·`PaymentService`·`TossPaymentsClient`에 들어가 새 대상 클래스는 없다(30개 그대로, [결정 0673](decisions/0673-gift-seats-backend-test-methods.md)).
+연산자·스레드·기준(93%)은 그대로다. 이 Mac에서 `./scripts/verify.sh mutation`으로 쟀다(첫 측정은 커밋 `a8be29a`, 보강 후는 `ae33fa5`).
+
+| | 대기열(마지막, #156) | 첫 측정(#166) | 보강 후(#166) |
+|---|---|---|---|
+| 변이 | 620 | 731 | 726 |
+| 감지(시간 초과·실행 오류 포함) | 606(시간 초과 4) | 708(시간 초과 4) | 712(시간 초과 4, 실행 오류 19) |
+| 살아남음 | 11 | 15 | 12 |
+| 덮이지 않음 | 3 | 8 | 2 |
+| 점수 | 98%(97.7) | 97%(96.9) | 98%(98.1) |
+| 테스트 강도 | 98% | - | 98% |
+| 줄 커버리지(대상 클래스) | 98%(941/959) | - | 98%(1036/1054) |
+| PIT가 돌린 테스트 수 | 4,603 | - | 5,411(변이당 7.45) |
+| 실행 시간(PIT 전체) | - | - | 23분 45초(분석 20분 58초) |
+
+- 첫 측정에서 이 Issue가 바꾼 클래스에 새로 남은 변이를 분류해 고쳤다(결정 0204의 갈래).
+  - 테스트 빈틈 2개: 통째 선물(좌석 목록에 모든 좌석)을 같은 좌석으로 다시 보내는 분기(`ReservationGiftService.isAlreadyGiftedTo`, 덮이지 않음 3개·살아남음 1개),
+    직전 판 예매를 취소할 때 결제를 잇는 호출(`ReservationCancelService`의 `linkPayment`, 지워도 결제는 COALESCE로 찾아져 통과). `ReservationSplitGiftApiTest`에 테스트와 확인을 더했다.
+  - 겹친 검사 1개: `Reservation.unitPrice`의 '좌석이 비었는지'(`splitOff`가 먼저 둘 이상임을 확인한다). 지웠다.
+  - 일어날 수 없는 상태의 예외 3개(덮이지 않음): 예매의 결제가 없을 때 메시지를 만드는 람다(FK가 막는다). `orElseThrow()`로 바꿨다(#147의 정리와 같다). 위 #32도 이것으로 없어졌다.
+- 보강 후 새로 남은 변이는 1개다: `ReservationCancelService.cancel:97`의 `isCanceled() ? List.of() : 좌석 잠금`을 늘 잠그게 바꾼 변이.
+  취소한 예매는 그 줄 뒤 늘 409(시작함 또는 좌석 바뀜)로 끝나 결과가 같은 동등 변이다. 다른 사람이 산 좌석의 잠금을 기다리지 않으려고 남긴다.
+- 보강 후 측정의 실행 오류(RUN_ERROR) 19개는 모두 `ReservationCancelService`이고, 같은 때 시간 초과로 끝난 PIT 작업 프로세스(minion)와 함께 돌던 변이다. 첫 측정에서는 모두 죽었다.
+  그 클래스만 대상으로 다시 재어(대상 목록을 잠시 바꿔 `./gradlew pitest`, 커밋하지 않음) 변이 43개 중 42개를 감지했고(시간 초과 1), 실행 오류는 없었으며 남은 것은 위 동등 변이 하나다.
+- 그 밖에 남은 변이는 대기열(#156)과 같은 자리다(`TossPaymentsClient` 1개, `Seat` 2개, `SignupService`, `CurrentUserIds`, `QueueScope`, `SecurityConfig` 4개, `HoldRepository`, 덮이지 않음 `Seat`·`SignupService`).
+- 시간 초과 4개는 좌석 알림(NOTIFY) 호출을 지운 변이 등으로 통합 테스트가 오지 않는 알림을 기다린다(#120과 같다).
+
 ## 다시 잴 때(7단계)
 
 1. `main`에서 수동 실행 워크플로 `Mutation`을 돌린다(Actions 화면, 또는 `gh workflow run mutation.yml --ref main`). 로컬에서는 `./scripts/verify.sh mutation`.
