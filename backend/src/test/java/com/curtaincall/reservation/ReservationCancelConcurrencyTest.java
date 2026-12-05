@@ -95,7 +95,7 @@ class ReservationCancelConcurrencyTest extends IntegrationTest {
             long performance = newPerformance(round);
             long[] seats = addSeats(performance, 2);
             long reservation = reserve(alice, performance, seats);
-            toss.reset();
+            toss.clearCalls();
 
             // 요청 빌더는 스레드마다 따로 만든다(MockMvc의 요청 빌더는 여러 스레드가 함께 쓰면 안 된다).
             List<Future<MvcResult>> results = submitTogether(

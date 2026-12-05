@@ -68,12 +68,29 @@ class PaymentTest {
     void approve() {
         Payment payment = ready();
 
-        payment.approve("tgen_key", 5L, AT.plusSeconds(60));
+        payment.approve("tgen_key", 5L, AT.plusSeconds(60), null);
 
         assertThat(payment.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
         assertThat(payment.tossPaymentKey()).contains("tgen_key");
         assertThat(payment.getApprovedAt()).isEqualTo(AT.plusSeconds(60));
         assertThat(payment.getReservationId()).isEqualTo(5L);
+    }
+
+    @Test
+    @DisplayName("R10: 승인 응답의 일부 취소 가능 여부가 false인 결제만 나눠 선물할 수 없고, true·응답에 없음(null)·예전 결제는 나눌 수 있다")
+    void splittableFollowsPartialCancelable() {
+        Payment notPartial = ready();
+        notPartial.approve("tgen_key", 5L, AT, false);
+        assertThat(notPartial.isSplittable()).isFalse();
+
+        Payment partial = ready();
+        partial.approve("tgen_key", 5L, AT, true);
+        assertThat(partial.isSplittable()).isTrue();
+
+        Payment unknown = ready();
+        unknown.approve("tgen_key", 5L, AT, null);
+        assertThat(unknown.isSplittable()).isTrue();
+        assertThat(ready().isSplittable()).isTrue();
     }
 
     @Test
@@ -95,7 +112,7 @@ class PaymentTest {
     @DisplayName("READY가 아닌 주문은 승인·거절·닫기를 할 수 없다(한 주문은 한 번만 정해진다)")
     void onlyReadyOrderMoves() {
         Payment approved = ready();
-        approved.approve("tgen_key", 5L, AT);
+        approved.approve("tgen_key", 5L, AT, null);
         Payment failed = ready();
         failed.fail();
         Payment closed = ready();
@@ -103,7 +120,7 @@ class PaymentTest {
 
         for (Payment payment : new Payment[] {approved, failed, closed}) {
             PaymentStatus before = payment.getStatus();
-            assertThatThrownBy(() -> payment.approve("other", 6L, AT)).as("%s 승인", before).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> payment.approve("other", 6L, AT, null)).as("%s 승인", before).isInstanceOf(IllegalStateException.class);
             assertThatThrownBy(payment::fail).as("%s 거절", before).isInstanceOf(IllegalStateException.class);
             assertThatThrownBy(payment::close).as("%s 닫기", before).isInstanceOf(IllegalStateException.class);
             assertThat(payment.getStatus()).isEqualTo(before);
@@ -116,7 +133,7 @@ class PaymentTest {
     @DisplayName("R9: 승인된 결제(SUCCEEDED)를 환불하면 REFUNDED가 되고 결제 키·예매·금액은 그대로다")
     void refundMakesSucceededPaymentRefunded() {
         Payment payment = ready();
-        payment.approve("tgen_key", 5L, AT);
+        payment.approve("tgen_key", 5L, AT, null);
 
         payment.refund();
 
@@ -135,7 +152,7 @@ class PaymentTest {
         Payment closed = ready();
         closed.close();
         Payment refunded = ready();
-        refunded.approve("tgen_key", 5L, AT);
+        refunded.approve("tgen_key", 5L, AT, null);
         refunded.refund();
 
         for (Payment payment : new Payment[] {readyPayment, failed, closed, refunded}) {
