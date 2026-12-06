@@ -13,10 +13,10 @@ k6는 실행마다 띄운 실제 서버(e2e 프로필, 임시 PostgreSQL)에 HTT
 |---|---|---|
 | 명령 | `./scripts/verify.sh load` | `./scripts/verify.sh load-full`, 수동 실행 워크플로 `Load` |
 | 언제 | 전체 검증(`./scripts/verify.sh`)과 PR CI마다(E2E 뒤) | 사람이 수동으로(로드맵 7단계 재측정 포함) |
-| 시나리오 | `load/check.js`: R1·R5·R8·R9·R10·R12·R13 동시 요청 라운드 | `load/full.js`: 데우기 → 매진 경쟁 → 선점·해제 반복 → 끝난 뒤 정합성 |
+| 시나리오 | `load/check.js`: R1·R5·R8·R9·R10·R12·R13·R15 동시 요청 라운드 | `load/full.js`: 데우기 → 매진 경쟁 → 선점·해제 반복 → 끝난 뒤 정합성 |
 | 실패 기준 | 라운드마다 규칙의 결과와 DB 최종 상태, 5xx 0건 | 5xx 0건, 정해지지 않은 응답 0건, 끝난 뒤 불일치 0건, 같은 키 재결제 불일치 0건 |
 | 지연 시간 | 기록만(k6 요약) | 기록만(`load/results/full-report.md`) |
-| 결정 | [0310](decisions/0310-k6-runner.md), [0311](decisions/0311-load-pr-check.md), [0373](decisions/0373-r9-cancel-impl.md)(R9), [0411](decisions/0411-r10-gift-impl.md)(R10), [0672](decisions/0672-k6-split-gift-rounds.md)(나눠 선물) | [0310](decisions/0310-k6-runner.md), [0312](decisions/0312-load-full-when-to-run.md), [0313](decisions/0313-load-full-scenario.md) |
+| 결정 | [0310](decisions/0310-k6-runner.md), [0311](decisions/0311-load-pr-check.md), [0373](decisions/0373-r9-cancel-impl.md)(R9), [0411](decisions/0411-r10-gift-impl.md)(R10), [0672](decisions/0672-k6-split-gift-rounds.md)(나눠 선물), [0711](decisions/0711-k6-check-in-round-design.md)(R15) | [0310](decisions/0310-k6-runner.md), [0312](decisions/0312-load-full-when-to-run.md), [0313](decisions/0313-load-full-scenario.md) |
 
 지연 시간을 실패 기준으로 쓰지 않는 것은 사람이 정했다(Issue #91 '이미 정한 정책'). 공용 러너와 개인 기기의 지연 시간은 실행마다 흔들린다.
 
@@ -64,6 +64,7 @@ k6는 실행마다 띄운 실제 서버(e2e 프로필, 임시 PostgreSQL)에 HTT
 | R10 | 3 | 4석 예매의 같은 두 좌석을 서로 다른 받는 사람 5명에게 동시에 나눠 선물 | 204 1건, 나머지 4건 409 `RESERVATION_CHANGED`, 5xx 0건, 두 좌석은 이긴 받는 사람의 내 예매에만 있고 보낸 사람의 예매는 남은 두 좌석, 네 좌석 SOLD(Issue #166) |
 | R12 | 3 | 입장 인원이 작은 공연에 사용자 10명이 동시에 줄 서기 → 저마다 다른 좌석을 동시에 선점 → 입장한 사람이 하나씩 나가며(기다리는 사람들의 순서 확인과 함께) 3번 | 입장은 입장 인원만큼, 기다리는 사람의 순번 0부터 겹치지 않음, 선점은 입장한 사람만 201(나머지 409 `ADMISSION_REQUIRED`), 나갈 때마다 먼저 줄 선 사람 하나만 입장하고 남은 순번이 당겨짐, 끝의 입장 수 = 입장 인원(Issue #155) |
 | R13 | 3 | 줄을 서지 않은 사용자 20명이 동시에 선점(절반은 같은 좌석, 절반은 다른 좌석) | 모두 409 `ADMISSION_REQUIRED`, 좌석 AVAILABLE(Issue #155) |
+| R15 | 3 | 관객 한 명이 입장 처리 시험 회차의 좌석 하나를 예매하고, 직원이 그 입장 코드로 입장 처리 10건을 동시에 | 200 1건(그 예매번호와 좌석), 나머지 9건 409 `ALREADY_CHECKED_IN`이고 덧붙임 `checkedInAt`이 그 200의 시각, 따로 읽은 예매 상세의 `checkedInAt`도 그 시각(Issue #175) |
 
 - 대기열(#155, [결정 0622](decisions/0622-k6-queue.md)): 선점은 입장한 사용자만 할 수 있어(R13) 선점하는 라운드(R1·R5·R9·R10)의 사용자는 setup에서 줄을 서 입장한다.
   입장 인원은 API에 나오지 않으므로 공연을 고를 때 그 사용자들을 줄 세워 보아 모두 바로 입장하는 공연만 쓰고, R12는 줄이 생기는 공연을 찾아 그때의 입장 수를 입장 인원으로 쓴다. R1은 라운드마다 다시 줄을 서 입장해 있는지 본다.
@@ -75,6 +76,11 @@ k6는 실행마다 띄운 실제 서버(e2e 프로필, 임시 PostgreSQL)에 HTT
   R10 계정은 라운드마다 따로 만든다(받는 사람이 앞 라운드에서 받은 좌석이 4석 한도에 섞이지 않게). 받는 사람의 결제가 만료를 넘겨 끝나는 경우는 백엔드 동시성 테스트(`ReservationGiftConcurrencyTest`)가 본다.
 - 나눠 선물(#166, [결정 0672](decisions/0672-k6-split-gift-rounds.md)): 토스 일부 취소의 금액·횟수와 결제 상태(REFUNDED)는 HTTP로 볼 수 없어 백엔드 동시성 테스트(`ReservationSplitGiftConcurrencyTest`)가 본다.
   두 라운드의 계정도 라운드마다 따로 만들고, 공연은 R9 라운드처럼 시작까지 1시간보다 많이 남은 공연만 고른다.
+- 입장 처리(#175, [결정 0711](decisions/0711-k6-check-in-round-design.md)): 입장 가능 시간이 공연 당일이라 e2e 프로필의 입장 처리 시험 회차(오늘 한국 23:59)를 쓴다. setup 맨 앞에서 얻고,
+  시작까지 10분보다 짧게 남았으면(한국 23:49~23:59) 그 날이 끝난 0시 5초까지 기다린 뒤 다음 날의 시험 회차를 다시 얻는다(가장 오래 10분 5초, `setupTimeout` 15분).
+  다른 라운드는 이 회차를 고르지 않는다. 기다리는 동안 setup에서 입장시킨 다른 라운드 사용자의 입장(5분)이 끝나지 않게 맨 앞에서 얻는다.
+  직원은 시드 계정 `staff.demo` 하나다(직원은 마이그레이션으로만 만든다). 같은 계정의 동시 요청이어도 겨루는 자원은 예매 행이다.
+  기다림 때문에 그 시각에 시작한 CI의 검증이 길어질 수 있어 CI·CD의 verify 단계 시간 제한을 15분에서 25분으로, 잡을 20분에서 30분으로 늘렸다(사람이 정함).
 
 ### 되돌림 확인(2026-11-29, 이 Mac)
 
@@ -85,6 +91,9 @@ k6는 실행마다 띄운 실제 서버(e2e 프로필, 임시 PostgreSQL)에 HTT
 | R12·R13(#155, 2026-12-03): 선점의 입장 확인(`HoldService`의 `queueService.requireAdmission`)을 뺌 | R12 3라운드·R13 3라운드 모두 실패. R13은 줄을 서지 않은 20명 중 11명이 201(같은 좌석은 1명), R12는 기다리는 사람의 선점도 201. R1·R5·R8·R9·R10은 그대로 통과 |
 | R10(#166, 2026-12-05): 나눠 선물의 이미 나간 좌석 검사(`ReservationGiftService`의 고른 좌석 ⊂ 지금 좌석)를 뺌 | 같은 좌석 나눠 선물 3라운드 모두 실패. 라운드마다 204×2, 404×3: 두 번째 선물이 고른 좌석 수와 남은 좌석 수가 같아 남은 예매를 통째로 넘겼다. 다른 라운드는 그대로 통과 |
 | R9(#166, 2026-12-05): 취소의 결제 행 잠금(`ReservationCancelService`의 `paymentRepository.lockById`)을 일반 조회로 바꿈 | k6는 통과(검사 171개). 결함(결제가 REFUNDED가 되지 않음, 거절 뒤 키 겹침)은 HTTP로 보이지 않아 백엔드 동시성 테스트 4개가 실패로 잡는다(결정 0672) |
+
+| R15(#175, 2026-12-07): 입장 처리의 예매 행 잠금(`CheckInService`의 `reservationRepository.lockById`)을 일반 조회로 바꿈 | R15 3라운드 모두 실패. 라운드마다 200이 8·3·4건이었다(잠그지 않아 여럿이 입장 전으로 읽고 함께 기록) |
+| R15(#175, 2026-12-07): 입장 기록(`Reservation.checkIn` 호출)을 뺌 | R15 3라운드 모두 실패. 라운드마다 200×10, 예매 상세의 checkedInAt은 null |
 
 결제 행 잠금을 뺀 경우를 빼고는 k6 종료 코드 99로 `verify.sh load`가 실패했고, 원래대로 돌린 뒤 통과했다.
 
