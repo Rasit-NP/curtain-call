@@ -70,7 +70,7 @@ class ReservationDetailApiTest extends IntegrationTest {
 
     @Test
     @DisplayName("예매 상세의 모양은 ReservationDetail이다: 예매번호, PerformanceSummary(posterUrl 포함), row·number 오름차순의 SeatRef, amount, reservedAt, "
-            + "cancellation, 그 공연의 모든 좌석 위치(seatMap, 상태 없음, 좌석 순서), giftedBy(선물받은 예매가 아니면 null이고 항목은 늘 있다, #110), splittable(#166)")
+            + "cancellation, 그 공연의 모든 좌석 위치(seatMap, 상태 없음, 좌석 순서), giftedBy(선물받은 예매가 아니면 null이고 항목은 늘 있다, #110), splittable(#166), entryCode·checkedInAt(#173)")
     void detailShape() throws Exception {
         clock.setInstant(Instant.parse("2026-12-01T10:03:00Z"));
         long reservation = reserve(alice, b1, a2);
@@ -80,8 +80,11 @@ class ReservationDetailApiTest extends IntegrationTest {
 
         mockMvc.perform(detail(alice, reservation))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.*", hasSize(10)))
+                .andExpect(jsonPath("$.*", hasSize(12)))
                 .andExpect(jsonPath("$.splittable").value(true))
+                .andExpect(jsonPath("$.entryCode", matchesPattern("CC1-[0-9A-F]{32}")))
+                .andExpect(jsonPath("$", hasKey("checkedInAt")))
+                .andExpect(jsonPath("$.checkedInAt").value(nullValue()))
                 .andExpect(jsonPath("$", hasKey("giftedBy")))
                 .andExpect(jsonPath("$.giftedBy").value(nullValue()))
                 .andExpect(jsonPath("$.id").value(reservation))
@@ -153,9 +156,9 @@ class ReservationDetailApiTest extends IntegrationTest {
         assertThat(payments.reservationNumber(other)).matches("2026-1202-\\d{4}-\\d{4}");
         assertThat(payments.reservationNumbers()).doesNotHaveDuplicates().allMatch(number -> number.matches(NUMBER_FORMAT));
         mockMvc.perform(detail(alice, at)).andExpect(jsonPath("$.reservationNumber").value(payments.reservationNumber(at)));
-        // 결제 응답(Reservation)과 내 예매(MyReservation = Reservation + giftedBy)에는 예매번호를 넣지 않는다(이미 저장된 멱등 응답과 모양이 같아야 한다, spec 5).
+        // 결제 응답(Reservation)과 내 예매(MyReservation = Reservation + giftedBy·splittable·checkedInAt)에는 예매번호를 넣지 않는다(이미 저장된 멱등 응답과 모양이 같아야 한다, spec 5).
         mockMvc.perform(reservations(alice))
-                .andExpect(jsonPath("$[0].*", hasSize(7)))
+                .andExpect(jsonPath("$[0].*", hasSize(8)))
                 .andExpect(jsonPath("$[0].reservationNumber").doesNotExist());
     }
 

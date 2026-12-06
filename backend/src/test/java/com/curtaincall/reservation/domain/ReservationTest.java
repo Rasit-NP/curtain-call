@@ -279,6 +279,44 @@ class ReservationTest {
         assertThatThrownBy(original::splitCancelIdempotencyKey).isInstanceOf(IllegalStateException.class);
     }
 
+    @Test
+    @DisplayName("R15: 입장 처리하면 입장 시각과 처리한 직원을 남기고 입장한 예매가 된다. 다시 입장 처리하거나 취소한 예매를 입장 처리하면 예외다")
+    void checkInRecordsTimeAndStaff() throws Exception {
+        Reservation reservation = saved(reservation(5L, List.of(101L, 102L)), 50L);
+        assertThat(reservation.isCheckedIn()).isFalse();
+        assertThat(reservation.getCheckedInAt()).isNull();
+        Instant at = CREATED_AT.plusSeconds(3600);
+
+        reservation.checkIn(77L, at);
+
+        assertThat(reservation.isCheckedIn()).isTrue();
+        assertThat(reservation.getCheckedInAt()).isEqualTo(at);
+        assertThat(reservation.getCheckedInByUserId()).isEqualTo(77L);
+        assertThatThrownBy(() -> reservation.checkIn(78L, at.plusSeconds(1))).isInstanceOf(IllegalStateException.class);
+        assertThat(reservation.getCheckedInAt()).isEqualTo(at);
+        assertThat(reservation.getCheckedInByUserId()).isEqualTo(77L);
+
+        Reservation canceled = saved(reservation(6L, List.of(103L)), 51L);
+        canceled.cancel(at);
+        assertThatThrownBy(() -> canceled.checkIn(77L, at)).isInstanceOf(IllegalStateException.class);
+        assertThat(canceled.isCheckedIn()).isFalse();
+    }
+
+    @Test
+    @DisplayName("R9·R10·R15: 입장한 예매는 취소·통째 선물·나눠 선물하지 않는다(예외, 예매는 그대로)")
+    void checkedInReservationCannotBeCanceledOrGifted() throws Exception {
+        Reservation reservation = saved(reservation(5L, List.of(101L, 102L)), 50L);
+        reservation.checkIn(77L, CREATED_AT.plusSeconds(3600));
+
+        assertThatThrownBy(() -> reservation.cancel(CREATED_AT.plusSeconds(3601))).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> reservation.giftTo(8L, CREATED_AT.plusSeconds(3601))).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> reservation.splitOff(Set.of(102L), 8L, CREATED_AT.plusSeconds(3601), "2026-1201-1111-2222"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(reservation.isCanceled()).isFalse();
+        assertThat(reservation.getUserId()).isEqualTo(7L);
+        assertThat(reservation.getSeatIds()).containsExactlyInAnyOrder(101L, 102L);
+    }
+
     /** 저장된 예매처럼 id를 넣는다(나눠 선물로 생긴 예매는 원래 예매의 id를 가리킨다). */
     private static Reservation saved(Reservation reservation, long id) throws Exception {
         set(reservation, "id", id);

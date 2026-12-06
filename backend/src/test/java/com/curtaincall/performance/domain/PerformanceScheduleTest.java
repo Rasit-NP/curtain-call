@@ -150,6 +150,39 @@ class PerformanceScheduleTest {
         assertThat(PerformanceSchedule.plan(NOW, List.of())).isEmpty();
     }
 
+    @Test
+    @DisplayName("입장 처리 시험 회차(spec 6.9)는 지금의 한국 날짜 23:59에 id가 가장 작은 공연장(목록의 첫 공연장)에 공연 주기 생성과 같은 작품·가격으로 만든다")
+    void checkInTrialIsTodayAt2359() {
+        List<PlannedPerformance> plan = PerformanceSchedule.plan(NOW, VENUES);
+        PlannedPerformance trial = PerformanceSchedule.checkInTrial(NOW, List.of(3L, 7L, 11L));
+
+        assertThat(trial.venueId()).isEqualTo(3L);
+        assertThat(trial.startsAt()).isEqualTo(Instant.parse("2026-12-01T14:59:00Z"));
+        assertThat(plan).anySatisfy(show -> {
+            assertThat(show.title()).isEqualTo(trial.title());
+            assertThat(show.price()).isEqualTo(trial.price());
+            assertThat(show.posterUrl()).isEqualTo(trial.posterUrl());
+            assertThat(show.admissionCapacity()).isEqualTo(trial.admissionCapacity());
+        });
+    }
+
+    @Test
+    @DisplayName("입장 처리 시험 회차의 날짜는 UTC 날짜가 아니라 한국 날짜다(한국 0시 5분 = UTC 전날 15시 5분이면 한국 날짜의 23:59)")
+    void checkInTrialUsesKoreanDate() {
+        Instant justAfterKoreanMidnight = Instant.parse("2026-12-01T15:05:00Z");
+        assertThat(PerformanceSchedule.checkInTrial(justAfterKoreanMidnight, List.of(3L)).startsAt())
+                .isEqualTo(Instant.parse("2026-12-02T14:59:00Z"));
+        assertThat(PerformanceSchedule.checkInTrial(Instant.parse("2026-12-01T14:58:59Z"), List.of(3L)).startsAt())
+                .isEqualTo(Instant.parse("2026-12-01T14:59:00Z"));
+    }
+
+    @Test
+    @DisplayName("공연장이 없으면 입장 처리 시험 회차를 만들 수 없다")
+    void checkInTrialNeedsVenue() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> PerformanceSchedule.checkInTrial(NOW, List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     private static Set<String> titlesOf(List<PlannedPerformance> plan, long venueId) {
         return plan.stream().filter(show -> show.venueId() == venueId).map(PlannedPerformance::title).collect(toSet());
     }
