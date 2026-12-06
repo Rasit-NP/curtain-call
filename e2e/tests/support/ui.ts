@@ -10,12 +10,12 @@ import type { ChosenPerformance, Seat } from './api';
 export type SeatState = '선택 가능' | '선택됨' | '선택 불가';
 
 /** 좌석 표시 이름(spec 2.1): {row}{number}, 예: A3 */
-export function seatName(seat: Seat): string {
+export function seatName(seat: Pick<Seat, 'row' | 'number'>): string {
   return `${seat.row}${seat.number}`;
 }
 
 /** 좌석을 표시 이름으로 쉼표로 이은 것(spec 7.3·7.4의 '좌석 A1, A2'). seats는 좌석 순서여야 한다. */
-export function seatList(seats: Seat[]): string {
+export function seatList(seats: Pick<Seat, 'row' | 'number'>[]): string {
   return seats.map(seatName).join(', ');
 }
 
@@ -24,7 +24,7 @@ export function seatList(seats: Seat[]): string {
  * 끝 숫자가 0·1·3·6·7·8이면 '을'(일, 삼, 십…), 2·4·5·9면 '를'(이, 사, 오, 구)이다. 예: `A1, A3을`, `A3, A4를`, `B10을`.
  * 화면의 함수를 가져오지 않고 명세의 규칙으로 따로 만든다(화면이 틀리면 E2E가 잡게).
  */
-export function seatListWithObjectParticle(seats: Seat[]): string {
+export function seatListWithObjectParticle(seats: Pick<Seat, 'row' | 'number'>[]): string {
   const lastDigit = seats[seats.length - 1].number % 10;
   return `${seatList(seats)}${[0, 1, 3, 6, 7, 8].includes(lastDigit) ? '을' : '를'}`;
 }

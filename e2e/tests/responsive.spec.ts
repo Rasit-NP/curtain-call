@@ -7,6 +7,7 @@ import {
   joinQueue,
   leaveQueue,
   listPerformances,
+  listMyReservations,
   listWorks,
   reserveSeats,
   resetData,
@@ -500,7 +501,8 @@ test("360px 폭: 선물 창의 두 단계(좌석 버튼 4개, 내게 남는 좌�
     expect(await overflowing(notice), `내 예매(${venue}): 화면 폭을 넘거나 글자가 넘친 선물 안내`).toEqual([]);
   }
 
-  // 받는 사람: 내 예매(꼬리표가 있는 카드가 공연장 수만큼) → 공연장마다 예매 상세(꼬리표가 있는 티켓 카드, 다시 선물 안내, 아래 안내 네 줄) → 확인 창(환불받는 사람)
+  // 받는 사람: 내 예매(꼬리표가 있는 카드가 공연장마다 둘) → 받은 예매마다(공연장마다 나눠 받은 3석과 통째로 받은 1석) 예매 상세(꼬리표가 있는 티켓 카드, 다시 선물 안내, 아래 안내 네 줄)
+  // → 확인 창(환불받는 사람). 좌석 줄이 가장 긴 3석 티켓 카드도 재려고 받은 예매를 모두 연다(Issue #170 리뷰).
   await logOut(page);
   await logIn(page, recipient);
   await page.goto('/reservations');
@@ -517,13 +519,20 @@ test("360px 폭: 선물 창의 두 단계(좌석 버튼 4개, 내게 남는 좌�
     expect(await clippedByAncestor(cardTags.nth(index)), `받는 사람의 내 예매: 잘린 꼬리표 ${index + 1}`).toBeNull();
   }
 
-  for (const { venue, id } of reservations) {
+  const received = await listMyReservations(request, recipient);
+  // 공연장마다 받은 예매는 3석(나눠 선물)과 1석(남은 1석 통째 선물) 둘이다.
+  expect(received.map((reservation) => reservation.seats.length).sort(), '받는 사람의 예매별 좌석 수').toEqual(
+    reservations.flatMap(() => [1, 3]).sort(),
+  );
+  for (const { id, seats } of received) {
     const detail = await getReservationDetail(request, recipient, id);
+    const venue = `${detail.performance.venue}, ${seats.length}석`;
     await page.goto(`/reservations/${id}`);
     const detailScreen = screenRegion(page, '예매 상세');
     const ticket = detailScreen.getByRole('article', { name: detail.performance.title, exact: true });
     const ticketTag = ticket.getByText(`${sender.nickname}님이 보낸 선물`, { exact: true });
     await expect(ticketTag).toBeVisible();
+    await expect(ticket.getByText(`좌석 ${seatList(seats)}`, { exact: true })).toBeVisible();
     await expect(detailScreen.getByRole('alert')).toHaveText('선물받은 예매는 다시 선물할 수 없습니다.');
     await expect(detailScreen.getByRole('listitem')).toHaveText(DETAIL_GUIDE);
     await expectNoHorizontalScroll(page, `받은 예매의 예매 상세(${venue})`);
