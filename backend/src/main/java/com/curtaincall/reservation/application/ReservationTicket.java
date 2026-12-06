@@ -14,6 +14,8 @@ import com.curtaincall.reservation.domain.Cancellation;
  * @param cancellation 응답을 만들 때의 서버 시각으로 판정한 취소 가능 여부(R9)
  * @param seatMap 그 공연의 모든 좌석(row, number 오름차순). 위치만 응답에 쓰고 상태는 쓰지 않는다
  * @param giftedBy 선물받은 예매(R10)면 보낸 사람의 지금 닉네임(저장한 대로), 아니면 null
+ * @param splittable 이 예매의 결제가 나눠 선물할 수 있는 결제인지(결정 0662의 1번). 선물받은 예매에도 결제의 값을 그대로 담는다
  */
-public record ReservationTicket(ReservationDetail reservation, Cancellation cancellation, List<Seat> seatMap, @Nullable String giftedBy) {
+public record ReservationTicket(ReservationDetail reservation, Cancellation cancellation, List<Seat> seatMap, @Nullable String giftedBy,
+        boolean splittable) {
 }

@@ -20,7 +20,7 @@ describe('내 예매 API', () => {
   it('R6: GET /api/reservations에 저장된 토큰을 Bearer로 붙여 내 예매를 받은 순서대로 돌려준다', async () => {
     saveAccessToken('token-1');
     // 선물받은 예매(R10)는 giftedBy에 보낸 사람의 닉네임이 있다(spec 6.8).
-    const reservations = [aMyReservation({ id: 2, giftedBy: '커튼콜관객' }), aMyReservation({ id: 1, giftedBy: null })];
+    const reservations = [aMyReservation({ id: 2, giftedBy: '커튼콜관객' }), aMyReservation({ id: 1, giftedBy: null, splittable: false })];
     let authorization: string | null = 'not-called';
     server.use(
       http.get(RESERVATIONS_PATH, ({ request }) => {
@@ -37,7 +37,7 @@ describe('내 예매 API', () => {
 describe('예매 상세 API', () => {
   it('R6: GET /api/reservations/{id}에 저장된 토큰을 Bearer로 붙여 예매 상세를 받은 그대로 돌려준다', async () => {
     saveAccessToken('token-1');
-    const detail = aReservationDetail({ id: 5, cancellation: 'ON_SITE', giftedBy: '커튼콜관객' });
+    const detail = aReservationDetail({ id: 5, cancellation: 'ON_SITE', giftedBy: '커튼콜관객', splittable: false });
     let authorization: string | null = 'not-called';
     server.use(
       http.get(RESERVATION_PATH, ({ request }) => {
@@ -73,7 +73,7 @@ describe('예매 상세 API', () => {
 });
 
 describe('예매 취소 API', () => {
-  it('R6: POST /api/reservations/{id}/cancel을 본문 없이 저장된 토큰을 Bearer로 붙여 보내고, 204면 성공으로 끝난다', async () => {
+  it('R6·R9: POST /api/reservations/{id}/cancel에 확인 창이 보여 준 좌석 { seatIds }를 JSON으로, 저장된 토큰을 Bearer로 붙여 보내고, 204면 성공으로 끝난다', async () => {
     saveAccessToken('token-1');
     const requests: CancelRequestRecord[] = [];
     let contentType: string | null = 'not-called';
@@ -84,32 +84,39 @@ describe('예매 취소 API', () => {
       cancelHandler(undefined, requests),
     );
 
-    await expect(cancelReservation(5)).resolves.toBeUndefined();
-    expect(requests).toEqual([{ reservationId: '5', authorization: 'Bearer token-1', body: '' }]);
-    expect(contentType).toBeNull();
+    await expect(cancelReservation(5, [101, 104])).resolves.toBeUndefined();
+    expect(requests).toEqual([{ reservationId: '5', authorization: 'Bearer token-1', body: JSON.stringify({ seatIds: [101, 104] }) }]);
+    expect(contentType).toBe('application/json');
+  });
+
+  it('R9: 취소 응답이 409 RESERVATION_CHANGED면 code를 담은 ApiError로 넘긴다', async () => {
+    saveAccessToken('token-1');
+    server.use(cancelHandler(() => problem(409, 'RESERVATION_CHANGED')));
+
+    await expect(cancelReservation(5, [101])).rejects.toEqual(new ApiError('RESERVATION_CHANGED', 409));
   });
 
   it('오류 응답이면 code를 담은 ApiError로 넘긴다', async () => {
     saveAccessToken('token-1');
     server.use(cancelHandler(() => problem(409, 'PERFORMANCE_STARTED')));
 
-    await expect(cancelReservation(5)).rejects.toEqual(new ApiError('PERFORMANCE_STARTED', 409));
+    await expect(cancelReservation(5, [101])).rejects.toEqual(new ApiError('PERFORMANCE_STARTED', 409));
   });
 });
 
 describe('예매 선물 API', () => {
-  it('R6: POST /api/reservations/{id}/gift에 { recipientNickname }을 JSON으로, 저장된 토큰을 Bearer로 붙여 보내고, 204면 성공으로 끝난다', async () => {
+  it('R6·R10: POST /api/reservations/{id}/gift에 { recipientNickname, seatIds }를 JSON으로, 저장된 토큰을 Bearer로 붙여 보내고, 204면 성공으로 끝난다', async () => {
     saveAccessToken('token-1');
     const requests: GiftRequestRecord[] = [];
     server.use(giftHandler(undefined, requests));
 
-    await expect(giftReservation(5, '봄날')).resolves.toBeUndefined();
+    await expect(giftReservation(5, '봄날', [103, 104])).resolves.toBeUndefined();
     expect(requests).toEqual([
       {
         reservationId: '5',
         authorization: 'Bearer token-1',
         contentType: 'application/json',
-        body: JSON.stringify({ recipientNickname: '봄날' }),
+        body: JSON.stringify({ recipientNickname: '봄날', seatIds: [103, 104] }),
       },
     ]);
   });
@@ -119,20 +126,22 @@ describe('예매 선물 API', () => {
     const requests: GiftRequestRecord[] = [];
     server.use(giftHandler(undefined, requests));
 
-    await giftReservation(5, 'Bob');
+    await giftReservation(5, 'Bob', [101]);
 
-    expect(JSON.parse(requests[0].body)).toEqual({ recipientNickname: 'Bob' });
+    expect(JSON.parse(requests[0].body)).toEqual({ recipientNickname: 'Bob', seatIds: [101] });
   });
 
   it.each([
     [409, 'HOLD_LIMIT_EXCEEDED'],
     [409, 'PERFORMANCE_STARTED'],
     [404, 'NOT_FOUND'],
+    [409, 'RESERVATION_CHANGED'],
+    [409, 'SPLIT_GIFT_NOT_ALLOWED'],
   ] as const)('오류 응답(%i %s)이면 code를 담은 ApiError로 넘긴다', async (status, code) => {
     saveAccessToken('token-1');
     server.use(giftHandler(() => problem(status, code)));
 
-    await expect(giftReservation(5, '봄날')).rejects.toEqual(new ApiError(code, status));
+    await expect(giftReservation(5, '봄날', [101])).rejects.toEqual(new ApiError(code, status));
   });
 
   it('응답이 없으면 NO_RESPONSE를 담은 ApiError로 넘기고 자동으로 다시 보내지 않는다', async () => {
@@ -145,7 +154,7 @@ describe('예매 선물 API', () => {
       }),
     );
 
-    await expect(giftReservation(5, '봄날')).rejects.toEqual(new ApiError('NO_RESPONSE', null));
+    await expect(giftReservation(5, '봄날', [101])).rejects.toEqual(new ApiError('NO_RESPONSE', null));
     expect(count).toBe(1);
   });
 });

@@ -7,13 +7,27 @@ import {
   joinQueue,
   leaveQueue,
   listPerformances,
+  listMyReservations,
   listWorks,
   reserveSeats,
   resetData,
   signUp,
   type Seat,
 } from './support/api';
-import { appDialog, approveFakeCheckout, dateButtons, logIn, logOut, screenRegion, seatButton, seatList, seatName, timeLinks, workStrip } from './support/ui';
+import {
+  appDialog,
+  approveFakeCheckout,
+  dateButtons,
+  logIn,
+  logOut,
+  screenRegion,
+  seatButton,
+  seatList,
+  seatListWithObjectParticle,
+  seatName,
+  timeLinks,
+  workStrip,
+} from './support/ui';
 
 // 시나리오 5(대응표 'E2E 시나리오 대응'): 휴대폰 폭(360px)의 반응형(Issue #84, 결정 0281·0285)
 
@@ -380,33 +394,35 @@ test('360px 폭: 예매 상세(티켓 카드, 버튼 세 개가 한 줄)와 확�
 const DETAIL_GUIDE = [
   '공연 시작 20분 전까지 이 화면에서 예매를 취소할 수 있습니다.',
   '공연 시작 20분 전부터 공연 시작 전까지는 현장에서 취소할 수 있습니다.',
-  '취소하면 결제 금액 전액이 환불됩니다.',
-  '공연 시작 전까지 다른 회원에게 닉네임으로 예매를 선물할 수 있습니다. 선물받은 예매는 다시 선물할 수 없습니다.',
+  '취소하면 이 예매의 금액이 환불됩니다.',
+  '공연 시작 전까지 다른 회원에게 닉네임으로 좌석을 골라 선물할 수 있습니다. 선물받은 예매는 다시 선물할 수 없습니다.',
 ];
 
-test("360px 폭: 선물 창의 두 단계, '…님이 보낸 선물'이 있는 내 예매 카드·티켓 카드, 예매 상세 아래 안내 네 줄에 가로 스크롤이 없다(Issue #116)", async ({
+test("360px 폭: 선물 창의 두 단계(좌석 버튼 4개, 내게 남는 좌석 줄), 나눠 선물 뒤 상세의 선물 안내, '…님이 보낸 선물'이 있는 내 예매 카드·티켓 카드, 예매 상세 아래 안내 네 줄에 가로 스크롤이 없다(Issue #116·#170)", async ({
   page,
   request,
 }) => {
-  // 닉네임이 가장 긴(10자, 한글) 보낸 사람과 받는 사람: 꼬리표, 선물 창 2단계 제목, 선물 안내, 확인 창의 환불 안내가 가장 길어진다.
+  // 닉네임이 가장 긴(10자, 한글) 보낸 사람과 받는 사람: 꼬리표, 선물 창 2단계 제목, 선물 안내(나눠 선물 안내 포함), 확인 창의 환불 안내가 가장 길어진다.
   // 배치를 보려는 준비 계정이라 회원가입 API로 만든다(결정 0320).
   const sender: NewAccount = { username: 'long-sender', password: 'long-pass1', nickname: '커튼콜을사랑하는관객' };
   const recipient: NewAccount = { username: 'long-recipient', password: 'long-pass2', nickname: '선물을받는소극장관객' };
   await signUp(request, sender);
   await signUp(request, recipient);
-  // 공연장마다 작품(제목)과 장소 이름이 달라 카드·창의 글자 길이가 다르므로, 공연장마다 첫 공연의 두 석을 API로 예매한다(결정 0390과 같다).
+  // 공연장마다 작품(제목)과 장소 이름이 달라 카드·창의 글자 길이가 다르므로, 공연장마다 첫 공연을 API로 예매한다(결정 0390과 같다).
+  // 한 사용자가 가질 수 있는 가장 많은 4석으로 예매해 선물 창 1단계의 좌석 버튼이 가장 많아지게 한다(Issue #170, 결정 0691).
   const performances = await listPerformances(request);
   const perVenue = [...new Map(performances.map((performance) => [performance.venue, performance])).values()];
   expect(perVenue.length, '공연장 수').toBeGreaterThanOrEqual(2);
-  const reservations: { venue: string; id: number }[] = [];
+  const reservations: { venue: string; id: number; seats: Seat[] }[] = [];
   for (const performance of perVenue) {
-    const seatIds = performance.availableSeats.slice(0, 2).map((seat) => seat.id);
-    reservations.push({ venue: performance.venue, id: await reserveSeats(request, sender, performance.id, seatIds) });
+    const seats = performance.availableSeats.slice(0, 4);
+    reservations.push({ venue: performance.venue, id: await reserveSeats(request, sender, performance.id, seats.map((seat) => seat.id)), seats });
   }
 
-  // 보낸 사람: 공연장마다 예매 상세(아래 안내 네 줄) → 선물 창 1단계(처음, 빈칸 문구) → 2단계 → '선물하기' → 내 예매의 선물 안내
+  // 보낸 사람: 공연장마다 예매 상세(아래 안내 네 줄) → 선물 창 1단계(좌석 버튼 4개, 처음, 빈칸 문구) → 뒤 세 좌석 → 2단계(보내는 좌석·내게 남는 좌석)
+  // → '선물하기' → 상세에 머문 나눠 선물 안내 → 남은 1석을 통째로 선물 → 내 예매의 선물 안내
   await logIn(page, sender);
-  for (const { venue, id } of reservations) {
+  for (const { venue, id, seats } of reservations) {
     await page.goto(`/reservations/${id}`);
     const detailScreen = screenRegion(page, '예매 상세');
     const guide = detailScreen.getByRole('listitem');
@@ -417,24 +433,65 @@ test("360px 폭: 선물 창의 두 단계, '…님이 보낸 선물'이 있는 �
     await detailScreen.getByRole('button', { name: '선물하기', exact: true }).click();
     const nicknameStep = appDialog(page, '예매 선물하기');
     const nicknameField = nicknameStep.getByLabel('받는 분 닉네임', { exact: true });
-    await expect(nicknameField).toBeFocused();
+    // 4석 예매라 '선물할 좌석' 버튼이 4개이고 초점은 첫 좌석이다(Issue #167·#170). 좌석 버튼은 아래 '넘친 버튼' 검사에 함께 든다.
+    const seatGroup = nicknameStep.getByRole('group', { name: '선물할 좌석', exact: true });
+    const giftSeats = seatGroup.getByRole('button');
+    await expect(giftSeats).toHaveText(seats.map(seatName));
+    await expect(giftSeats.first()).toBeFocused();
     await expectNoHorizontalScroll(page, `선물 창 1단계(${venue})`);
     expect(await outsideScreen(nicknameStep), `선물 창 1단계(${venue}): 창이 화면 폭을 넘음`).toBeNull();
     expect(await overflowing(nicknameStep.getByRole('button')), `선물 창 1단계(${venue}): 넘친 버튼`).toEqual([]);
-    // 빈칸으로 '다음': 안내 글자 아래에 문구가 하나 더 뜬다(창이 가장 길어지는 1단계, spec 7.12).
+    // 좌석을 고르지 않고 빈칸으로 '다음': 좌석 묶음 아래와 안내 글자 아래에 문구가 하나씩 더 뜬다(창이 가장 길어지는 1단계, spec 7.12).
     await nicknameStep.getByRole('button', { name: '다음', exact: true }).click();
+    await expect(nicknameStep.getByText('선물할 좌석을 골라 주세요.', { exact: true })).toBeVisible();
     await expect(nicknameField).toHaveAccessibleDescription('한글·영문·숫자 2~10자 받는 분 닉네임을 입력해 주세요.');
     await expectNoHorizontalScroll(page, `선물 창 1단계(${venue}, 칸 아래 문구)`);
     expect(await outsideScreen(nicknameStep), `선물 창 1단계(${venue}, 칸 아래 문구): 창이 화면 폭을 넘음`).toBeNull();
+    expect(await overflowing(nicknameStep.getByRole('button')), `선물 창 1단계(${venue}, 칸 아래 문구): 넘친 버튼`).toEqual([]);
 
+    // 뒤 세 좌석을 골라 나눠 선물한다: 2단계에 '보내는 좌석'(3석)과 '내게 남는 좌석'(1석) 두 줄이 생기고, 나눠 선물 안내에 좌석 셋이 들어 가장 길어진다.
+    const sent = seats.slice(1);
+    const kept = seats.slice(0, 1);
+    for (const seat of sent) {
+      const button = seatGroup.getByRole('button', { name: seatName(seat), exact: true });
+      await button.click();
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+    }
     await nicknameField.fill(recipient.nickname);
     await nicknameStep.getByRole('button', { name: '다음', exact: true }).click();
     const confirmStep = appDialog(page, `${recipient.nickname}님에게 선물할까요?`);
     await expect(confirmStep.getByRole('button', { name: '이전', exact: true })).toBeFocused();
-    await expectNoHorizontalScroll(page, `선물 창 2단계(${venue})`);
-    expect(await outsideScreen(confirmStep), `선물 창 2단계(${venue}): 창이 화면 폭을 넘음`).toBeNull();
-    expect(await overflowing(confirmStep.getByRole('heading')), `선물 창 2단계(${venue}): 넘친 제목`).toEqual([]);
-    expect(await overflowing(confirmStep.getByRole('button')), `선물 창 2단계(${venue}): 넘친 버튼`).toEqual([]);
+    const seatLines = confirmStep.getByText(/^(보내는|내게 남는) 좌석 /);
+    await expect(seatLines).toHaveText([`보내는 좌석 ${seatList(sent)}`, `내게 남는 좌석 ${seatList(kept)}`]);
+    await expectNoHorizontalScroll(page, `선물 창 2단계(${venue}, 나눠 선물)`);
+    expect(await outsideScreen(confirmStep), `선물 창 2단계(${venue}, 나눠 선물): 창이 화면 폭을 넘음`).toBeNull();
+    expect(await overflowing(confirmStep.getByRole('heading')), `선물 창 2단계(${venue}, 나눠 선물): 넘친 제목`).toEqual([]);
+    expect(await overflowing(seatLines), `선물 창 2단계(${venue}, 나눠 선물): 넘친 좌석 줄`).toEqual([]);
+    expect(await overflowing(confirmStep.getByRole('button')), `선물 창 2단계(${venue}, 나눠 선물): 넘친 버튼`).toEqual([]);
+    await confirmStep.getByRole('button', { name: '선물하기', exact: true }).click();
+
+    // 나눠 선물 뒤 상세에 머물러 남은 1석과 버튼 아래 선물 안내를 보여 준다(spec 7.12). 안내·버튼 세 개·티켓 카드가 넘치지 않는다.
+    await expect(confirmStep).toHaveCount(0);
+    const splitNotice = detailScreen.getByRole('status').filter({ hasText: '선물했습니다.' });
+    await expect(splitNotice).toHaveText(`${recipient.nickname}님에게 ${seatListWithObjectParticle(sent)} 선물했습니다.`);
+    const splitTicket = detailScreen.getByRole('article');
+    await expect(splitTicket.getByText(`좌석 ${seatList(kept)}`, { exact: true })).toBeVisible();
+    await expectNoHorizontalScroll(page, `예매 상세(${venue}, 나눠 선물 안내)`);
+    expect(await overflowing(splitNotice), `예매 상세(${venue}): 화면 폭을 넘거나 글자가 넘친 나눠 선물 안내`).toEqual([]);
+    expect(await clippedByAncestor(splitNotice), `예매 상세(${venue}): 잘린 나눠 선물 안내`).toBeNull();
+    const actions = detailScreen.getByRole('button');
+    await expect(actions).toHaveText(['예매 취소', '좌석 보기', '선물하기']);
+    expect(await notInOneRow(actions), `예매 상세(${venue}, 나눠 선물 안내): 한 줄이 아닌 버튼`).toEqual([]);
+    expect(await overflowing(splitTicket), `예매 상세(${venue}, 나눠 선물 안내): 넘친 티켓 카드`).toEqual([]);
+
+    // 남은 1석은 좌석 자리 없이(spec 7.12) 통째로 선물한다(받는 사람의 내 예매에 공연장마다 카드가 둘).
+    await actions.filter({ hasText: '선물하기' }).click();
+    // 창이 열려 닉네임 칸에 초점이 온 뒤에 좌석 자리가 없는지 본다(창이 열리기 전이면 '없음'이 저절로 맞는다).
+    await expect(nicknameField).toBeFocused();
+    await expect(seatGroup).toHaveCount(0);
+    await nicknameField.fill(recipient.nickname);
+    await nicknameStep.getByRole('button', { name: '다음', exact: true }).click();
+    await expect(confirmStep.getByText(`보내는 좌석 ${seatList(kept)}`, { exact: true })).toBeVisible();
     await confirmStep.getByRole('button', { name: '선물하기', exact: true }).click();
 
     const myScreen = screenRegion(page, '내 예매');
@@ -444,29 +501,38 @@ test("360px 폭: 선물 창의 두 단계, '…님이 보낸 선물'이 있는 �
     expect(await overflowing(notice), `내 예매(${venue}): 화면 폭을 넘거나 글자가 넘친 선물 안내`).toEqual([]);
   }
 
-  // 받는 사람: 내 예매(꼬리표가 있는 카드가 공연장 수만큼) → 공연장마다 예매 상세(꼬리표가 있는 티켓 카드, 다시 선물 안내, 아래 안내 네 줄) → 확인 창(환불받는 사람)
+  // 받는 사람: 내 예매(꼬리표가 있는 카드가 공연장마다 둘) → 받은 예매마다(공연장마다 나눠 받은 3석과 통째로 받은 1석) 예매 상세(꼬리표가 있는 티켓 카드, 다시 선물 안내, 아래 안내 네 줄)
+  // → 확인 창(환불받는 사람). 좌석 줄이 가장 긴 3석 티켓 카드도 재려고 받은 예매를 모두 연다(Issue #170 리뷰).
   await logOut(page);
   await logIn(page, recipient);
   await page.goto('/reservations');
   const myScreen = screenRegion(page, '내 예매');
+  // 공연장마다 나눠 받은 예매(3석)와 통째로 받은 원래 예매(1석)로 카드가 둘이다.
   const cards = myScreen.getByRole('listitem').getByRole('link');
-  await expect(cards).toHaveCount(reservations.length);
+  await expect(cards).toHaveCount(reservations.length * 2);
   const cardTags = myScreen.getByText(`${sender.nickname}님이 보낸 선물`, { exact: true });
-  await expect(cardTags).toHaveCount(reservations.length);
+  await expect(cardTags).toHaveCount(reservations.length * 2);
   await expectNoHorizontalScroll(page, '받는 사람의 내 예매');
   expect(await overflowing(cards), '받는 사람의 내 예매: 화면 폭을 넘거나 글자가 넘친 카드').toEqual([]);
   expect(await overflowing(cardTags), '받는 사람의 내 예매: 화면 폭을 넘거나 글자가 넘친 꼬리표').toEqual([]);
-  for (const [index] of reservations.entries()) {
+  for (let index = 0; index < reservations.length * 2; index += 1) {
     expect(await clippedByAncestor(cardTags.nth(index)), `받는 사람의 내 예매: 잘린 꼬리표 ${index + 1}`).toBeNull();
   }
 
-  for (const { venue, id } of reservations) {
+  const received = await listMyReservations(request, recipient);
+  // 공연장마다 받은 예매는 3석(나눠 선물)과 1석(남은 1석 통째 선물) 둘이다.
+  expect(received.map((reservation) => reservation.seats.length).sort(), '받는 사람의 예매별 좌석 수').toEqual(
+    reservations.flatMap(() => [1, 3]).sort(),
+  );
+  for (const { id, seats } of received) {
     const detail = await getReservationDetail(request, recipient, id);
+    const venue = `${detail.performance.venue}, ${seats.length}석`;
     await page.goto(`/reservations/${id}`);
     const detailScreen = screenRegion(page, '예매 상세');
     const ticket = detailScreen.getByRole('article', { name: detail.performance.title, exact: true });
     const ticketTag = ticket.getByText(`${sender.nickname}님이 보낸 선물`, { exact: true });
     await expect(ticketTag).toBeVisible();
+    await expect(ticket.getByText(`좌석 ${seatList(seats)}`, { exact: true })).toBeVisible();
     await expect(detailScreen.getByRole('alert')).toHaveText('선물받은 예매는 다시 선물할 수 없습니다.');
     await expect(detailScreen.getByRole('listitem')).toHaveText(DETAIL_GUIDE);
     await expectNoHorizontalScroll(page, `받은 예매의 예매 상세(${venue})`);

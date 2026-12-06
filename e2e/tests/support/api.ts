@@ -198,6 +198,8 @@ export interface ReservationDetail {
   seatMap: { id: number; row: string; number: number; gridRow: number; gridColumn: number }[];
   /** 선물받은 예매면 보낸 사람(결제한 사람)의 닉네임, 아니면 null(R10) */
   giftedBy: string | null;
+  /** 이 예매의 결제가 나눠 선물할 수 있는 결제면 true(spec 5, R10) */
+  splittable: boolean;
 }
 
 /** account의 예매 상세 API(spec 6.14). 화면이 보여 준 예매번호·금액·배치도를 실제 서버의 값과 맞춰 볼 때 쓴다. */
@@ -208,6 +210,23 @@ export async function getReservationDetail(
 ): Promise<ReservationDetail> {
   const token = await logIn(request, account);
   return getJson<ReservationDetail>(request, `/api/reservations/${reservationId}`, token);
+}
+
+/** 내 예매 목록(spec 6.8 MyReservation) 중 테스트가 보는 항목 */
+export interface MyReservation {
+  id: number;
+  /** 예매한 좌석. 좌석 순서(row, number)다. */
+  seats: { id: number; row: string; number: number }[];
+  /** 이 예매의 금액(좌석 수 × 1석 가격, spec 2.2) */
+  amount: number;
+  /** 선물받은 예매면 보낸 사람(결제한 사람)의 닉네임, 아니면 null(R10) */
+  giftedBy: string | null;
+}
+
+/** account의 내 예매 API(spec 6.8). 나눠 선물로 생긴 예매(새 예매 id)를 실제 서버에서 찾을 때 쓴다. 예매번호는 이 목록에 없어 예매 상세(getReservationDetail)로 본다. */
+export async function listMyReservations(request: APIRequestContext, account: Account): Promise<MyReservation[]> {
+  const token = await logIn(request, account);
+  return getJson<MyReservation[]>(request, '/api/reservations', token);
 }
 
 /**
@@ -268,6 +287,24 @@ export async function tryHoldWithoutQueue(
   const response = await request.post('/api/holds', { headers: { Authorization: `Bearer ${token}` }, data: { performanceId, seatIds } });
   if (response.ok()) return { status: response.status(), code: null };
   // 백엔드가 아니라 중간 서버(개발 서버 프록시)가 준 오류는 본문이 JSON이 아닐 수 있다. 읽기 오류로 원인을 가리지 않고 상태만 돌려준다.
+  const body = (await response.json().catch(() => ({}))) as { code?: string };
+  return { status: response.status(), code: body.code ?? null };
+}
+
+/**
+ * account가 줄을 서서 입장한 뒤(R13) 좌석 묶음 선점(spec 6.4)을 보내 본다. 성공을 기대하지 않는다.
+ * 4석 한도(R2) 같은 선점 거절을 실제 서버로 볼 때 쓴다. 선점을 만드는 준비에는 holdSeats를 쓴다.
+ */
+export async function tryHoldSeats(
+  request: APIRequestContext,
+  account: Account,
+  performanceId: number,
+  seatIds: number[],
+): Promise<ApiOutcome> {
+  const token = await logIn(request, account);
+  await admit(request, account, token, performanceId);
+  const response = await request.post('/api/holds', { headers: { Authorization: `Bearer ${token}` }, data: { performanceId, seatIds } });
+  if (response.ok()) return { status: response.status(), code: null };
   const body = (await response.json().catch(() => ({}))) as { code?: string };
   return { status: response.status(), code: body.code ?? null };
 }

@@ -71,9 +71,50 @@ public class TestPayments {
                 userId, giftedByUserId, giftedAt == null ? null : Timestamp.from(giftedAt), reservationId);
     }
 
+    /**
+     * 예매를 산 결제의 id. 예매의 결제(payment_id)가 비어 있으면(직전 판 백엔드·SQL로 넣은 예매) 결제의 reservation_id로 찾는다(V14).
+     * 나눠 선물로 생긴 예매도 원래 예매와 같은 결제다.
+     */
+    public long paymentIdOfReservation(long reservationId) {
+        Long id = jdbcTemplate.queryForObject("""
+                SELECT COALESCE(r.payment_id, p.id) FROM reservations r LEFT JOIN payments p ON p.reservation_id = r.id
+                WHERE r.id = ?""", Long.class, reservationId);
+        if (id == null) {
+            throw new IllegalStateException("예매의 결제가 없다: " + reservationId);
+        }
+        return id;
+    }
+
+    /** 예매 행의 나눠 선물 열(payment_id, split_from_reservation_id, cancel_declines, V14). */
+    public Map<String, Object> reservationSplit(long reservationId) {
+        return jdbcTemplate.queryForMap("SELECT payment_id, split_from_reservation_id, cancel_declines FROM reservations WHERE id = ?", reservationId);
+    }
+
+    /** 결제의 예매 id(오름차순, 취소한 예매 포함). 예매의 결제가 비어 있으면 결제의 reservation_id로 센다. */
+    public List<Long> reservationIdsOfPayment(long paymentId) {
+        return jdbcTemplate.queryForList("""
+                SELECT r.id FROM reservations r LEFT JOIN payments p ON p.reservation_id = r.id
+                WHERE COALESCE(r.payment_id, p.id) = ? ORDER BY r.id""", Long.class, paymentId);
+    }
+
+    /** 결제 행의 토스 결제 취소 거절 횟수(결정 0582)와 일부 취소 가능 여부(V14). */
+    public Map<String, Object> paymentCancelState(long paymentId) {
+        return jdbcTemplate.queryForMap("SELECT status, cancel_declines, partial_cancelable FROM payments WHERE id = ?", paymentId);
+    }
+
+    /** 예매의 결제(payment_id)를 SQL로 비운다. 직전 판 백엔드(V14를 모름)가 만든 예매를 흉내 낸다(되돌리기 호환). */
+    public void clearReservationPayment(long reservationId) {
+        jdbcTemplate.update("UPDATE reservations SET payment_id = NULL WHERE id = ?", reservationId);
+    }
+
+    /** 결제의 일부 취소 가능 여부를 SQL로 바꾼다(예전 결제·값을 저장하기 전의 결제 흉내, null이면 비움). */
+    public void updatePartialCancelable(long paymentId, @Nullable Boolean partialCancelable) {
+        jdbcTemplate.update("UPDATE payments SET partial_cancelable = ? WHERE id = ?", partialCancelable, paymentId);
+    }
+
     /** 예매의 결제를 한 사용자(결제는 선물해도 바뀌지 않는다, R10). */
     public long paymentUserOfReservation(long reservationId) {
-        Long user = jdbcTemplate.queryForObject("SELECT user_id FROM payments WHERE reservation_id = ?", Long.class, reservationId);
+        Long user = jdbcTemplate.queryForObject("SELECT user_id FROM payments WHERE id = ?", Long.class, paymentIdOfReservation(reservationId));
         if (user == null) {
             throw new IllegalStateException("예매의 결제가 없다: " + reservationId);
         }
@@ -100,17 +141,14 @@ public class TestPayments {
         return jdbcTemplate.queryForList("SELECT reservation_number FROM reservations ORDER BY id", String.class);
     }
 
-    /** 예매의 결제 상태(SUCCEEDED·REFUNDED). 예매 하나에 승인된 결제는 하나다(uk_payments_reservation). */
+    /** 예매의 결제 상태(SUCCEEDED·REFUNDED). 예매 하나에 결제는 하나다(나뉜 예매들은 같은 결제, {@link #paymentIdOfReservation}). */
     public String paymentStatusOfReservation(long reservationId) {
-        return jdbcTemplate.queryForObject("SELECT status FROM payments WHERE reservation_id = ?", String.class, reservationId);
+        return jdbcTemplate.queryForObject("SELECT status FROM payments WHERE id = ?", String.class, paymentIdOfReservation(reservationId));
     }
 
-    /** 예매의 결제 행(id와 {@link #payment}의 열). 예매 하나에 승인된 결제는 하나다. */
+    /** 예매의 결제 행(id와 {@link #payment}의 열). 예매 하나에 결제는 하나다. */
     public Map<String, Object> paymentRowOfReservation(long reservationId) {
-        Long id = jdbcTemplate.queryForObject("SELECT id FROM payments WHERE reservation_id = ?", Long.class, reservationId);
-        if (id == null) {
-            throw new IllegalStateException("예매의 결제가 없다: " + reservationId);
-        }
+        long id = paymentIdOfReservation(reservationId);
         Map<String, Object> row = new LinkedHashMap<>(payment(id));
         row.put("id", id);
         return row;

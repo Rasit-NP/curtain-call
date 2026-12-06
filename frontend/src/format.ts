@@ -79,3 +79,18 @@ export function seatName(seat: Pick<SeatRef, 'row' | 'number'>): string {
 export function formatSeats(seats: SeatRef[]): string {
   return seats.map(seatName).join(', ');
 }
+
+/**
+ * 좌석 번호를 한자어 수로 읽을 때 끝 숫자의 소리에 받침이 있는지. 0(영)·1(일)·3(삼)·6(육)·7(칠)·8(팔)은 받침이 있고,
+ * 10·20·100처럼 0으로 끝나는 수는 십·백으로 읽어 역시 받침이 있다. 2(이)·4(사)·5(오)·9(구)는 받침이 없다.
+ */
+const FINAL_CONSONANT_DIGITS = new Set(['0', '1', '3', '6', '7', '8']);
+
+/**
+ * 좌석을 formatSeats처럼 잇고 목적격 조사를 붙인다. 'A3, A4를', 'A1, A3을'(결정 0680의 4번: 마지막 좌석 번호를 읽는 소리로 고른다).
+ * 나눠 선물 뒤 안내 '{닉네임}님에게 A3, A4를 선물했습니다.'(spec 7.12)가 쓴다. 좌석 목록은 비어 있지 않다.
+ */
+export function formatSeatsWithObjectParticle(seats: SeatRef[]): string {
+  const last = String(seats[seats.length - 1].number);
+  return `${formatSeats(seats)}${FINAL_CONSONANT_DIGITS.has(last[last.length - 1]) ? '을' : '를'}`;
+}

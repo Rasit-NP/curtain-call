@@ -21,9 +21,29 @@ public final class ReservationRequests {
         return get("/api/reservations/{reservationId}", reservationId).with(AuthRequests.asUser(userId));
     }
 
-    /** 사용자 userId의 예매 취소 요청. 요청 본문과 Idempotency-Key는 없다(spec 6.13). */
+    /** 사용자 userId의 예매 취소 요청. 요청 본문과 Idempotency-Key는 없다(spec 6.13, 지금 화면). */
     public static MockHttpServletRequestBuilder cancel(long userId, long reservationId) {
         return post("/api/reservations/{reservationId}/cancel", reservationId).with(AuthRequests.asUser(userId));
+    }
+
+    /** 확인 창의 좌석을 담은 예매 취소 요청: {@code {"seatIds": [...]}}(spec 6.13). */
+    public static MockHttpServletRequestBuilder cancelSeats(long userId, long reservationId, long... seatIds) {
+        return cancelWithBody(userId, reservationId, "{\"seatIds\":" + jsonArray(seatIds) + "}");
+    }
+
+    /** 본문을 그대로 보내는 예매 취소 요청(입력 검증 테스트용). */
+    public static MockHttpServletRequestBuilder cancelWithBody(long userId, long reservationId, String body) {
+        return cancel(userId, reservationId).contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    /** 좌석을 골라 보내는 예매 선물 요청: {@code {"recipientNickname": "...", "seatIds": [...]}}(spec 6.15). */
+    public static MockHttpServletRequestBuilder giftSeats(long userId, long reservationId, String recipientNickname, long... seatIds) {
+        return giftWithBody(userId, reservationId,
+                "{\"recipientNickname\":\"" + recipientNickname + "\",\"seatIds\":" + jsonArray(seatIds) + "}");
+    }
+
+    private static String jsonArray(long... values) {
+        return java.util.Arrays.stream(values).mapToObj(Long::toString).collect(java.util.stream.Collectors.joining(",", "[", "]"));
     }
 
     /** 사용자 userId의 예매 선물 요청. 본문은 {@code {"recipientNickname": "..."}}이고 Idempotency-Key는 없다(spec 6.15). */

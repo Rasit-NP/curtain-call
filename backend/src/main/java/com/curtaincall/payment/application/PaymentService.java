@@ -189,7 +189,7 @@ public class PaymentService {
         }
 
         TossPayments.ConfirmResult result = confirmInToss(payment, paymentKey);
-        if (result == TossPayments.ConfirmResult.DECLINED) {
+        if (!result.approved()) {
             payment.fail();
             return Rejected.of(ErrorCode.PAYMENT_FAILED);
         }
@@ -198,8 +198,8 @@ public class PaymentService {
         // 좌석 알림(R11): 같은 트랜잭션 안의 NOTIFY라 결제가 커밋되어야 전해진다(거절·거부·결과 모름은 좌석이 그대로라 보내지 않는다).
         seatChangeNotifier.seatsChanged(hold.getPerformanceId(), seats.stream().map(Seat::getId).toList());
         hold.pay(now);
-        Reservation reservation = reservationRepository.save(Reservation.of(hold, amount, now, reservationNumbers.issue(now)));
-        payment.approve(paymentKey, reservation.getId(), now);
+        Reservation reservation = reservationRepository.save(Reservation.of(hold, amount, now, reservationNumbers.issue(now), payment.getId()));
+        payment.approve(paymentKey, reservation.getId(), now, result.partialCancelable());
         releaseAdmissionAfterCommit(payment.getUserId(), performance);
         List<Seat> sortedSeats = seats.stream().sorted(SeatOrder.BY_ROW_AND_NUMBER).toList();
         return new Approved(payment.getId(), amount, new ReservationDetail(reservation, performance, sortedSeats));

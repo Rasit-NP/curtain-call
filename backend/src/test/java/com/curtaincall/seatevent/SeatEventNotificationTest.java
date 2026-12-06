@@ -5,7 +5,9 @@ import static com.curtaincall.support.HoldRequests.holdId;
 import static com.curtaincall.support.HoldRequests.release;
 import static com.curtaincall.support.PaymentRequests.reservationId;
 import static com.curtaincall.support.ReservationRequests.cancel;
+import static com.curtaincall.support.ReservationRequests.cancelSeats;
 import static com.curtaincall.support.ReservationRequests.gift;
+import static com.curtaincall.support.ReservationRequests.giftSeats;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -176,6 +178,31 @@ class SeatEventNotificationTest extends SeatEventIntegrationTest {
         mockMvc.perform(hold(carol, performance, a2)).andExpect(status().isCreated());
         assertThat(client.nextSeats()).as("주문 정리(토스 결제 취소 포함)는 알리지 않는다").isEqualTo(Map.of(a2, "HELD"));
         assertThat(toss.cancels().callCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("R11: 나눠 선물(R10)은 좌석이 그대로라 알리지 않고, 나뉜 예매를 취소하면 그 예매의 좌석만 AVAILABLE로 온다(같은 결제의 다른 예매 좌석은 SOLD 그대로, #166)")
+    void splitGiftIsNotNotifiedAndSplitCancelNotifiesItsSeats() throws Exception {
+        SseClient client = subscribe(performance);
+        long aliceHold = holdId(mockMvc.perform(hold(alice, performance, a1, a2, a3, a4)).andExpect(status().isCreated()).andReturn());
+        assertThat(client.nextSeats()).isEqualTo(Map.of(a1, "HELD", a2, "HELD", a3, "HELD", a4, "HELD"));
+        clock.advance(ONE_SECOND);
+        long reservation = reservationId(prepareAndConfirm(alice, aliceHold).andExpect(status().isCreated()).andReturn());
+        assertThat(client.nextSeats()).isEqualTo(Map.of(a1, "SOLD", a2, "SOLD", a3, "SOLD", a4, "SOLD"));
+
+        clock.advance(ONE_SECOND);
+        mockMvc.perform(giftSeats(alice, reservation, "밥밥", a3, a4)).andExpect(status().isNoContent());
+        mockMvc.perform(hold(carol, performance, a5)).andExpect(status().isCreated());
+        assertThat(client.nextSeats()).as("나눠 선물은 알리지 않는다").isEqualTo(Map.of(a5, "HELD"));
+
+        clock.advance(ONE_SECOND);
+        long split = jdbcTemplate.queryForObject("SELECT id FROM reservations WHERE user_id = ?", Long.class, bob);
+        mockMvc.perform(cancel(bob, split)).andExpect(status().isNoContent());
+        assertThat(client.nextSeats()).isEqualTo(Map.of(a3, "AVAILABLE", a4, "AVAILABLE"));
+
+        clock.advance(ONE_SECOND);
+        mockMvc.perform(cancelSeats(alice, reservation, a1, a2)).andExpect(status().isNoContent());
+        assertThat(client.nextSeats()).isEqualTo(Map.of(a1, "AVAILABLE", a2, "AVAILABLE"));
     }
 
     @Test

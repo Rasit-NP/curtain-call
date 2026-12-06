@@ -49,7 +49,7 @@ class FakeTossPaymentsTest {
         FakeTossPayments toss = new FakeTossPayments();
 
         IntStream.range(0, 5).forEach(i -> assertThat(toss.confirm(confirm("order-" + i, "아무-키-" + i, 1000L * i)))
-                .isEqualTo(ConfirmResult.APPROVED));
+                .isEqualTo(ConfirmResult.approved(true)));
         assertThat(toss.cancel(cancel("결제창을-거치지-않은-키", 9))).isEqualTo(CancelResult.CANCELED);
         assertThat(toss.confirms().callCount()).isEqualTo(5);
         assertThat(toss.cancels().callCount()).isEqualTo(1);
@@ -79,12 +79,12 @@ class FakeTossPaymentsTest {
 
         assertThat(toss.cancel(cancel("key", 1))).isEqualTo(CancelResult.CANCELED);
         assertThat(toss.confirm(confirm("order-1", "key-1", 100))).isEqualTo(ConfirmResult.DECLINED);
-        assertThat(toss.confirm(confirm("order-2", "key-2", 100))).isEqualTo(ConfirmResult.APPROVED);
+        assertThat(toss.confirm(confirm("order-2", "key-2", 100))).isEqualTo(ConfirmResult.approved(true));
         assertThat(toss.findApproval("order-1")).as("거절된 주문은 승인돼 있지 않다").isEmpty();
 
         toss.cancels().declineNext();
 
-        assertThat(toss.confirm(confirm("order-3", "key-3", 100))).isEqualTo(ConfirmResult.APPROVED);
+        assertThat(toss.confirm(confirm("order-3", "key-3", 100))).isEqualTo(ConfirmResult.approved(true));
         assertThat(toss.cancel(cancel("key-3", 3))).isEqualTo(CancelResult.DECLINED);
         assertThat(toss.findApproval("order-3")).as("취소가 거절된 결제는 그대로 승인돼 있다").contains(new Approval("key-3", 100));
         assertThat(toss.cancel(cancel("key-3", 4))).isEqualTo(CancelResult.CANCELED);
@@ -98,9 +98,9 @@ class FakeTossPaymentsTest {
 
         assertThat(toss.confirm(confirm("order-1", "key-1", 100))).isEqualTo(ConfirmResult.DECLINED);
         assertThat(toss.confirm(confirm("order-1", "key-1", 100))).isEqualTo(ConfirmResult.DECLINED);
-        assertThat(toss.confirm(confirm("order-2", "key-2", 100))).isEqualTo(ConfirmResult.APPROVED);
+        assertThat(toss.confirm(confirm("order-2", "key-2", 100))).isEqualTo(ConfirmResult.approved(true));
         toss.confirms().declineNext();
-        assertThat(toss.confirm(confirm("order-2", "key-2", 100))).as("다시 보낸 호출에는 거절 지정이 걸리지 않는다").isEqualTo(ConfirmResult.APPROVED);
+        assertThat(toss.confirm(confirm("order-2", "key-2", 100))).as("다시 보낸 호출에는 거절 지정이 걸리지 않는다").isEqualTo(ConfirmResult.approved(true));
 
         assertThat(toss.confirms().callCount()).isEqualTo(4);
         assertThat(toss.confirms().processedCount()).as("토스가 새로 처리한 호출").isEqualTo(2);
@@ -120,7 +120,7 @@ class FakeTossPaymentsTest {
         assertThatThrownBy(() -> toss.confirm(confirm("order-1", "key-1", 100))).isInstanceOf(PaymentGatewayException.class);
         assertThat(toss.findApproval("order-1")).contains(new Approval("key-1", 100));
 
-        assertThat(toss.confirm(confirm("order-1", "key-1", 100))).isEqualTo(ConfirmResult.APPROVED);
+        assertThat(toss.confirm(confirm("order-1", "key-1", 100))).isEqualTo(ConfirmResult.approved(true));
         assertThat(toss.confirms().callCount()).isEqualTo(2);
         assertThat(toss.confirms().processedCount()).isEqualTo(1);
     }
@@ -135,7 +135,7 @@ class FakeTossPaymentsTest {
         assertThat(toss.findApproval("order-1")).isEmpty();
         assertThat(toss.confirms().processedCount()).isZero();
 
-        assertThat(toss.confirm(confirm("order-1", "key-1", 100))).isEqualTo(ConfirmResult.APPROVED);
+        assertThat(toss.confirm(confirm("order-1", "key-1", 100))).isEqualTo(ConfirmResult.approved(true));
         assertThat(toss.confirms().processedCount()).isEqualTo(1);
     }
 
@@ -167,7 +167,7 @@ class FakeTossPaymentsTest {
         assertThatThrownBy(() -> toss.confirm(confirm("order-1", "key-1", 100)))
                 .isInstanceOf(IllegalStateException.class)
                 .isNotInstanceOf(PaymentGatewayException.class);
-        assertThat(toss.confirm(confirm("order-1", "key-1", 100))).isEqualTo(ConfirmResult.APPROVED);
+        assertThat(toss.confirm(confirm("order-1", "key-1", 100))).isEqualTo(ConfirmResult.approved(true));
         assertThat(toss.confirms().processedCount()).isEqualTo(1);
         assertThat(toss.confirms().callCount()).isEqualTo(2);
     }
@@ -219,7 +219,7 @@ class FakeTossPaymentsTest {
             pause.resume();
 
             assertThat(paused.get(5, TimeUnit.SECONDS)).isEqualTo(ConfirmResult.DECLINED);
-            assertThat(toss.confirm(confirm("order-2", "key-2", 100))).isEqualTo(ConfirmResult.APPROVED);
+            assertThat(toss.confirm(confirm("order-2", "key-2", 100))).isEqualTo(ConfirmResult.approved(true));
         } finally {
             executor.shutdownNow();
         }
@@ -272,11 +272,164 @@ class FakeTossPaymentsTest {
             assertThat(toss.findApproval("order-1")).isEmpty();
             assertThat(toss.findApproval("order-9")).isEmpty();
             assertThat(executor.submit(() -> toss.confirm(confirm("order-1", "key-1", 100))).get(5, TimeUnit.SECONDS))
-                    .isEqualTo(ConfirmResult.APPROVED);
+                    .isEqualTo(ConfirmResult.approved(true));
             assertThat(toss.confirms().processedCount()).as("멱등 기록도 지워져 새로 처리한다").isEqualTo(1);
             assertThat(toss.cancel(cancel("key-1", 1))).isEqualTo(CancelResult.CANCELED);
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    // ---- 일부 취소(결정 0662의 6번, 설계 메모 0670): 기준값은 토스 문서의 동작이다 ----
+
+    private static CancelRequest partial(String paymentKey, String key, long amount) {
+        return new CancelRequest(paymentKey, "예매 취소", key, amount);
+    }
+
+    private static CancelRequest full(String paymentKey, String key) {
+        return new CancelRequest(paymentKey, "예매 취소", key);
+    }
+
+    @Test
+    @DisplayName("R9: 일부 취소는 금액만큼 남은 금액을 줄이고(PARTIAL_CANCELED), 남은 금액이 0이 되면 CANCELED다. 120,000원을 60,000원씩 두 번 취소한다")
+    void partialCancelReducesBalance() {
+        FakeTossPayments toss = new FakeTossPayments();
+        toss.confirm(confirm("order-1", "key-1", 120000));
+
+        assertThat(toss.cancel(partial("key-1", "cancel-1-r2", 60000))).isEqualTo(CancelResult.CANCELED);
+        assertThat(toss.balance("key-1")).isEqualTo(60000L);
+        assertThat(toss.findApproval("order-1")).as("일부 취소된 결제는 아직 승인돼 있다").isPresent();
+        assertThat(toss.cancel(partial("key-1", "cancel-1", 60000))).isEqualTo(CancelResult.CANCELED);
+        assertThat(toss.balance("key-1")).isZero();
+        assertThat(toss.findApproval("order-1")).isEmpty();
+        assertThat(toss.cancelOutcomes()).containsExactly(
+                new FakeTossPayments.CancelOutcome("cancel-1-r2", "PARTIAL_CANCELED", true, 60000L),
+                new FakeTossPayments.CancelOutcome("cancel-1", "CANCELED", true, 0L));
+    }
+
+    @Test
+    @DisplayName("R9: 남은 금액보다 큰 일부 취소는 거절(NOT_CANCELABLE_AMOUNT)이고 남은 금액은 그대로다. 남은 금액과 같으면 취소된다")
+    void partialCancelOverBalanceIsDeclined() {
+        FakeTossPayments toss = new FakeTossPayments();
+        toss.confirm(confirm("order-1", "key-1", 120000));
+        toss.cancel(partial("key-1", "cancel-1-r2", 90000));
+
+        assertThat(toss.cancel(partial("key-1", "cancel-1", 30001))).isEqualTo(CancelResult.DECLINED);
+        assertThat(toss.balance("key-1")).isEqualTo(30000L);
+        assertThat(toss.cancelOutcomes()).last().isEqualTo(FakeTossPayments.CancelOutcome.declined("cancel-1", "NOT_CANCELABLE_AMOUNT"));
+        assertThat(toss.cancel(partial("key-1", "cancel-1-2", 30000))).isEqualTo(CancelResult.CANCELED);
+        assertThat(toss.balance("key-1")).isZero();
+    }
+
+    @Test
+    @DisplayName("R9: 금액 없는 취소는 남은 금액 전부를 취소하고, 남은 금액이 0인 결제의 취소는 이미 취소된 결제(ALREADY_CANCELED_PAYMENT)로 취소다(토스 구현의 해석)")
+    void fullCancelTakesRestAndSecondIsAlreadyCanceled() {
+        FakeTossPayments toss = new FakeTossPayments();
+        toss.confirm(confirm("order-1", "key-1", 120000));
+        toss.cancel(partial("key-1", "cancel-1-r2", 60000));
+
+        assertThat(toss.cancel(full("key-1", "cancel-1"))).isEqualTo(CancelResult.CANCELED);
+        assertThat(toss.balance("key-1")).isZero();
+        assertThat(toss.cancel(partial("key-1", "cancel-1-r3", 30000))).isEqualTo(CancelResult.CANCELED);
+        assertThat(toss.cancel(full("key-1", "cancel-1-2"))).isEqualTo(CancelResult.CANCELED);
+        assertThat(toss.balance("key-1")).isZero();
+        assertThat(toss.cancelOutcomes()).extracting(FakeTossPayments.CancelOutcome::code)
+                .containsExactly("PARTIAL_CANCELED", "CANCELED", "ALREADY_CANCELED_PAYMENT", "ALREADY_CANCELED_PAYMENT");
+    }
+
+    @Test
+    @DisplayName("R10: 일부 취소가 안 되는 결제(승인 응답 false)의 일부 취소는 거절(NOT_ALLOWED_PARTIAL_REFUND)이고, 전액 취소와 결제 금액과 같은 금액의 취소는 된다")
+    void notPartialCancelablePayment() {
+        FakeTossPayments toss = new FakeTossPayments();
+        toss.setPartialCancelable("order-1", false);
+        toss.setPartialCancelable("order-2", false);
+        toss.setPartialCancelable("order-3", null);
+
+        assertThat(toss.confirm(confirm("order-1", "key-1", 120000))).isEqualTo(ConfirmResult.approved(false));
+        assertThat(toss.confirm(confirm("order-2", "key-2", 120000))).isEqualTo(ConfirmResult.approved(false));
+        assertThat(toss.confirm(confirm("order-3", "key-3", 120000))).as("응답에 없음").isEqualTo(ConfirmResult.approved(null));
+
+        assertThat(toss.cancel(partial("key-1", "cancel-1-r2", 60000))).isEqualTo(CancelResult.DECLINED);
+        assertThat(toss.balance("key-1")).isEqualTo(120000L);
+        assertThat(toss.cancelOutcomes()).last().isEqualTo(FakeTossPayments.CancelOutcome.declined("cancel-1-r2", "NOT_ALLOWED_PARTIAL_REFUND"));
+        assertThat(toss.cancel(full("key-1", "cancel-1"))).isEqualTo(CancelResult.CANCELED);
+        assertThat(toss.cancel(partial("key-2", "cancel-2", 120000))).isEqualTo(CancelResult.CANCELED);
+        assertThat(toss.cancel(partial("key-3", "cancel-3-r4", 60000))).as("응답에 없으면 흉내는 일부 취소를 받는다").isEqualTo(CancelResult.CANCELED);
+    }
+
+    @Test
+    @DisplayName("R9: 같은 토스 멱등 키로 다시 보낸 일부 취소는 처음 결과를 되풀이하고 남은 금액을 다시 빼지 않는다. 다른 키면 다시 뺀다")
+    void sameKeyPartialCancelIsNotDoubled() {
+        FakeTossPayments toss = new FakeTossPayments();
+        toss.confirm(confirm("order-1", "key-1", 120000));
+
+        toss.cancel(partial("key-1", "cancel-1-r2", 60000));
+        toss.cancel(partial("key-1", "cancel-1-r2", 60000));
+        assertThat(toss.balance("key-1")).isEqualTo(60000L);
+        assertThat(toss.cancelOutcomes()).hasSize(1);
+
+        toss.cancel(partial("key-1", "cancel-1-r2-2", 60000));
+        assertThat(toss.balance("key-1")).as("다른 키는 두 번째 일부 취소다(서비스의 결함을 테스트가 잡는 근거)").isZero();
+    }
+
+    @Test
+    @DisplayName("R9: 결과 모름 — 토스에서 처리됨이면 남은 금액이 빠지고 같은 키로 다시 보내도 다시 빼지 않는다. 처리 안 됨이면 빼지 않는다. 거절 지정과 우리 쪽 예외 지정")
+    void partialCancelWithUnknownDeclineAndFail() {
+        FakeTossPayments toss = new FakeTossPayments();
+        toss.confirm(confirm("order-1", "key-1", 120000));
+
+        toss.cancels().unknownNext(false);
+        assertThatThrownBy(() -> toss.cancel(partial("key-1", "cancel-1-r2", 30000))).isInstanceOf(PaymentGatewayException.class);
+        assertThat(toss.balance("key-1")).isEqualTo(120000L);
+
+        toss.cancels().unknownNext(true);
+        assertThatThrownBy(() -> toss.cancel(partial("key-1", "cancel-1-r2", 30000))).isInstanceOf(PaymentGatewayException.class);
+        assertThat(toss.balance("key-1")).isEqualTo(90000L);
+        assertThat(toss.cancel(partial("key-1", "cancel-1-r2", 30000))).isEqualTo(CancelResult.CANCELED);
+        assertThat(toss.balance("key-1")).isEqualTo(90000L);
+
+        toss.cancels().declineNext();
+        assertThat(toss.cancel(partial("key-1", "cancel-1-r3", 30000))).isEqualTo(CancelResult.DECLINED);
+        assertThat(toss.balance("key-1")).as("거절이면 돈이 돌아가지 않는다").isEqualTo(90000L);
+
+        toss.cancels().failNext();
+        assertThatThrownBy(() -> toss.cancel(partial("key-1", "cancel-1-r3-2", 30000))).isInstanceOf(IllegalStateException.class);
+        assertThat(toss.balance("key-1")).as("토스는 처리했는데 우리 저장이 되돌려진 경우").isEqualTo(60000L);
+    }
+
+    @Test
+    @DisplayName("엄격 모드(통합 테스트)에서는 가짜 토스가 승인하지 않은 결제의 취소가 예외(500)로 끝나고, 엄격 모드가 아니면(local·e2e) 취소를 승인한다")
+    void unknownPaymentStrictAndLenient() {
+        FakeTossPayments strict = new FakeTossPayments();
+        strict.strictPayments(true);
+        assertThatThrownBy(() -> strict.cancel(full("모르는-키", "cancel-1"))).isInstanceOf(IllegalStateException.class)
+                .isNotInstanceOf(PaymentGatewayException.class);
+        assertThat(strict.balance("모르는-키")).isNull();
+
+        FakeTossPayments lenient = new FakeTossPayments();
+        assertThat(lenient.cancel(partial("처음-본-키", "cancel-2-r3", 30000))).isEqualTo(CancelResult.CANCELED);
+        assertThat(lenient.cancel(partial("처음-본-키", "cancel-2", 30000))).as("금액을 모르므로 넘는지 판정하지 않는다").isEqualTo(CancelResult.CANCELED);
+        assertThat(lenient.cancel(full("처음-본-키", "cancel-2-2"))).isEqualTo(CancelResult.CANCELED);
+        assertThat(lenient.cancelOutcomes()).last().extracting(FakeTossPayments.CancelOutcome::code).isEqualTo("CANCELED");
+        assertThat(lenient.cancel(full("처음-본-키", "cancel-2-3"))).isEqualTo(CancelResult.CANCELED);
+        assertThat(lenient.cancelOutcomes()).last().extracting(FakeTossPayments.CancelOutcome::code).isEqualTo("ALREADY_CANCELED_PAYMENT");
+    }
+
+    @Test
+    @DisplayName("초기화하면 결제별 남은 금액, 일부 취소 가능 여부 지정, 처리한 취소의 기록을 지운다(엄격 모드는 그대로)")
+    void resetClearsLedgers() {
+        FakeTossPayments toss = new FakeTossPayments();
+        toss.strictPayments(true);
+        toss.setPartialCancelable("order-1", false);
+        toss.confirm(confirm("order-1", "key-1", 120000));
+        toss.cancel(full("key-1", "cancel-1"));
+
+        toss.reset();
+
+        assertThat(toss.balance("key-1")).isNull();
+        assertThat(toss.cancelOutcomes()).isEmpty();
+        assertThat(toss.confirm(confirm("order-1", "key-1", 120000))).isEqualTo(ConfirmResult.approved(true));
+        toss.reset();
+        assertThatThrownBy(() -> toss.cancel(full("key-1", "cancel-1"))).isInstanceOf(IllegalStateException.class);
     }
 }
