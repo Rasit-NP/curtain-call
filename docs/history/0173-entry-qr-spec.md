@@ -1,7 +1,7 @@
 # #173 명세: 입장 QR 코드와 직원용 입장 처리 — 예매마다 무작위 값의 QR 코드, 나누기·통째 선물이면 새 코드, 직원이 회차를 골라 QR 코드나 예매번호로 입장 처리(공연 당일), 입장한 예매는 취소·선물 불가
 
 - 기간: 2026-12-06
-- Issue: [#173](https://github.com/Rasit-NP/curtain-call/issues/173), PR: 메인 세션 리뷰 뒤 만든다
+- Issue: [#173](https://github.com/Rasit-NP/curtain-call/issues/173), PR: [#174](https://github.com/Rasit-NP/curtain-call/pull/174)
 - 관련 결정: 사람이 정한 [0700](../decisions/0700-entry-qr-check-in-adopted.md)(열한 질문)·[0701](../decisions/0701-check-in-follow-up-adopted.md)(명세를 쓰다 더 물은 넷),
   에이전트 결정 [0702](../decisions/0702-entry-code-and-staff-storage.md)(용어·저장)·[0703](../decisions/0703-check-in-order-and-locking.md)(판정 순서·잠금)·
   [0704](../decisions/0704-check-in-api-and-screen-details.md)(API·화면 세부)·[0705](../decisions/0705-check-in-test-matrix-and-docs.md)(대응표와 문서),
@@ -59,6 +59,7 @@
     - **직원 닉네임을 누구나 먼저 가입할 수 있음**: '입장직원'은 가입 규칙에 맞아, 누군가 먼저 가입하면 운영 시연 데이터가 실패해 배포가 계속 되돌려질 수 있었다. 공백이 든 '입장 직원'으로 바꿨다(결정 0702의 8번).
       그 닉네임으로 선물하면 형식 오류라 직원이 있다는 것은 여전히 드러나지 않는다(spec 3.4).
     - 백엔드가 예매를 저장할 때 입장 코드 열을 `null`로 넣지 않아야 한다는 점을 0702의 '남은 점'에 적었다.
+11. **메인 세션 리뷰 2차**: 고친 부분이 병합 준비됨이었다. 시험 회차의 기다림(가장 오래 10분 남짓)이 시나리오 16의 테스트 제한 시간과 k6 PR 검사의 시간 기대를 넘기지 않게 구현 Issue가 정한다는 한 줄을 0705에 더하고 PR을 만들었다.
 
 ## 판단과 근거
 
