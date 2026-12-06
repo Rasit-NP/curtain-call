@@ -19,6 +19,16 @@ export function seatList(seats: Seat[]): string {
   return seats.map(seatName).join(', ');
 }
 
+/**
+ * 좌석 목록에 목적격 조사를 붙인 것(spec 7.12 나눠 선물 안내, 결정 0680의 4번): 마지막 좌석 번호를 읽는 소리(한자어 수)로
+ * 끝 숫자가 0·1·3·6·7·8이면 '을'(일, 삼, 십…), 2·4·5·9면 '를'(이, 사, 오, 구)이다. 예: `A1, A3을`, `A3, A4를`, `B10을`.
+ * 화면의 함수를 가져오지 않고 명세의 규칙으로 따로 만든다(화면이 틀리면 E2E가 잡게).
+ */
+export function seatListWithObjectParticle(seats: Seat[]): string {
+  const lastDigit = seats[seats.length - 1].number % 10;
+  return `${seatList(seats)}${[0, 1, 3, 6, 7, 8].includes(lastDigit) ? '을' : '를'}`;
+}
+
 /** 좌석 버튼. 접근성 이름은 '{표시 이름} {상태}'다(spec 7.2). */
 export function seatButton(page: Page, seat: Seat, state: SeatState): Locator {
   return page.getByRole('button', { name: `${seatName(seat)} ${state}`, exact: true });
