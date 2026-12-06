@@ -181,7 +181,7 @@
   지연 시간은 기록만 하고 판정하지 않는다. 전체 검증과 PR CI에 들어 있다(결정 0311)
 - `./scripts/verify.sh harness`: 검증 스크립트와 훅 자체 테스트(`scripts/harness.test.sh`). 검증 스크립트나 훅을 고치면 실행
 - `./scripts/verify.sh`: 전체 검증(하네스 → 백엔드 → 프론트엔드 → E2E → 부하 검사). PR을 만들기 전에 반드시 통과
-- `./scripts/verify.sh mutation`: 규칙 코드의 뮤테이션 테스트(PIT, 이 Mac 15분 남짓·CI 20분 남짓, Docker 필요). 점수가 93% 미만이면 실패. 리포트는 `backend/build/reports/pitest/index.html`.
+- `./scripts/verify.sh mutation`: 규칙 코드의 뮤테이션 테스트(PIT, 이 Mac 30분 남짓(#175)·CI 20분 남짓(#130), Docker 필요). 점수가 93% 미만이면 실패. 리포트는 `backend/build/reports/pitest/index.html`.
   전체 검증·quick·PR CI에는 없다(결정 0202). CI에서는 수동 실행 워크플로 `Mutation`(`gh workflow run mutation.yml --ref <브랜치>`)
 - `./scripts/verify.sh load-full`: k6 전체 측정(약 3분 30초, Docker 필요). 정합성(5xx, 정해지지 않은 응답, 중복 판매)이 깨지면 실패하고 지연 시간은 기록만 한다.
   결과는 `load/results/full-report.md`. 전체 검증·quick·PR CI에는 없다(결정 0312). CI에서는 수동 실행 워크플로 `Load`(`gh workflow run load.yml --ref <브랜치>`)

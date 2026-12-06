@@ -31,6 +31,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
+import com.curtaincall.checkin.application.CheckInService;
 import com.curtaincall.support.CheckInRequests;
 import com.curtaincall.support.IntegrationTest;
 import com.curtaincall.support.TestHolds;
@@ -69,6 +70,9 @@ class CheckInApiTest extends IntegrationTest {
 
     @Autowired
     private TestStaff staff;
+
+    @Autowired
+    private CheckInService checkInService;
 
     private long alice;
     private long bada;
@@ -475,6 +479,15 @@ class CheckInApiTest extends IntegrationTest {
         clock.setInstant(NEXT_DAY_START);
         mockMvc.perform(CheckInRequests.performances(usher)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].id", contains(asInt(nextDay))));
+    }
+
+    @Test
+    @DisplayName("보안 설정을 지난 뒤 직원 행이 지워졌으면(직원이 아닌 사용자 id) 입장 처리할 회차는 빈 목록이다(서비스를 바로 부름)")
+    void performancesTodayOfNonStaffIsEmpty() {
+        assertThat(checkInService.performancesToday(usher)).isNotEmpty();
+        assertThat(checkInService.performancesToday(alice)).isEmpty();
+        staff.removeStaff(usher);
+        assertThat(checkInService.performancesToday(usher)).isEmpty();
     }
 
     // ---- 도우미 ----

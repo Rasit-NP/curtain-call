@@ -15,8 +15,8 @@
 - 리포트: `backend/build/reports/pitest/index.html`(HTML), `mutations.xml`(XML, 변이마다 상태와 죽인 테스트). 워크플로는 산출물 `mutation-report-<시도>`로 30일 남긴다.
 - 도구와 설정([결정 0200](decisions/0200-pit-setup.md)): Gradle 플러그인 `info.solidsoft.pitest` 1.19.0, PIT 1.30.2, `pitest-junit5-plugin` 1.2.3.
   연산자 `STRONGER`, 스레드 4, 시간 제한 기본값, 증분 분석 없음. 단위 테스트와 통합 테스트(Testcontainers PostgreSQL)를 모두 쓴다.
-- 대상([결정 0453](decisions/0453-pit-targets-r11.md)·[0583](decisions/0583-pit-targets-toss.md)·[0623](decisions/0623-pit-targets-queue.md)): R1~R13을 판정하거나 규칙의 오류 코드를 내는 30개 클래스. 처음(#69)은 R1~R6의 15개 클래스였고([결정 0201](decisions/0201-pit-target-classes.md)),
-  규칙이 늘 때마다 0236(R7)·0274(R8)·0374(R9)·0413(R10)·0453(R11)·0623(R12·R13)으로 더했다. 뺀 클래스와 이유도 그 결정들에 있다.
+- 대상([결정 0453](decisions/0453-pit-targets-r11.md)·[0583](decisions/0583-pit-targets-toss.md)·[0623](decisions/0623-pit-targets-queue.md)·[0712](decisions/0712-check-in-tests-and-pit-targets.md)): R1~R15를 판정하거나 규칙의 오류 코드를 내는 35개 클래스. 처음(#69)은 R1~R6의 15개 클래스였고([결정 0201](decisions/0201-pit-target-classes.md)),
+  규칙이 늘 때마다 0236(R7)·0274(R8)·0374(R9)·0413(R10)·0453(R11)·0623(R12·R13)·0712(R6·R14·R15의 입장 처리)으로 더했다. 뺀 클래스와 이유도 그 결정들에 있다.
 - 실행 시점([결정 0202](decisions/0202-pit-when-to-run.md)): 로컬 수동 명령과 수동 실행 워크플로. 전체 검증·quick·PR CI에는 없다.
   측정 대상 클래스를 바꾸는 PR은 돌려서 결과를 PR 본문에 적는다.
 - 점수 기준([결정 0203](decisions/0203-pit-threshold.md)): 93% 미만이면 실패(`mutationThreshold`). PIT는 점수를 정수로 반올림해 비교한다.
@@ -564,6 +564,36 @@ PIT는 컴파일된 바이트코드만 바꾼다. 다음은 바이트코드 밖(
 - 시간 초과 4개는 좌석 알림(NOTIFY) 호출을 지운 변이 등으로 통합 테스트가 오지 않는 알림을 기다린다(#120과 같다).
 - 리뷰 반영 후(결정 [0674](decisions/0674-gift-seats-review-fixes.md)): 이미 REFUNDED인 결제 분기, 결제를 찾을 수 없는 예매의 404·500 분기, '이미 처리된 결제'의 일부 취소 가능 여부, `balanceAmount` 0 판정이 더한 변이는 모두 죽었다.
   새로 남은 변이는 없다. 살아남은 12개는 보강 후와 같은 자리다(`ReservationCancelService`의 동등 변이는 줄이 97에서 101로 옮겨졌다). 실행 오류는 없었다.
+
+## 입장 QR 코드와 입장 처리(#175, 2026-12-07)
+
+입장 처리를 더하며 `checkin.domain.CheckInWindow`·`checkin.domain.TicketCheck`·`checkin.application.CheckInService`·`staff.infra.StaffAuthorization`·`staff.infra.StaffForbiddenHandler`를
+측정 대상에 더해 35개다([결정 0712](decisions/0712-check-in-tests-and-pit-targets.md)). 입장 코드 바꾸기·입장한 예매의 거절은 이미 대상인 `ReservationGiftService`·`ReservationCancelService`·`Reservation`에 든다.
+입장 코드를 만들고 바꾸는 일은 SQL(열 기본값, CTE)이라 PIT가 바꾸지 못하고 통합 테스트와 되돌림 확인이 맡는다. 연산자·스레드·기준(93%)은 그대로다. 이 Mac에서 `./scripts/verify.sh mutation`으로 쟀다(커밋 `0e057be`).
+
+| | 리뷰 반영 후(#166) | 첫 측정(#175) |
+|---|---|---|
+| 대상 클래스 | 30 | 35 |
+| 변이 | 734 | 821 |
+| 감지(시간 초과 포함) | 720(시간 초과 4) | 804(시간 초과 4) |
+| 살아남음 | 12 | 15 |
+| 덮이지 않음 | 2 | 2 |
+| 점수 | 98%(98.1) | 98%(97.9) |
+| 테스트 강도 | 98% | 98% |
+| 줄 커버리지(대상 클래스) | 98%(1039/1057) | 98%(1132/1155) |
+| PIT가 돌린 테스트 수 | - | 7,483(변이당 9.11) |
+| 실행 시간(PIT 전체) | - | 31분 58초(분석 28분 52초) |
+
+- 새 대상의 변이 66개 중 `CheckInWindow` 4개, `TicketCheck` 15개는 모두 감지했다. 바꾼 기존 클래스(`Reservation` 87개, `ReservationGiftService` 69개, `ReservationCancelService` 49개 중 48개)의 새 변이도 모두 감지했다.
+- 새로 남은 변이는 3개다. 하나씩 분류해 고쳤다(결정 0204의 갈래).
+  - 겹친 검사 2개(`StaffAuthorization.userIdOf`): 익명인지(`isAnonymous`) 검사와 sub가 비었는지 검사. 익명의 주체는 JWT가 아니라 다음 검사가 거르고, sub가 없으면 `Long.parseLong`이 예외를 던져 결과가 같다. 지웠다.
+  - 테스트 빈틈 1개(`CheckInService.performancesToday`): 직원 행이 없을 때의 빈 목록. 보안 설정이 먼저 막아 API로는 닿지 않는다(보안 설정을 지난 뒤 직원 행이 지워진 경우). 서비스를 바로 부르는 테스트를 `CheckInApiTest`에 더했다.
+  - 고친 뒤 두 클래스만 대상으로 다시 재어(대상 목록을 잠시 바꿔 `./gradlew pitest`, 커밋하지 않음) `CheckInService` 24개, `StaffAuthorization` 19개를 모두 감지했다.
+- `StaffForbiddenHandler`·`SecurityConfig`의 새 줄(직원 경로 규칙)은 스프링이 시작할 때만 돌아 PIT가 통합 테스트로 재지 못한다(#130의 S1~S4와 같은 성격). `SecurityConfig`의 살아남은 4개는 #166과 같은 자리다.
+- 그 밖에 남은 변이는 #166과 같은 자리다(`TossPaymentsClient` 1개, `Seat` 2개, `SignupService`, `CurrentUserIds`, `QueueScope`, `HoldRepository`, `ReservationCancelService.cancel:101`의 동등 변이, 덮이지 않음 `Seat`·`SignupService`).
+- 시간 초과 4개는 좌석 알림(NOTIFY) 호출을 지운 변이 등으로 통합 테스트가 오지 않는 알림을 기다린다(#120과 같다).
+- 실행 시간이 늘었다(#155의 21분 → 32분). 입장 처리 통합 테스트가 예매·선물·취소 경로를 덮어 그 클래스의 변이마다 함께 돌기 때문이다(변이당 테스트 7.45 → 9.11).
+  수동 실행 워크플로 `Mutation`의 verify 단계 시간 제한(40분)은 #130의 러너 측정(로컬 15분 → 러너 20분)에 맞춘 값이라, 같은 비율이면 넘을 수 있다. 이 Issue에서는 바꾸지 않았다(CI 설정, 사람에게 알림).
 
 ## 다시 잴 때(7단계)
 

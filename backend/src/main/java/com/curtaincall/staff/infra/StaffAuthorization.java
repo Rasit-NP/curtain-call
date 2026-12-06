@@ -3,8 +3,6 @@ package com.curtaincall.staff.infra;
 import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
-import org.springframework.security.authentication.AuthenticationTrustResolver;
-import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.core.Authentication;
@@ -30,8 +28,6 @@ import com.curtaincall.staff.domain.StaffMemberRepository;
 @Component
 public class StaffAuthorization {
 
-    private static final AuthenticationTrustResolver TRUST = new AuthenticationTrustResolverImpl();
-
     private final StaffMemberRepository staffMembers;
 
     public StaffAuthorization(StaffMemberRepository staffMembers) {
@@ -56,10 +52,12 @@ public class StaffAuthorization {
         return new AuthorizationDecision(staffMembers.isStaff(userId) == staffWanted);
     }
 
-    /** 로그인한 사용자(액세스 토큰)의 id. 익명이거나 토큰이 아니거나 sub가 수가 아니면 null(거절, 익명이면 401). */
+    /**
+     * 로그인한 사용자(액세스 토큰)의 id. 인증되지 않았거나 토큰(JWT)이 아니거나 sub가 없거나 수가 아니면 null(거절, 익명이면 401).
+     * 익명은 주체가 JWT가 아니라 여기서 걸러지고, sub가 없으면 parseLong이 NumberFormatException을 던진다.
+     */
     static @Nullable Long userIdOf(@Nullable Authentication authentication) {
-        if (authentication == null || TRUST.isAnonymous(authentication) || !authentication.isAuthenticated()
-                || !(authentication.getPrincipal() instanceof Jwt jwt) || jwt.getSubject() == null) {
+        if (authentication == null || !authentication.isAuthenticated() || !(authentication.getPrincipal() instanceof Jwt jwt)) {
             return null;
         }
         try {
