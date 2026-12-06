@@ -593,7 +593,8 @@ PIT는 컴파일된 바이트코드만 바꾼다. 다음은 바이트코드 밖(
 - 그 밖에 남은 변이는 #166과 같은 자리다(`TossPaymentsClient` 1개, `Seat` 2개, `SignupService`, `CurrentUserIds`, `QueueScope`, `HoldRepository`, `ReservationCancelService.cancel:101`의 동등 변이, 덮이지 않음 `Seat`·`SignupService`).
 - 시간 초과 4개는 좌석 알림(NOTIFY) 호출을 지운 변이 등으로 통합 테스트가 오지 않는 알림을 기다린다(#120과 같다).
 - 실행 시간이 늘었다(#155의 21분 → 32분). 입장 처리 통합 테스트가 예매·선물·취소 경로를 덮어 그 클래스의 변이마다 함께 돌기 때문이다(변이당 테스트 7.45 → 9.11).
-  수동 실행 워크플로 `Mutation`의 verify 단계 시간 제한(40분)은 #130의 러너 측정(로컬 15분 → 러너 20분)에 맞춘 값이라, 같은 비율이면 넘을 수 있다. 이 Issue에서는 바꾸지 않았다(CI 설정, 사람에게 알림).
+  수동 실행 워크플로 `Mutation`의 verify 단계 시간 제한(40분)은 #130의 러너 측정(로컬 15분 → 러너 20분, 약 1.3배)에 맞춘 값이라, 같은 비율이면 넘을 수 있다.
+  사람이 단계 60분·잡 65분으로 늘리기로 정해 이 Issue에서 바꿨다(결정 [0714](decisions/0714-mutation-workflow-timeout.md)). 러너 측정은 아래에 적는다.
 
 ## 다시 잴 때(7단계)
 
