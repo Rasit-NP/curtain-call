@@ -1,7 +1,7 @@
 # #170 E2E: 좌석 골라 선물하기 — 3석 예매에서 한 좌석 나눠 선물 → 받는 사람의 취소 → 남은 좌석 다시 선물(시나리오 15), 선물 창 360px, 스테이징의 토스 일부 취소 확인
 
 - 기간: 2026-12-06
-- Issue: [#170](https://github.com/Rasit-NP/curtain-call/issues/170)
+- Issue: [#170](https://github.com/Rasit-NP/curtain-call/issues/170), PR: [#171](https://github.com/Rasit-NP/curtain-call/pull/171)
 - 브랜치: `test/170-e2e-gift-seats`(`origin/develop`의 `0c743cf`에서 시작)
 - 관련 결정: 명세 결정 [0660](../decisions/0660-gift-seats-adopted.md)(사람), [0662](../decisions/0662-toss-partial-cancel.md)('남은 점'의 스테이징 확인), [0665](../decisions/0665-gift-seats-test-matrix-and-docs.md)(대응표), [0680](../decisions/0680-gift-seats-screen-gaps-adopted.md)·[0682](../decisions/0682-e2e-gift-dialog-adapt.md)(화면과 기존 E2E),
   이 Issue의 [0690](../decisions/0690-staging-partial-cancel-check-by-human-adopted.md)(사람)·[0691](../decisions/0691-e2e-split-gift-scenario.md)(E2E)·[0692](../decisions/0692-staging-partial-cancel-result-adopted.md)(스테이징 결과, 사람)
@@ -101,7 +101,7 @@
 
 ## 결과
 
-- 로컬 전체 검증 통과(E2E 24개). PR 번호는 PR을 만든 뒤 적는다.
+- PR [#171](https://github.com/Rasit-NP/curtain-call/pull/171)(develop). 로컬 전체 검증 통과(E2E 24개). 메인 세션 리뷰 뒤 '병합 준비 됨'을 받고 PR을 만들었다.
 - 사용자에게 새로 보이는 것은 없다. 스테이징에서는 이미 좌석을 골라 선물할 수 있고, 운영에는 릴리스 3 뒤에 보인다.
 - 스테이징의 토스 테스트 모드에서 간편결제의 일부 취소가 실제로 되는 것을 봤다(결정 0692). 카드 결제는 확인하지 못했다(토스 문서상 일부 취소 가능).
 
