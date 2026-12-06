@@ -596,6 +596,31 @@ PIT는 컴파일된 바이트코드만 바꾼다. 다음은 바이트코드 밖(
   수동 실행 워크플로 `Mutation`의 verify 단계 시간 제한(40분)은 #130의 러너 측정(로컬 15분 → 러너 20분, 약 1.3배)에 맞춘 값이라, 같은 비율이면 넘을 수 있다.
   사람이 단계 60분·잡 65분으로 늘리기로 정해 이 Issue에서 바꿨다(결정 [0714](decisions/0714-mutation-workflow-timeout.md)). 러너 측정은 아래에 적는다.
 
+### 러너에서 다시 잼(#175 리뷰 1차 뒤)
+
+리뷰 1차의 고침(입장 시각을 마이크로초로 자름, 입장 코드를 가리는 `toString`)과 새 시간 제한을 푸시한 뒤 이 브랜치에서 수동 실행 워크플로 `Mutation`을 돌렸다
+([실행 47695571132](https://github.com/Rasit-NP/curtain-call/actions/runs/47695571132), 커밋 `4e0214b`).
+처음 두 시도는 Gradle 캐시가 없어(이 브랜치가 `build.gradle`을 바꿔 캐시 키가 다름) 의존성을 받다가 Maven Central의 429(요청 과다)로 15초 만에 실패했고, 세 번째 시도가 통과했다.
+
+| | 첫 측정(#175, 이 Mac) | 러너(#175 리뷰 1차 뒤) |
+|---|---|---|
+| 커밋 | `0e057be` | `4e0214b` |
+| 변이 | 821 | 817(`StaffAuthorization.userIdOf`의 겹친 검사 2개를 지워 줄어듦) |
+| 감지(시간 초과 포함) | 804(시간 초과 4) | 803(시간 초과 4) |
+| 살아남음 | 15 | 12 |
+| 덮이지 않음 | 2 | 2 |
+| 점수 | 98%(97.9) | 98%(98.3) |
+| 테스트 강도 | 98% | 99% |
+| 줄 커버리지(대상 클래스) | 98%(1132/1155) | 98%(1131/1153) |
+| PIT가 돌린 테스트 수 | 7,483(변이당 9.11) | 6,543(변이당 8.01) |
+| 실행 시간 | PIT 31분 58초 | PIT 42분 22초, verify.sh mutation 단계 43분 13초(제한 60분), 잡 43분 22초 |
+
+- 새로 남은 변이는 없다. 살아남은 12개와 덮이지 않은 2개는 모두 #166과 같은 자리다(`SecurityConfig` 4개, `Seat` 2개, `TossPaymentsClient`, `ReservationCancelService.cancel:101`의 동등 변이,
+  `SignupService`, `CurrentUserIds`, `QueueScope`, `HoldRepository`, 덮이지 않음 `Seat`·`SignupService`). 시간 초과 4개도 같다.
+- 새 대상의 변이는 모두 감지했다(`CheckInService` 24개, `StaffAuthorization` 19개, `TicketCheck` 15개, `CheckInWindow` 4개). 입장 시각 자르기는 기본 연산자가 바꾸지 않는 호출이라 변이가 늘지 않았다.
+  `EntryCodeMask`는 측정 대상이 아니다(로그 가리기라 규칙의 판정이 아니고, `EntryCodeMaskTest`·`EntryCodeLoggingTest`가 본다).
+- 러너가 로컬의 약 1.33배(42분 22초 / 31분 58초)로 #130의 비율(1.3배)과 같았다. 예전 단계 제한 40분이었다면 시간 초과로 실패했다.
+
 ## 다시 잴 때(7단계)
 
 1. `main`에서 수동 실행 워크플로 `Mutation`을 돌린다(Actions 화면, 또는 `gh workflow run mutation.yml --ref main`). 로컬에서는 `./scripts/verify.sh mutation`.
