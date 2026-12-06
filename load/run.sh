@@ -2,7 +2,7 @@
 # k6 부하 테스트 실행기: 이 체크아웃의 백엔드를 띄우고 k6 시나리오를 돌린 뒤 백엔드를 내린다.
 #
 # 사용법: bash load/run.sh check|full|queue   (보통은 ./scripts/verify.sh load, load-full, load-queue)
-#   check  동시성 정확성 검사(R1, R5, R8). 1분 안쪽. 전체 검증과 PR CI에서 돈다
+#   check  동시성 정확성 검사(R1, R5, R8, R9, R10, R12, R13, R15). 1분 안쪽(한국 23:49~23:59에 시작하면 가장 오래 10분 남짓 더, 결정 0711). 전체 검증과 PR CI에서 돈다
 #   full   전체 측정(수동, 5분 남짓). 결과는 load/results/full-report.md, full-summary.json
 #   queue  대기열 효과 측정(수동, 몇 분, Issue #159). 결과는 load/results/queue-report.md, queue-summary.json
 #
