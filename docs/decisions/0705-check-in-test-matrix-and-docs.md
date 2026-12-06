@@ -56,4 +56,5 @@
 
 - `docs/test-matrix.md`의 머리말(R1~R15), R14·R15 새 절, R2·R6·R7·R9·R10·R11·R12·R13 절의 행, 규칙 밖 행, E2E 시나리오 16에 적었다.
 - 시험 회차(9번)는 spec 2.5, 4장, 6.9에 적었다. API와 기다리는 도우미는 백엔드 Issue(API)와 E2E Issue·백엔드 Issue(시나리오 16, k6 라운드)가 만든다.
+- 9번의 기다림은 가장 오래 10분 남짓이다. 시나리오 16의 Playwright 테스트 제한 시간과 k6 PR 검사의 시간 기대(지금 루트 `CLAUDE.md`의 '1분 안쪽')가 그 기다림을 넘기지 않게 구현 Issue(E2E Issue, 백엔드 Issue)가 정한다.
 - `verify.sh`와 루트 `CLAUDE.md` '명령'의 `load` 설명(R1·R5·R8·R9·R10·R12·R13)은 라운드를 더하는 백엔드 Issue가 함께 고친다.
