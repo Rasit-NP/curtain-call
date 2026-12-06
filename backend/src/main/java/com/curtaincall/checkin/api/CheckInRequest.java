@@ -3,6 +3,7 @@ package com.curtaincall.checkin.api;
 import org.jspecify.annotations.Nullable;
 
 import com.curtaincall.common.api.StrictStringDeserializer;
+import com.curtaincall.reservation.domain.EntryCodeMask;
 
 import tools.jackson.databind.annotation.JsonDeserialize;
 
@@ -18,6 +19,7 @@ import jakarta.validation.constraints.Size;
  *   <li>reservationNumber가 문자열이 아니거나 예매번호 모양({@code YYYY-MMDD-NNNN-NNNN}, 숫자 16자리와 하이픈 셋)과 정확히 같지 않음.</li>
  * </ul>
  * 문자열이 아닌 값(숫자·불리언·배열·객체)은 본문을 읽을 때 {@link StrictStringDeserializer}가 거절한다(결정 0541).
+ * 스프링 웹의 DEBUG·TRACE 로그가 읽은 본문을 {@code toString()}으로 남기므로 {@code toString()}은 입장 코드를 가린다({@link EntryCodeMask}).
  */
 public record CheckInRequest(
         @JsonDeserialize(using = StrictStringDeserializer.class) @Size(min = 1, max = 100) @Nullable String entryCode,
@@ -27,5 +29,10 @@ public record CheckInRequest(
     @AssertTrue
     public boolean isExactlyOneTicket() {
         return (entryCode == null) != (reservationNumber == null);
+    }
+
+    @Override
+    public String toString() {
+        return "CheckInRequest[entryCode=" + EntryCodeMask.mask(entryCode) + ", reservationNumber=" + reservationNumber + "]";
     }
 }
