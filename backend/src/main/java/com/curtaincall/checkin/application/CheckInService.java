@@ -2,6 +2,7 @@ package com.curtaincall.checkin.application;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -108,7 +109,9 @@ public class CheckInService {
         }
 
         // 잠금을 기다리는 동안 자정이 지나도 입장 가능 시간 판정을 통과한 입장 처리는 끝낸다(spec 6.18).
-        Instant checkedInAt = clock.instant();
+        // DB(TIMESTAMPTZ)가 마이크로초까지 담으므로 같은 정밀도로 잘라 기록한다. 자르지 않으면 나노초 시계(Linux의 JDK)에서 200의 checkedInAt과
+        // 그 뒤 DB에서 읽은 시각(다시 찍은 409 ALREADY_CHECKED_IN, 예매 상세)이 달라진다.
+        Instant checkedInAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
         locked.checkIn(staffUserId, checkedInAt);
         List<Seat> seats = seatRepository.findAllById(locked.getSeatIds()).stream().sorted(SeatOrder.BY_ROW_AND_NUMBER).toList();
         return new CheckInResult(locked.getReservationNumber(), performance, seats, checkedInAt);

@@ -329,6 +329,26 @@ class CheckInApiTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("R15: 시계가 나노초를 주어도(Linux) 200의 checkedInAt은 DB에 남은 시각(마이크로초)과 같다: 다시 찍은 409 ALREADY_CHECKED_IN, 예매 상세·내 예매의 checkedInAt이 모두 같은 값이다")
+    void checkedInAtIsTheStoredInstantWithNanosecondClock() throws Exception {
+        long reservation = reserve(alice, seat[1]);
+        String code = entryCodeOf(alice, reservation);
+        clock.setInstant(Instant.parse("2026-12-01T11:30:00.123456789Z"));
+        String stored = "2026-12-01T11:30:00.123456Z";
+
+        mockMvc.perform(byEntryCode(usher, performance, code))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.checkedInAt").value(stored));
+
+        clock.setInstant(Instant.parse("2026-12-01T11:31:00Z"));
+        expectProblem(mockMvc.perform(byEntryCode(usher, performance, code)), 409, "ALREADY_CHECKED_IN")
+                .andExpect(jsonPath("$.checkedInAt").value(stored));
+        mockMvc.perform(detail(alice, reservation)).andExpect(status().isOk()).andExpect(jsonPath("$.checkedInAt").value(stored));
+        mockMvc.perform(reservations(alice)).andExpect(status().isOk()).andExpect(jsonPath("$[0].checkedInAt").value(stored));
+        assertThat(staff.checkedInAt(reservation)).isEqualTo(Timestamp.from(Instant.parse(stored)));
+    }
+
+    @Test
     @DisplayName("R15: 없는 회차와 맡지 않은 공연장의 회차는 404 NOT_FOUND이고, 모든 공연장 직원은 다른 공연장의 회차도 입장 처리한다")
     void performanceNotFoundOrNotCovered() throws Exception {
         long ticket = reserveAt(alice, otherVenueToday, otherVenueSeat);
