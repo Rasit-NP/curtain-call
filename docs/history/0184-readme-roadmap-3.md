@@ -33,3 +33,7 @@ README는 로드맵 2(#131, PR #135) 시점의 내용이라 결제를 '모의 �
    첫 실행에서 좌석 선택 화면 주소를 `/performances/{id}/seats`로 잘못 써(실제는 `/performances/{id}`) 고친 뒤 한 번에 모두 찍혔고, 여덟 장을 눈으로 확인했다. `mobile-works.png`는 지웠다.
 7. README를 다시 썼다([0740](../decisions/0740-readme-content-roadmap-3.md)). 저장소 안 링크 115개가 모두 있는 파일이고 제목 앵커가 맞는지 스크립트로, Issue 20개·PR 11개 번호의 제목과 병합 여부,
    운영 주소(200), CI 실행 3개의 결과를 `gh`로 확인했다. 쓰다가 예전 QR 코드 거절 문구를 화면 문구('예전 QR 코드입니다.')와 다르게 쓴 것을 `errorMessages.ts`와 맞춰 고쳤다.
+8. `./scripts/verify.sh` 전체를 돌렸다. 첫 실행은 백그라운드로 돌리고 턴을 끝내, Stop 훅의 `verify.sh quick`이 같은 `backend/build`에서 `gradlew test`를 함께 돌렸다.
+   두 실행이 같은 테스트 결과 파일(`in-progress-results-generic.bin`)을 지워 둘 다 `backend-unit`에서 실패했다(코드 결함이 아니라 같은 체크아웃에서 Gradle 테스트를 겹쳐 돌린 탓).
+   첫 실행을 멈추고 다시 돌려 턴 안에서 끝까지 기다렸고, 모든 단계(harness, 백엔드 단위·통합·빌드, 프론트엔드, E2E, 부하 검사)가 통과했다.
+9. 브랜치를 push하고 메인 세션에 리뷰를 요청했다(공모전 대조표, 결정 번호, 영상 링크 필요, 결제창 안내 질문).
