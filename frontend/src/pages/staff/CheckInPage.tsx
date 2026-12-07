@@ -1,0 +1,329 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useParams } from 'react-router';
+import { errorMessage } from '../../api/errorMessages';
+import { ApiError, type ApiErrorCode } from '../../api/errors';
+import { alreadyCheckedInAtOf, checkIn, getCheckInPerformances, wrongPerformanceOf, type Ticket } from '../../api/staff';
+import type { CheckIn, PerformanceSummary } from '../../api/types';
+import { Button } from '../../components/Button';
+import { LoadStatus } from '../../components/LoadStatus';
+import { TextField } from '../../components/TextField';
+import { useLoad } from '../../components/useLoad';
+import { formatDateTime, formatSeats, formatTime } from '../../format';
+import { STAFF_PATH } from '../../paths';
+import styles from './CheckInPage.module.css';
+import { openRearCamera, stopCamera } from './camera';
+import { loadQrDecoder, startQrReader, type FrameDecoder } from './qrReader';
+import { formatReservationNumber, isEntryCode, RESERVATION_NUMBER_DIGITS } from './ticketInput';
+import { StaffOnlyNotice, StaffScreen } from './StaffOnly';
+
+/**
+ * 직원 화면: 입장 처리(/staff/performances/:performanceId, spec 7.14, R15, 결정 0722·0723).
+ * 고른 회차는 회차 목록(6.18)에서 찾는다. 목록에 없으면 NOT_FOUND 문구와 '회차 바꾸기'만 보인다.
+ * 카메라와 입장 처리는 CheckInDesk가 맡는다. 요청이 403 FORBIDDEN이면 Desk를 지워(카메라가 꺼진다) 직원만 쓸 수 있다는 문구를 보인다.
+ */
+export function CheckInPage() {
+  return (
+    <StaffScreen>
+      <CheckInLoader />
+    </StaffScreen>
+  );
+}
+
+function CheckInLoader() {
+  const { performanceId = '' } = useParams();
+  const state = useLoad(getCheckInPerformances);
+  const [forbidden, setForbidden] = useState(false);
+  const onForbidden = useCallback(() => setForbidden(true), []);
+
+  if (forbidden || (state.status === 'error' && state.code === 'FORBIDDEN')) return <StaffOnlyNotice />;
+  if (state.status !== 'success') return <LoadStatus state={state} />;
+
+  const performance = state.data.find((candidate) => String(candidate.id) === performanceId);
+  if (performance === undefined) {
+    return (
+      <>
+        <p role="alert" className={styles.notice}>
+          {errorMessage('NOT_FOUND')}
+        </p>
+        <ChangePerformanceLink />
+      </>
+    );
+  }
+  return (
+    <>
+      <div className={styles.performance}>
+        <div className={styles.performanceText}>
+          <p className={styles.performanceTitle}>{performance.title}</p>
+          <p className={styles.performanceWhen}>{`${formatDateTime(performance.startsAt)} · ${performance.venue}`}</p>
+        </div>
+        <ChangePerformanceLink />
+      </div>
+      <CheckInDesk performanceId={performanceId} onForbidden={onForbidden} />
+    </>
+  );
+}
+
+function ChangePerformanceLink({ primary = false }: { primary?: boolean }) {
+  return (
+    <Link className={primary ? styles.changePrimary : styles.change} to={STAFF_PATH}>
+      회차 바꾸기
+    </Link>
+  );
+}
+
+type CameraState = 'off' | 'starting' | 'on' | 'unavailable';
+
+/** 결과 자리의 내용. ok: 입장 완료, rejected: 입장할 수 없음(표의 거절, 회차의 거절), error: 그 밖의 오류(7.6 문구만) */
+type Result =
+  | { kind: 'ok'; checkIn: CheckIn }
+  | { kind: 'rejected'; message: string; changePerformance: boolean }
+  | { kind: 'error'; message: string };
+
+/** 표의 거절: '입장할 수 없습니다'와 이유, 아래 버튼 '다음 표 찍기' */
+const TICKET_REJECTIONS: readonly ApiErrorCode[] = [
+  'TICKET_NOT_FOUND',
+  'TICKET_REPLACED',
+  'TICKET_CANCELED',
+  'WRONG_PERFORMANCE',
+  'ALREADY_CHECKED_IN',
+];
+/** 회차의 거절: 어떤 표를 찍어도 같으므로 아래 버튼이 '회차 바꾸기'다(결정 0722의 4번). */
+const PERFORMANCE_REJECTIONS: readonly ApiErrorCode[] = ['CHECK_IN_CLOSED', 'NOT_FOUND'];
+
+function resultOf(error: ApiError): Result {
+  const wrong = wrongPerformanceOf(error);
+  if (wrong !== null) {
+    return { kind: 'rejected', message: `다른 회차의 표입니다 (${whenAndWhere(wrong)})`, changePerformance: false };
+  }
+  const checkedInAt = alreadyCheckedInAtOf(error);
+  if (checkedInAt !== null) {
+    return { kind: 'rejected', message: `이미 입장한 표입니다 (${formatTime(checkedInAt)} 입장)`, changePerformance: false };
+  }
+  if (TICKET_REJECTIONS.includes(error.code)) {
+    return { kind: 'rejected', message: errorMessage(error.code), changePerformance: false };
+  }
+  if (PERFORMANCE_REJECTIONS.includes(error.code)) {
+    return { kind: 'rejected', message: errorMessage(error.code), changePerformance: true };
+  }
+  return { kind: 'error', message: errorMessage(error.code) };
+}
+
+function whenAndWhere(performance: PerformanceSummary): string {
+  return `${formatDateTime(performance.startsAt)} · ${performance.venue}`;
+}
+
+/**
+ * 카메라(QR 코드)와 예매번호 칸으로 표를 입장 처리한다.
+ * - 카메라는 '카메라 켜기'를 눌러야 연다. 읽기는 카메라가 켜져 있고, 결과가 없고, 요청 중이 아닐 때만 돈다(결과가 떠 있는 동안 같은 QR 코드를 다시 읽지 않는다).
+ * - 화면을 떠나면(카메라를 여는 중이었어도) 카메라를 끈다. 떠난 뒤 온 응답은 버린다.
+ */
+function CheckInDesk({ performanceId, onForbidden }: { performanceId: string; onForbidden: () => void }) {
+  const [cameraState, setCameraState] = useState<CameraState>('off');
+  const [result, setResult] = useState<Result | null>(null);
+  const [pending, setPending] = useState(false);
+  const [number, setNumber] = useState('');
+  const [throwError, setThrowError] = useState<unknown>(null);
+  if (throwError !== null) throw throwError;
+
+  const mounted = useRef(true);
+  const pendingRef = useRef(false);
+  const streamRef = useRef<MediaStream | null>(null);
+  const decoderRef = useRef<FrameDecoder | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const cameraButtonRef = useRef<HTMLButtonElement | null>(null);
+  const numberRef = useRef<HTMLInputElement | null>(null);
+  const focusNumberAfterResult = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (streamRef.current !== null) stopCamera(streamRef.current);
+      streamRef.current = null;
+    };
+  }, []);
+
+  const submit = useCallback(
+    (ticket: Ticket, fromNumber: boolean) => {
+      if (pendingRef.current) return;
+      pendingRef.current = true;
+      setPending(true);
+      const settle = (next: Result | null) => {
+        pendingRef.current = false;
+        if (!mounted.current) return;
+        focusNumberAfterResult.current = fromNumber;
+        setPending(false);
+        if (next !== null) setResult(next);
+      };
+      checkIn(performanceId, ticket).then(
+        (done) => settle({ kind: 'ok', checkIn: done }),
+        (error: unknown) => {
+          if (!(error instanceof ApiError)) {
+            settle(null);
+            if (mounted.current) setThrowError(error);
+            return;
+          }
+          if (error.code === 'FORBIDDEN') {
+            settle(null);
+            if (mounted.current) onForbidden();
+            return;
+          }
+          // 401 AUTH_REQUIRED는 공통 처리가 로그인 화면으로 보낸다(그러면 이 화면이 사라져 카메라가 꺼진다).
+          settle(error.code === 'AUTH_REQUIRED' ? null : resultOf(error));
+        },
+      );
+    },
+    [performanceId, onForbidden],
+  );
+
+  const onQrText = useCallback(
+    (text: string) => {
+      if (isEntryCode(text)) {
+        submit({ entryCode: text }, false);
+      } else {
+        // 다른 QR 코드: 서버에 묻지 않고 확인할 수 없는 표로 거절한다(spec 7.14).
+        setResult({ kind: 'rejected', message: errorMessage('TICKET_NOT_FOUND'), changePerformance: false });
+      }
+    },
+    [submit],
+  );
+
+  // 카메라 화면을 그린 뒤 스트림을 넣는다.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (cameraState !== 'on' || video === null || streamRef.current === null) return;
+    video.srcObject = streamRef.current;
+    void video.play().catch(() => undefined);
+  }, [cameraState]);
+
+  // 읽기는 카메라가 켜져 있고, 결과가 없고, 요청 중이 아닐 때만 돈다.
+  const reading = cameraState === 'on' && result === null && !pending;
+  useEffect(() => {
+    const video = videoRef.current;
+    const decoder = decoderRef.current;
+    if (!reading || video === null || decoder === null) return;
+    return startQrReader(video, decoder, onQrText);
+  }, [reading, onQrText]);
+
+  useEffect(() => {
+    if (result !== null && focusNumberAfterResult.current) {
+      focusNumberAfterResult.current = false;
+      numberRef.current?.focus();
+    }
+  }, [result]);
+
+  const turnOnCamera = async () => {
+    setCameraState('starting');
+    let stream: MediaStream;
+    try {
+      decoderRef.current ??= await loadQrDecoder();
+      stream = await openRearCamera();
+    } catch {
+      if (mounted.current) setCameraState('unavailable');
+      return;
+    }
+    if (!mounted.current) {
+      // 여는 동안 화면을 떠났다. 늦게 열린 카메라를 바로 끈다.
+      stopCamera(stream);
+      return;
+    }
+    streamRef.current = stream;
+    setCameraState('on');
+  };
+
+  const turnOffCamera = () => {
+    if (streamRef.current !== null) stopCamera(streamRef.current);
+    streamRef.current = null;
+    setCameraState('off');
+    cameraButtonRef.current?.focus();
+  };
+
+  const digits = number.replace(/\D/g, '');
+  const canConfirm = digits.length === RESERVATION_NUMBER_DIGITS && !pending;
+
+  const onSubmitNumber = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!canConfirm || pendingRef.current) return;
+    submit({ reservationNumber: formatReservationNumber(digits) }, true);
+  };
+
+  const nextTicket = () => {
+    setResult(null);
+    setNumber('');
+    numberRef.current?.focus();
+  };
+
+  return (
+    <>
+      {result !== null && (
+        <div className={styles.resultArea}>
+          <ResultBox result={result} />
+          {result.kind === 'rejected' && result.changePerformance ? (
+            <ChangePerformanceLink primary />
+          ) : (
+            <Button variant="primary" size="lg" block disabled={pending} onClick={nextTicket}>
+              다음 표 찍기
+            </Button>
+          )}
+        </div>
+      )}
+      <div className={styles.camera}>
+        {cameraState === 'on' && (
+          <video ref={videoRef} className={styles.video} aria-label="카메라 화면" muted playsInline autoPlay />
+        )}
+        {cameraState === 'unavailable' && (
+          <p className={styles.cameraNotice} aria-live="polite">
+            카메라를 쓸 수 없습니다. 브라우저에서 카메라를 허용하거나 예매번호로 확인해 주세요.
+          </p>
+        )}
+        <Button
+          ref={cameraButtonRef}
+          disabled={cameraState === 'starting'}
+          onClick={cameraState === 'on' ? turnOffCamera : () => void turnOnCamera()}
+        >
+          {cameraState === 'on' ? '카메라 끄기' : '카메라 켜기'}
+        </Button>
+      </div>
+      <form className={styles.numberForm} onSubmit={onSubmitNumber}>
+        <TextField
+          ref={numberRef}
+          className={styles.numberField}
+          label="예매번호"
+          inputMode="numeric"
+          autoComplete="off"
+          value={number}
+          onChange={(event) => setNumber(formatReservationNumber(event.target.value))}
+        />
+        <Button type="submit" variant="primary" disabled={!canConfirm}>
+          확인
+        </Button>
+      </form>
+    </>
+  );
+}
+
+function ResultBox({ result }: { result: Result }) {
+  if (result.kind === 'ok') {
+    const { reservationNumber, seats } = result.checkIn;
+    return (
+      <div role="status" className={styles.success}>
+        <p className={styles.resultTitle}>입장 완료</p>
+        <p>{`예매번호 ${reservationNumber}`}</p>
+        <p>{`좌석 ${formatSeats(seats)} · ${seats.length}매`}</p>
+      </div>
+    );
+  }
+  if (result.kind === 'rejected') {
+    return (
+      <div role="alert" className={styles.rejected}>
+        <p className={styles.resultTitle}>입장할 수 없습니다</p>
+        <p>{result.message}</p>
+      </div>
+    );
+  }
+  return (
+    <div role="alert" className={styles.error}>
+      <p>{result.message}</p>
+    </div>
+  );
+}
