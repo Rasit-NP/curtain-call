@@ -16,6 +16,23 @@ describe('흉내 카메라', () => {
     expect(camera.liveTracks()).toBe(0);
   });
 
+  it('끊으면(disconnect) 켜진 트랙마다 ended를 한 번 보내고, stop()으로 끝낸 트랙에는 보내지 않는다', async () => {
+    const live = await navigator.mediaDevices.getUserMedia({ video: true });
+    const stopped = await navigator.mediaDevices.getUserMedia({ video: true });
+    const ended = vi.fn();
+    const stoppedEnded = vi.fn();
+    live.getTracks()[0].addEventListener('ended', ended);
+    stopped.getTracks()[0].addEventListener('ended', stoppedEnded);
+    stopped.getTracks()[0].stop();
+
+    expect(camera.disconnect()).toBe(1);
+    expect(camera.disconnect()).toBe(0);
+
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(stoppedEnded).not.toHaveBeenCalled();
+    expect(camera.liveTracks()).toBe(0);
+  });
+
   it.each([
     ['deny', 'NotAllowedError'],
     ['none', 'NotFoundError'],

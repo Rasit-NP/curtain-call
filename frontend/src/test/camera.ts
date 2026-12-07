@@ -6,12 +6,21 @@ import type { FrameDecoder } from '../pages/staff/qrReader';
 // - 흉내 읽기: 직원 화면 테스트가 vi.mock('./qrReader')로 fakeQrReaderModule을 쓴다. show(text)는 읽는 중인 읽기에만 글자를 넘긴다.
 // - 테스트가 끝날 때(lifecycle.ts) 켜진 채 남은 트랙이나 멈추지 않은 읽기가 있으면 그 테스트를 실패로 만든다.
 
-/** 흉내 카메라 트랙. stop()을 부르면 끝난다(ended). */
-class FakeTrack {
+/**
+ * 흉내 카메라 트랙. stop()을 부르면 끝난다(ended). 브라우저처럼 stop()으로 끝낼 때는 'ended' 이벤트를 보내지 않고,
+ * 브라우저가 끊을 때(다른 앱이 카메라를 가져감, 권한 회수, camera.disconnect())만 보낸다.
+ */
+class FakeTrack extends EventTarget {
   readonly kind = 'video';
   readyState: 'live' | 'ended' = 'live';
   stop(): void {
     this.readyState = 'ended';
+  }
+  /** 브라우저가 트랙을 끊는다. */
+  end(): void {
+    if (this.readyState === 'ended') return;
+    this.readyState = 'ended';
+    this.dispatchEvent(new Event('ended'));
   }
 }
 
@@ -66,6 +75,12 @@ export const camera = {
   /** getUserMedia에 넘긴 제약들 */
   get requests(): readonly MediaStreamConstraints[] {
     return state.requests;
+  },
+  /** 브라우저가 켜진 카메라를 저절로 끊는다(앱 바꿈, 권한 회수, 다른 앱이 카메라를 가져감). 끊은 트랙 수를 돌려준다. */
+  disconnect(): number {
+    const live = state.streams.flatMap((stream) => stream.tracks).filter((track) => track.readyState === 'live');
+    for (const track of live) track.end();
+    return live.length;
   },
   /** 켜진(끝나지 않은) 트랙 수 */
   liveTracks(): number {

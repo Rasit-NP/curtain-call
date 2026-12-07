@@ -92,6 +92,33 @@ describe('장면 풀기(@zxing/browser)', () => {
     expect([canvas.width, canvas.height]).toEqual([640, 480]);
   });
 
+  it('캔버스 컨텍스트는 자주 읽는 용도(willReadFrequently)로 한 번만 만들고, 캔버스 크기는 카메라 장면 크기가 바뀔 때만 바꾼다', async () => {
+    decodeFromCanvas.mockReturnValue({ getText: () => 'CC1-A' });
+    const widthSet = vi.fn();
+    const decode = await loadQrDecoder();
+    const getContext = vi.mocked(HTMLCanvasElement.prototype.getContext);
+    const video = readyVideo(640, 480);
+
+    decode(video);
+    const canvas = decodeFromCanvas.mock.calls[0][0];
+    const realWidth = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width')!;
+    Object.defineProperty(canvas, 'width', {
+      get: () => realWidth.get!.call(canvas),
+      set: (value: number) => {
+        widthSet(value);
+        realWidth.set!.call(canvas, value);
+      },
+    });
+    decode(video);
+    decode(video);
+    decode(readyVideo(1280, 720));
+
+    expect(getContext.mock.calls).toEqual([['2d', { willReadFrequently: true }]]);
+    expect(widthSet.mock.calls).toEqual([[1280]]);
+    expect([canvas.width, canvas.height]).toEqual([1280, 720]);
+    expect(drawImage).toHaveBeenLastCalledWith(expect.anything(), 0, 0, 1280, 720);
+  });
+
   it('장면에 QR 코드가 없으면(풀기가 예외를 던짐) null이다', async () => {
     decodeFromCanvas.mockImplementation(() => {
       throw new Error('NotFoundException');

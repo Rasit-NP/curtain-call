@@ -15,14 +15,17 @@ export async function loadQrDecoder(): Promise<FrameDecoder> {
   const { BrowserQRCodeReader } = await import('@zxing/browser');
   const reader = new BrowserQRCodeReader();
   const canvas = document.createElement('canvas');
+  // 장면마다 픽셀을 읽어 오므로(zxing이 getImageData) 자주 읽는 용도로 한 번만 만든다. 그래야 브라우저가 GPU에서 매번 느리게 읽어 오지 않는다.
+  let context: CanvasRenderingContext2D | null | undefined;
   return (video) => {
     const width = video.videoWidth;
     const height = video.videoHeight;
     if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || width === 0 || height === 0) return null;
-    const context = canvas.getContext('2d');
+    if (context === undefined) context = canvas.getContext('2d', { willReadFrequently: true });
     if (context === null) return null;
-    canvas.width = width;
-    canvas.height = height;
+    // 크기를 넣으면 캔버스를 다시 잡으므로 장면 크기가 바뀔 때만 넣는다.
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
     context.drawImage(video, 0, 0, width, height);
     try {
       return reader.decodeFromCanvas(canvas).getText();

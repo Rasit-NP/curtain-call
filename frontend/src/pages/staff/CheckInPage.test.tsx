@@ -226,6 +226,53 @@ describe('입장 처리 화면: 카메라', () => {
     expect(page().getByLabelText('카메라 화면')).toBeInTheDocument();
   });
 
+  it('켜 둔 카메라가 저절로 끊기면(앱 바꿈, 권한 회수, 다른 앱이 가져감) 읽기를 멈추고 카메라를 쓸 수 없다는 안내와 "카메라 켜기"를 보인다', async () => {
+    const { user } = await openPage();
+    await turnOnCamera(user);
+
+    act(() => {
+      camera.disconnect();
+    });
+
+    expect(await page().findByText(CAMERA_UNAVAILABLE)).toBeInTheDocument();
+    expect(page().getByRole('button', { name: '카메라 켜기' })).toBeEnabled();
+    expect(page().queryByRole('button', { name: '카메라 끄기' })).not.toBeInTheDocument();
+    expect(page().queryByLabelText('카메라 화면')).not.toBeInTheDocument();
+    expect(camera.activeReaders()).toBe(0);
+    expect(camera.liveTracks()).toBe(0);
+
+    // 다시 켤 수 있다.
+    await turnOnCamera(user);
+    expect(page().queryByText(CAMERA_UNAVAILABLE)).not.toBeInTheDocument();
+  });
+
+  it('직원이 "카메라 끄기"로 끈 뒤에는 카메라를 쓸 수 없다는 안내를 보이지 않는다', async () => {
+    const { user } = await openPage();
+    await turnOnCamera(user);
+
+    await user.click(page().getByRole('button', { name: '카메라 끄기' }));
+    act(() => {
+      camera.disconnect();
+    });
+
+    expect(page().queryByText(CAMERA_UNAVAILABLE)).not.toBeInTheDocument();
+    expect(page().getByRole('button', { name: '카메라 켜기' })).toBeInTheDocument();
+  });
+
+  it('카메라를 쓸 수 없다는 안내는 처음부터 있던 빈 알림 영역(aria-live)에 글만 넣어 화면 읽기 프로그램이 읽게 한다', async () => {
+    const { user } = await openPage();
+    const live = screen.getByRole('main').querySelector('[aria-live="polite"]');
+    expect(live).not.toBeNull();
+    expect(live).toHaveTextContent('');
+    camera.setMode('deny');
+
+    await user.click(page().getByRole('button', { name: '카메라 켜기' }));
+
+    expect(await page().findByText(CAMERA_UNAVAILABLE)).toBeInTheDocument();
+    expect(screen.getByRole('main').querySelector('[aria-live="polite"]')).toBe(live);
+    expect(live).toHaveTextContent(CAMERA_UNAVAILABLE);
+  });
+
   it('R15: 카메라를 켠 채 화면을 떠나면 카메라를 끄고 읽기를 멈춘다', async () => {
     server.use(staffPerformancesHandler([performance]));
     const { router, user } = await openPage();
@@ -560,6 +607,84 @@ describe('입장 처리 화면: 예매번호로 입장 처리', () => {
     expect(camera.requests).toEqual([]);
   });
 
+  it('R15: 예매번호로 입장 완료가 뜨면 칸을 비워, 다음 번호를 바로 쳐서 Enter로 보낼 수 있다(같은 번호를 다시 보내지 않는다)', async () => {
+    const { user } = await openPage();
+    const requests = checkIns(ok);
+    await user.type(numberInput(), '2026120148392071{Enter}');
+    expect(await page().findByRole('status')).toHaveTextContent('입장 완료');
+
+    expect(numberInput()).toHaveValue('');
+    expect(numberInput()).toHaveFocus();
+    await user.keyboard('{Enter}');
+    await settleRequests();
+    expect(requests).toHaveLength(1);
+    expect(page().getByRole('status')).toHaveTextContent('입장 완료');
+
+    await user.keyboard('2026120148392072{Enter}');
+
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests.map((request) => request.body)).toEqual([
+      { reservationNumber: '2026-1201-4839-2071' },
+      { reservationNumber: '2026-1201-4839-2072' },
+    ]);
+  });
+
+  it.each([
+    ['표의 거절(확인할 수 없는 표)', () => problem(404, 'TICKET_NOT_FOUND')],
+    ['그 밖의 오류(응답 없음)', () => HttpResponse.error()],
+  ])('R15: 예매번호로 보낸 결과가 %s면 번호를 남긴 채 전체 선택해, 바로 치면 새 번호로 바뀐다', async (_, respond) => {
+    const { user } = await openPage();
+    const requests = checkIns(respond, ok);
+    await user.type(numberInput(), '2026120148392071{Enter}');
+    await page().findByRole('alert');
+
+    const input = numberInput() as HTMLInputElement;
+    expect(input).toHaveValue('2026-1201-4839-2071');
+    expect(input).toHaveFocus();
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, input.value.length]);
+
+    await user.keyboard('2026120148392072{Enter}');
+
+    expect(await page().findByRole('status')).toHaveTextContent('입장 완료');
+    expect(requests.map((request) => request.body)).toEqual([
+      { reservationNumber: '2026-1201-4839-2071' },
+      { reservationNumber: '2026-1201-4839-2072' },
+    ]);
+  });
+
+  it.each([
+    ['입장 완료', ok],
+    ['거절', () => problem(404, 'TICKET_NOT_FOUND')],
+  ])('R15: 요청 중에 칸을 고쳐 치기 시작했으면 결과(%s)가 와도 친 글자를 비우거나 전체 선택하지 않는다', async (_, respond) => {
+    const { open, opened } = gate();
+    const { user } = await openPage();
+    checkIns(async (body) => {
+      await opened;
+      return respond(body);
+    });
+    await user.type(numberInput(), '2026120148392071{Enter}');
+    await user.type(numberInput(), '{Backspace}{Backspace}{Backspace}{Backspace}{Backspace}9');
+
+    open();
+
+    await waitFor(() => expect(result()).not.toBeNull());
+    const input = numberInput() as HTMLInputElement;
+    expect(input).toHaveValue('2026-1201-4839-9');
+    expect(input.selectionStart).toBe(input.value.length);
+  });
+
+  it('카메라로 읽은 결과가 와도 예매번호 칸에 치던 글자는 그대로 둔다', async () => {
+    const { user } = await openPage();
+    checkIns(ok);
+    await turnOnCamera(user);
+    await user.type(numberInput(), '2026');
+
+    show(ENTRY_CODE);
+
+    expect(await page().findByRole('status')).toHaveTextContent('입장 완료');
+    expect(numberInput()).toHaveValue('2026');
+  });
+
   it('결과가 떠 있는 동안 칸으로 보낸 요청이 끝나기 전에는 "다음 표 찍기"를 누를 수 없다', async () => {
     const { open, opened } = gate();
     const { user } = await openPage();
@@ -572,7 +697,8 @@ describe('입장 처리 화면: 예매번호로 입장 처리', () => {
     await user.type(numberInput(), '2026120148392071{Enter}');
     await page().findByRole('status');
 
-    await user.type(numberInput(), '{Enter}');
+    // 입장 완료 뒤 칸이 비므로 다음 번호를 쳐서 보낸다.
+    await user.type(numberInput(), '2026120148392072{Enter}');
 
     await waitFor(() => expect(page().getByRole('button', { name: '다음 표 찍기' })).toBeDisabled());
     open();

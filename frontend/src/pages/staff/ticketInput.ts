@@ -11,7 +11,7 @@ export function isEntryCode(text: string): boolean {
 }
 
 /**
- * 예매번호 칸에 친(붙여 넣은) 글자를 보여 줄 모양으로 바꾼다(spec 7.14, 결정 0723).
+ * 예매번호 칸에 친(붙여 넣은) 글자를 보여 줄 모양으로 바꾼다(spec 7.14, 결정 0725의 3번).
  * 숫자만 16자리까지 남기고 4·8·12자리 뒤에 하이픈을 넣는다. 4·8·12자리에서 친 하이픈은 남겨, 하이픈을 직접 치는 사람도 그대로 칠 수 있다.
  */
 export function formatReservationNumber(typed: string): string {

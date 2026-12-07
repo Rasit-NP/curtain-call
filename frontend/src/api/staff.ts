@@ -27,17 +27,23 @@ export function checkIn(performanceId: string, ticket: Ticket): Promise<CheckIn>
   });
 }
 
+/** 다른 회차의 거절에 덧붙은 표의 회차 가운데 화면이 쓰는 값(일시·장소). 검사한 값만 담는다. */
+export interface WrongPerformance {
+  startsAt: string;
+  venue: string;
+}
+
 /**
- * 입장 처리의 409 WRONG_PERFORMANCE에 덧붙은 표의 회차(spec 6.18). 다른 오류이거나, 항목이 없거나 모양이 맞지 않으면 null이다.
+ * 입장 처리의 409 WRONG_PERFORMANCE에 덧붙은 표의 회차의 일시·장소(spec 6.18). 다른 오류이거나, 항목이 없거나 모양이 맞지 않으면 null이다.
  * 화면은 null이면 덧붙임 없이 7.6 문구만 보인다.
  */
-export function wrongPerformanceOf(error: unknown): PerformanceSummary | null {
+export function wrongPerformanceOf(error: unknown): WrongPerformance | null {
   if (!(error instanceof ApiError) || error.code !== 'WRONG_PERFORMANCE') return null;
   const performance = error.problem?.performance;
   if (typeof performance !== 'object' || performance === null) return null;
   const { startsAt, venue } = performance as Record<string, unknown>;
   if (!isInstant(startsAt) || typeof venue !== 'string') return null;
-  return performance as PerformanceSummary;
+  return { startsAt, venue };
 }
 
 /**

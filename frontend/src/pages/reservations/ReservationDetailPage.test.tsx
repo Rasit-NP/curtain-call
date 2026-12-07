@@ -2298,6 +2298,26 @@ describe('예매 상세 화면: 취소·선물 응답 "입장한 예매"(R15)', 
   });
 
   it.each([
+    ['409 RESERVATION_CHANGED', () => problem(409, 'RESERVATION_CHANGED')],
+    ['409 SPLIT_GIFT_NOT_ALLOWED', () => problem(409, 'SPLIT_GIFT_NOT_ALLOWED')],
+  ])('R10·R15: 선물 응답이 %s라 다시 불러온 예매가 입장한 예매면 선물 창을 닫고, 입장한 예매 안내 하나와 막힌 두 버튼을 보인다(초점은 안내)', async (_, respond) => {
+    const { user, loads } = await openPageWith(fourSeats(), () => HttpResponse.json(fourSeats({ checkedInAt: '2026-12-20T09:32:00Z' })));
+    const requests = gifts(respond);
+
+    const confirm = await openGiftConfirm(user, '바다', ['A3', 'A4']);
+    await user.click(confirm.getByRole('button', { name: '선물하기' }));
+
+    expect(await page().findByText('입장 완료 · 2026. 12. 20.(일) 18:32')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(cancelButton()).toBeDisabled();
+    expect(giftButton()).toBeDisabled();
+    expectAlertLines([CHECKED_IN]);
+    await waitFor(() => expect(page().getByRole('alert')).toHaveFocus());
+    expect(loads.count).toBe(2);
+    expect(requests).toHaveLength(1);
+  });
+
+  it.each([
     ['취소', 'cancel'],
     ['선물', 'gift'],
   ])('R15: %s 거절 뒤 다시 불러오는 동안은 카드·버튼 대신 "불러오는 중입니다."를 보이고 문구는 그 위에 둔다', async (_, kind) => {

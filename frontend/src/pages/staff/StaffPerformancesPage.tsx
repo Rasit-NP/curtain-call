@@ -9,7 +9,7 @@ import styles from './StaffPerformancesPage.module.css';
 
 /**
  * 직원 화면: 입장할 회차 고르기(/staff, spec 7.14, R15). 회차마다 '{제목} · {시각} · {장소}' 링크를 API 순서대로 두고, 누르면 그 회차의 입장 처리로 간다.
- * 회차 고르기는 화면 이동이라 링크로 둔다(작품 화면의 시간 링크와 같다, 결정 0723).
+ * 회차 고르기는 화면 이동이라 링크로 둔다(작품 화면의 시간 링크와 같다, 결정 0725의 1번).
  * 직원이 아니면 StaffScreen이 본문을 그리지 않아 목록을 요청하지 않는다.
  */
 export function StaffPerformancesPage() {

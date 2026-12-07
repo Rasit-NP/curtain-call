@@ -73,7 +73,7 @@ describe('입장 처리 API', () => {
     expect(performanceId).toBe('1/../2');
   });
 
-  it('R15: 다른 회차의 표(409 WRONG_PERFORMANCE)면 덧붙임 항목 performance(표의 회차)를 꺼낼 수 있다', async () => {
+  it('R15: 다른 회차의 표(409 WRONG_PERFORMANCE)면 덧붙임 항목 performance(표의 회차)에서 화면이 쓰는 일시·장소만 꺼낸다(검사한 값만 돌려준다)', async () => {
     saveAccessToken('token-1', '입장 직원', true);
     const other = aPerformance({ id: 2, startsAt: '2026-12-21T10:30:00Z' });
     server.use(checkInHandler(() => problemWith(409, 'WRONG_PERFORMANCE', { performance: other })));
@@ -81,7 +81,7 @@ describe('입장 처리 API', () => {
     const error = await checkIn('1', { entryCode: ENTRY_CODE }).catch((e: unknown) => e);
 
     expect(error).toMatchObject({ status: 409, code: 'WRONG_PERFORMANCE' });
-    expect(wrongPerformanceOf(error)).toEqual(other);
+    expect(wrongPerformanceOf(error)).toStrictEqual({ startsAt: '2026-12-21T10:30:00Z', venue: other.venue });
     expect(alreadyCheckedInAtOf(error)).toBeNull();
   });
 
@@ -100,6 +100,8 @@ describe('입장 처리 API', () => {
     ['덧붙임 항목이 없음', {}],
     ['performance가 객체가 아님', { performance: 'x' }],
     ['performance에 필요한 값이 없음', { performance: { id: 2 } }],
+    ['performance의 startsAt이 시각이 아님', { performance: { startsAt: 'tomorrow', venue: '대학로 커튼홀' } }],
+    ['performance의 venue가 문자열이 아님', { performance: { startsAt: '2026-12-21T10:30:00Z', venue: 3 } }],
   ])('다른 회차의 거절이라도 %s이면 표의 회차를 꺼내지 않는다(null)', async (_, extra) => {
     saveAccessToken('token-1', '입장 직원', true);
     server.use(checkInHandler(() => problemWith(409, 'WRONG_PERFORMANCE', extra)));

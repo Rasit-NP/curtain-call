@@ -318,7 +318,9 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
   }
 
   // 선물 창은 거절 뒤 다시 불러오는 동안에도 열어 둔다(reservation이 null). 다시 불러오기가 실패하면 닫고 상세의 실패처럼 보인다(결정 0664의 11번).
-  const giftOpen = dialog === 'gift' && state.status !== 'error';
+  // 다시 불러온 예매가 입장한 예매면(선물 거절 뒤 그사이 입장 처리됨) 창을 닫는다. 닫히며 초점은 막힌 '선물하기' 대신 입장한 예매 안내로 간다
+  // ('입장한 예매' 거절 뒤와 같은 화면, 결정 0725의 7번).
+  const giftOpen = dialog === 'gift' && state.status !== 'error' && !checkedIn;
 
   // 자리는 늘 같은 순서다. 다시 불러오는 동안(카드·버튼이 없음)에는 안내가 '불러오는 중입니다.'·오류 문구 위에 오고,
   // 받은 뒤에는 버튼 아래에 온다. 같은 요소라 다시 그리지 않아 초점과 읽기가 이어진다(결정 0680의 2번).
