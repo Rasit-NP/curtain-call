@@ -59,6 +59,11 @@ class IntegrationTestConfig {
     }
 
     @Bean
+    TestStaff testStaff(JdbcTemplate jdbcTemplate, TestUsers testUsers) {
+        return new TestStaff(jdbcTemplate, testUsers);
+    }
+
+    @Bean
     TestUsers testUsers(UserRepository userRepository, PasswordEncoder passwordEncoder) {
         return new TestUsers(userRepository, passwordEncoder);
     }

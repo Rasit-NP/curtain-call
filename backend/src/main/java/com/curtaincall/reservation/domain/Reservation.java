@@ -7,6 +7,8 @@ import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
 
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
 import org.jspecify.annotations.Nullable;
 
 import com.curtaincall.hold.domain.Hold;
@@ -96,6 +98,23 @@ public class Reservation {
     /** 토스가 이 예매(나눠 선물로 생긴 예매)의 결제 취소를 거절한 횟수(결정 0662의 3번). 원래 예매의 거절 횟수는 결제 행에 있다. */
     @Column(name = "cancel_declines", nullable = false)
     private int cancelDeclines;
+
+    /**
+     * 입장 코드(R14, spec 2.7, 결정 0702의 2번). DB 열 기본값({@code 'CC1-' + UUID 32자})이 만든다. INSERT에 넣지 않고(insertable = false) 넣은 뒤 DB가 만든 값을 읽어 온다.
+     * 그래서 새 예매(결제 승인, 나눠 선물)와 직전 판 백엔드가 넣는 예매가 같은 규칙으로 값을 받는다. 엔티티는 이 값을 바꾸지 않는다(updatable = false).
+     * 나누기·통째 선물의 새 값은 {@link ReservationRepository#retireEntryCode}가 DB 기본값으로 바꾼다. 이 값은 로그·예외 메시지에 남기지 않는다.
+     */
+    @Generated(event = EventType.INSERT)
+    @Column(name = "entry_code", nullable = false, length = 36, insertable = false, updatable = false)
+    private String entryCode;
+
+    /** 입장 처리한 시각(R15). 입장 전이면 null이고, 처리한 직원과 함께 있거나 함께 없다(DB 제약 ck_reservations_check_in_pair). */
+    @Column(name = "checked_in_at")
+    private @Nullable Instant checkedInAt;
+
+    /** 입장 처리한 직원(R15). 입장 전이면 null. 응답에는 나오지 않는다. */
+    @Column(name = "checked_in_by_user_id")
+    private @Nullable Long checkedInByUserId;
 
     @ElementCollection
     @CollectionTable(name = "reservation_seats", joinColumns = @JoinColumn(name = "reservation_id"))
@@ -208,6 +227,9 @@ public class Reservation {
         if (status != ReservationStatus.CONFIRMED) {
             throw new IllegalStateException("취소하지 않은 예매만 취소한다: " + status);
         }
+        if (isCheckedIn()) {
+            throw new IllegalStateException("입장한 예매는 취소하지 않는다: " + id);
+        }
         this.status = ReservationStatus.CANCELED;
         this.canceledAt = Objects.requireNonNull(canceledAt);
     }
@@ -235,12 +257,50 @@ public class Reservation {
         if (status != ReservationStatus.CONFIRMED) {
             throw new IllegalStateException("취소하지 않은 예매만 선물한다: " + status);
         }
+        if (isCheckedIn()) {
+            throw new IllegalStateException("입장한 예매는 선물하지 않는다: " + id);
+        }
         if (isGifted()) {
             throw new IllegalStateException("선물받은 예매는 다시 선물하지 않는다: " + id);
         }
         if (recipientId == userId) {
             throw new IllegalStateException("지금 주인에게는 선물하지 않는다: " + recipientId);
         }
+    }
+
+    /**
+     * 입장 처리(R15, spec 2.3): 입장한 시각(잠근 뒤 읽은 현재 시각)과 처리한 직원을 남긴다. 상태·좌석·금액·입장 코드·주인은 그대로다.
+     * 입장 처리할 수 있는지(판정 순서, spec 6.18)는 호출하는 쪽이 잠근 뒤 판정한다. 여기서는 어떤 경우에도 깨지면 안 되는 것만 막는다.
+     *
+     * @throws IllegalStateException 취소한 예매, 이미 입장한 예매면
+     */
+    public void checkIn(long staffUserId, Instant checkedInAt) {
+        if (status != ReservationStatus.CONFIRMED) {
+            throw new IllegalStateException("취소하지 않은 예매만 입장 처리한다: " + status);
+        }
+        if (isCheckedIn()) {
+            throw new IllegalStateException("이미 입장한 예매다: " + id);
+        }
+        this.checkedInAt = Objects.requireNonNull(checkedInAt);
+        this.checkedInByUserId = staffUserId;
+    }
+
+    /** 입장한 예매(spec 2.2): 입장 시각이 있다. 취소·선물(나눠 선물 포함)할 수 없다(409 RESERVATION_CHECKED_IN). */
+    public boolean isCheckedIn() {
+        return checkedInAt != null;
+    }
+
+    /** 입장 코드(R14). 로그·예외 메시지에 남기지 않는다. */
+    public String getEntryCode() {
+        return entryCode;
+    }
+
+    public @Nullable Instant getCheckedInAt() {
+        return checkedInAt;
+    }
+
+    public @Nullable Long getCheckedInByUserId() {
+        return checkedInByUserId;
     }
 
     /** 나눠 선물로 생긴 예매(결정 0661). 토스 멱등 키와 거절 횟수를 이 예매가 따로 가진다(결정 0662의 3번). */

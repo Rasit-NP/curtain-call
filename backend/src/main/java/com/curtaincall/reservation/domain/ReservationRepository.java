@@ -1,5 +1,6 @@
 package com.curtaincall.reservation.domain;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -7,6 +8,7 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import jakarta.persistence.LockModeType;
@@ -80,4 +82,31 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 
     /** 예매번호가 이미 쓰였는지(취소한 예매 포함, spec 2.1). 예매번호를 만들 때 겹치면 다시 뽑는다({@link ReservationNumber#issue}). */
     boolean existsByReservationNumber(String reservationNumber);
+
+    /**
+     * 입장 코드를 바꾸고 바꾸기 전 값을 지난 입장 코드로 남긴다(R14, 나눠 선물·통째 선물, spec 2.7, 결정 0702의 4번). 새 값은 DB 기본값({@code SET entry_code = DEFAULT})이다.
+     * 한 문장(CTE)이라 바꾸기 전 값을 읽고 바꾸고 남기는 일이 함께 된다. 예매 행을 잠근 트랜잭션에서 부른다.
+     * 엔티티의 바뀐 값(주인, 좌석, 금액)을 먼저 내보내고(flushAutomatically) 부른다. 이 트랜잭션에서 그 뒤에 읽는 엔티티의 입장 코드는 바꾸기 전 값이다.
+     *
+     * @return 남긴 지난 입장 코드 수(예매가 있으면 1)
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            WITH old AS (SELECT id, entry_code FROM reservations WHERE id = :reservationId),
+                 renewed AS (UPDATE reservations r SET entry_code = DEFAULT FROM old WHERE r.id = old.id RETURNING r.id)
+            INSERT INTO retired_entry_codes (entry_code, reservation_id, retired_at)
+            SELECT old.entry_code, old.id, :retiredAt FROM old JOIN renewed ON renewed.id = old.id""", nativeQuery = true)
+    int retireEntryCode(long reservationId, Instant retiredAt);
+
+    /** 지금 입장 코드가 이 값인 예매의 id(입장 처리, spec 6.18). 잠그지 않고 엔티티도 읽지 않는다(뒤에 잠그며 읽는 예매에 이전 값이 남지 않게). 대소문자를 바꾸지 않는다. */
+    @Query(value = "SELECT id FROM reservations WHERE entry_code = :entryCode", nativeQuery = true)
+    Optional<Long> findIdByEntryCode(String entryCode);
+
+    /** 이 값이 지난 입장 코드인지(입장 처리의 409 TICKET_REPLACED, spec 6.18). */
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM retired_entry_codes WHERE entry_code = :entryCode)", nativeQuery = true)
+    boolean isRetiredEntryCode(String entryCode);
+
+    /** 예매번호가 이 값인 예매의 id(입장 처리, spec 6.18). 잠그지 않고 엔티티도 읽지 않는다. 예매번호는 나누기·선물에도 바뀌지 않는다. */
+    @Query(value = "SELECT id FROM reservations WHERE reservation_number = :reservationNumber", nativeQuery = true)
+    Optional<Long> findIdByReservationNumber(String reservationNumber);
 }

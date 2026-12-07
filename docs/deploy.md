@@ -181,6 +181,15 @@ CD 실행 화면의 `deploy` 잡 요약에 `결과: 배포함`이 나오고, 브
     - 나뉜 원래 예매(일부 좌석을 선물한 예매)를 직전 판에서 취소하면 직전 판은 토스에 금액 없이(전액) 취소를 보내, 토스에 남은 금액 전부(아직 취소하지 않은 나뉜 예매의 몫 포함)가 결제한 사람에게 환불되고 결제는 REFUNDED가 된다.
       나뉜 예매는 그대로 남고, 새 판에서 그 예매를 취소하면 토스가 '이미 취소된 결제'로 답해 추가 환불 없이 취소된다. 한 결제의 환불 합계는 결제 금액을 넘지 않지만, 받은 사람의 좌석 몫이 먼저 환불된다.
       되돌린 동안에는 새 판을 빨리 다시 올리는 것이 우선이고, 이런 예매는 `SELECT r.id FROM reservations r JOIN payments p ON p.id = r.payment_id WHERE p.status = 'REFUNDED' AND r.status = 'CONFIRMED'`로 찾는다.
+  - 입장 QR 코드와 입장 처리(V15·시연 직원 V15.1, #175) 뒤 직전 판으로 되돌리면(결정 [0702](decisions/0702-entry-code-and-staff-storage.md)의 7번, [0713](decisions/0713-demo-staff-versioned-for-rollback.md)):
+    - 직전 판은 뜬다. V15·V15.1은 직전 판이 모르는 미래 버전이라 무시된다(`ProdMigrationOrderTest`가 직전 판의 Flyway를 이 판이 마이그레이션한 DB에 돌려 확인한다).
+      처음에 시연 직원 계정을 반복 마이그레이션(`R__`)으로 썼을 때는 직전 판이 검증에 실패해 뜨지 못했다. 새 시연 데이터는 반복 마이그레이션으로 더하지 않는다.
+    - 결제·나눠 선물로 직전 판이 넣는 예매도 입장 코드를 받는다(열 기본값, `EntryCodeMigrationTest`가 입장 코드 없이 넣은 예매로 확인한다).
+    - 직전 판은 입장 코드를 모른다. 되돌린 동안의 나눠 선물·통째 선물은 입장 코드를 바꾸지 않아, 선물하기 전 QR 코드로 계속 입장할 수 있다(새 판을 다시 올려도 그대로다).
+    - 직전 판은 입장 처리를 모른다. 입장한 예매도 취소(환불)·선물할 수 있고, 시연 직원 계정도 줄 서기·선점·결제를 하고 선물을 받을 수 있다. 입장 처리 API는 없다(404).
+    - 되돌린 동안에는 새 판을 빨리 다시 올리는 것이 우선이다. 입장한 뒤 취소·선물된 예매는
+      `SELECT id FROM reservations WHERE checked_in_at IS NOT NULL AND (status = 'CANCELED' OR gifted_at > checked_in_at)`로,
+      입장한 예매에서 나눠 선물로 떨어져 나간 예매는 `SELECT r.id FROM reservations r JOIN reservations c ON c.payment_id = r.payment_id AND c.id <> r.id WHERE c.checked_in_at IS NOT NULL AND r.gifted_at > c.checked_in_at`로 찾는다.
 - **배포가 실패했을 때**: CD 실행 화면의 `deploy` 잡 요약(배포 요약, 첫 줄이 `대상: 운영(production)`), `gh run view <실행 id> --log-failed`의 `[deploy]`·`[server]` 줄을 본다.
   - `서버에 접속하지 못했다`: `DEPLOY_HOST`·키·known_hosts 비밀값, 방화벽 22번
   - `상태 확인을 통과하지 못해 직전 배포로 되돌렸다`: 로그의 `[server]` 아래 컨테이너 상태와 백엔드 로그. 서버는 직전 판으로 돌고 있다

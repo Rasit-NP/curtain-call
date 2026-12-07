@@ -82,6 +82,8 @@ class ProdProfileTest {
     private static final String TOSS_SECRET_KEY = "test_sk_prodprofiletest";
     private static final String DEMO_DATA = "classpath:db/demo/*.sql";
     private static final String RESET = "/api/test-support/reset";
+    private static final String CHECK_IN_TRIAL = "/api/test-support/check-in-performance";
+    private static final String STAFF_USERNAME = "staff.demo";
     private static final List<String> DEMO_USERNAMES = List.of("demo1", "demo2", "demo3", "demo4", "demo5");
 
     @DynamicPropertySource
@@ -145,10 +147,10 @@ class ProdProfileTest {
     }
 
     @Test
-    @DisplayName("운영 시연 계정의 닉네임은 대소문자를 무시해도 서로 겹치지 않는다")
+    @DisplayName("운영 시연 계정과 직원 계정의 닉네임은 대소문자를 무시해도 서로 겹치지 않는다")
     void demoNicknamesAreDistinct() {
         assertThat(jdbcTemplate.queryForObject("SELECT count(DISTINCT lower(nickname)) FROM users WHERE nickname IS NOT NULL", Integer.class))
-                .isEqualTo(DEMO_USERNAMES.size());
+                .isEqualTo(DEMO_USERNAMES.size() + 1);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -163,10 +165,38 @@ class ProdProfileTest {
     }
 
     @Test
-    @DisplayName("운영 DB의 계정은 시연 계정 다섯 개뿐이다")
+    @DisplayName("운영 DB의 계정은 시연 계정 다섯 개와 직원 계정(staff.demo) 하나뿐이다(spec 2.5, #173)")
     void onlyDemoAccountsExist() {
+        List<String> expected = new java.util.ArrayList<>(DEMO_USERNAMES);
+        expected.add(STAFF_USERNAME);
         assertThat(jdbcTemplate.queryForList("SELECT username FROM users ORDER BY username", String.class))
-                .isEqualTo(DEMO_USERNAMES);
+                .isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("운영 시연 데이터의 직원 계정은 staff.demo / staff1234로 로그인되고 응답의 닉네임은 '입장 직원', staff는 true이며 모든 공연장을 맡는다. 시연 계정은 staff가 false다(spec 2.5, 결정 0702의 8번)")
+    void demoStaffAccount() throws Exception {
+        login(STAFF_USERNAME, "staff1234")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nickname").value("입장 직원"))
+                .andExpect(jsonPath("$.staff").value(true));
+        login("demo1", "demo1234").andExpect(status().isOk()).andExpect(jsonPath("$.staff").value(false));
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT u.username || ' ' || s.all_venues FROM staff_members s JOIN users u ON u.id = s.user_id""", String.class))
+                .containsExactly(STAFF_USERNAME + " true");
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM staff_venues", Integer.class)).isZero();
+    }
+
+    @Test
+    @DisplayName("R6: prod 프로필에서 POST /api/test-support/check-in-performance는 등록되지 않아 토큰 없이 401 AUTH_REQUIRED, 유효한 토큰이면 404 NOT_FOUND이고 회차를 만들지 않는다")
+    void checkInTrialIsNotRegistered() throws Exception {
+        Integer before = jdbcTemplate.queryForObject("SELECT count(*) FROM performances", Integer.class);
+        expectProblem(mockMvc.perform(post(CHECK_IN_TRIAL)), 401, "AUTH_REQUIRED");
+        String token = JsonPath.read(login("demo1", "demo1234").andExpect(status().isOk()).andReturn().getResponse().getContentAsString(),
+                "$.accessToken");
+        expectProblem(mockMvc.perform(post(CHECK_IN_TRIAL).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)), 404, "NOT_FOUND");
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM performances", Integer.class)).isEqualTo(before);
+        assertThat(context.getBeanNamesForType(com.curtaincall.testsupport.api.CheckInTrialController.class)).isEmpty();
     }
 
     @Test
@@ -297,6 +327,7 @@ class ProdProfileTest {
     private Map<String, List<Map<String, Object>>> snapshotDemoData() {
         return Map.of(
                 "users", jdbcTemplate.queryForList("SELECT * FROM users ORDER BY id"),
+                "staff_members", jdbcTemplate.queryForList("SELECT * FROM staff_members ORDER BY user_id"),
                 "venues", jdbcTemplate.queryForList("SELECT * FROM venues ORDER BY id"),
                 "venue_seats", jdbcTemplate.queryForList("SELECT * FROM venue_seats ORDER BY id"));
     }

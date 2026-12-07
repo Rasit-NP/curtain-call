@@ -15,7 +15,7 @@
 - 통합 테스트: `./gradlew integrationTest` (`@Tag("integration")` 테스트만)
 - 클래스 하나: `./gradlew test --tests '*HoldLimitTest'` / 메서드 하나: `--tests '*HoldLimitTest.methodName'`
 - 빌드와 커버리지: `./gradlew assemble jacocoTestReport`
-- 뮤테이션 테스트: `./gradlew pitest`(보통은 루트에서 `./scripts/verify.sh mutation`). 규칙 코드 30개 클래스(R11의 `SeatEventHub`는 안쪽 클래스 포함, 결정 0453. 토스 결제는 결정 0583. 대기열은 결정 0623)에 단위·통합 테스트를 모두 돌린다. Docker가 필요하고 이 Mac에서 15분 남짓 걸린다(7단계 재측정).
+- 뮤테이션 테스트: `./gradlew pitest`(보통은 루트에서 `./scripts/verify.sh mutation`). 규칙 코드 35개 클래스(R11의 `SeatEventHub`는 안쪽 클래스 포함, 결정 0453. 토스 결제는 결정 0583. 대기열은 결정 0623. 입장 처리는 결정 0712)에 단위·통합 테스트를 모두 돌린다. Docker가 필요하고 이 Mac에서 30분 남짓 걸린다(#175 측정).
 - 로컬 실행: 루트에서 `docker compose up -d --wait db redis` 후 `./gradlew bootRun`
 - E2E용 실행: `./gradlew bootE2eRun --args='--server.address=127.0.0.1 --server.port=<포트>'`(e2e 프로필, 실행마다 새 PostgreSQL·Redis 컨테이너).
   보통은 E2E(`e2e/playwright.config.ts`)가 띄운다.
@@ -98,7 +98,7 @@
 - 액세스 토큰만 쓴다. HS256 서명, 유효 시간 1시간, 갱신 토큰은 만들지 않는다.
 - 인증 필터를 직접 만들지 않는다. Spring Security OAuth2 Resource Server의 JWT 지원을 쓰고,
   검증은 `NimbusJwtDecoder.withSecretKey(...)`, 발급은 `NimbusJwtEncoder`로 한다.
-- `POST /api/auth/login`: 아이디와 비밀번호를 받아 `{accessToken, expiresIn, nickname}`을 돌려준다. 실패하면 `401 INVALID_CREDENTIALS`.
+- `POST /api/auth/login`: 아이디와 비밀번호를 받아 `{accessToken, expiresIn, nickname, staff}`를 돌려준다(`staff`는 직원 계정이면 참, spec 6.11). 실패하면 `401 INVALID_CREDENTIALS`.
 - `POST /api/auth/signup`: 아이디·비밀번호·닉네임을 받아 계정을 만들고 로그인 응답과 같은 모양을 `201`로 돌려준다(spec 6.11, R8).
   입력 규칙은 `auth.domain.NewAccount` 한곳에서 검사하고, 비밀번호 해시는 DB 트랜잭션 밖에서 만든다.
 - 토큰이 없거나 잘못되면 `401 AUTH_REQUIRED`를 `ProblemDetail`로 돌려준다(인증 진입점을 바꿔 JSON으로 응답).
@@ -106,6 +106,9 @@
 - 인증 없이 열리는 경로: `POST /api/auth/login`, `POST /api/auth/signup`, `GET /api/performances/**`, `GET /api/works`(목록 경로 하나만), `GET /actuator/health`. 나머지는 인증이 필요하다.
   대기열 `/api/performances/{id}/queue`는 `GET`도 인증이 필요하다(R6, spec 6.17). 보안 설정에서 공개 경로보다 앞에 둔다.
   좌석 알림(SSE) `GET /api/performances/{id}/seat-events`도 `GET /api/performances/**`에 들고, 비동기로 이어지는 응답(async dispatch)도 이 규칙으로 지난다.
+- 직원(R6·R15, spec 3.4): `staff_members`에 행이 있는 사용자다. 역할을 토큰에 담지 않고 요청마다 토큰의 사용자 id로 직원 표를 읽는다(`staff.infra.StaffAuthorization`, 결정 0710).
+  `/api/staff/**`는 직원만, 대기열 경로와 `POST /api/holds`·`/api/payments`·`/api/payments/confirm`은 직원이 아닌 회원만 지나고, 로그인한 사용자의 거절은 `403 FORBIDDEN`(`StaffForbiddenHandler`)이다.
+  보안 설정에서 끝나므로 순서는 401 → 403 → 400이고 직원의 요청은 Redis·토스를 부르지 않는다. 직원은 시드(`V1008`)와 운영 시연 데이터(`db/demo/V15.1__demo_staff.sql`)로만 만든다.
 - 서명 키: `local`, `e2e`, `test`는 저장소에 둔 개발 전용 키(이름에 `dev` 포함, 32바이트 이상)를 쓴다.
   `prod`는 환경변수 `JWT_SECRET`만 쓰고, 값이 없으면 애플리케이션이 시작되지 않게 한다.
 - 비밀번호는 `PasswordEncoderFactories.createDelegatingPasswordEncoder()`로 해시해서 저장한다.
@@ -119,7 +122,9 @@
 - `e2e` 프로필에서만 `POST /api/test-support/reset` 컨트롤러를 등록한다(`@Profile("e2e")`).
   데이터를 비우고 시드를 다시 넣으며, 인증 없이 호출할 수 있다.
   Flyway 이력을 뺀 모든 테이블을 한 트랜잭션에서 비우고 `db/seed`를 버전 순서로 다시 실행한 뒤 공연 주기 생성을 부르고, Redis의 대기열 키(`queue:*`)를 모두 지운다(결정 0160, 0235, 0611).
-- 이 컨트롤러가 `e2e`가 아닌 프로필에서는 등록되지 않는 것을 테스트로 확인한다.
+- `e2e` 프로필에서만 `POST /api/test-support/check-in-performance`(입장 처리 시험 회차, spec 6.9)도 인증 없이 열린다. 오늘 한국 23:59의 회차(첫 작품, 첫 공연장)를 만들거나 이미 있으면 그 회차를 돌려준다
+  (`PerformanceGenerator.ensureCheckInTrial`). E2E·k6가 입장 가능 시간(공연 당일)의 회차를 얻는 데 쓴다.
+- 이 컨트롤러들이 `e2e`가 아닌 프로필에서는 등록되지 않는 것을 테스트로 확인한다.
 - E2E 실행기는 테스트 소스와 따로 `src/e2eRun`에 둔다. 테스트 클래스(`@TestConfiguration`, 시험용 컨트롤러)가 클래스패스에 있으면
   컴포넌트 스캔에 걸려 E2E 서버에 들어간다. 그래서 `bootTestRun`(테스트 클래스패스로 띄우기)은 쓰지 않는다.
 
@@ -135,7 +140,9 @@
 - local·e2e의 공연은 시드 파일과 공연 주기 생성을 합친 것이다(결정 0235). 시드 파일의 공연은 일시가 고정이라 날짜가 지나면 시작한 공연(R7)이 된다.
   운영(prod)의 공연은 공연 주기 생성만 만든다. 같은 공연장에 같은 시작 시각의 공연은 하나뿐이다(유니크 제약).
 - 운영 시연 데이터(시연 계정, 공연장·배치)는 `src/main/resources/db/demo/`에 반복 마이그레이션(`R__`)으로 두고 prod의 Flyway 위치에서만 읽는다(결정 0213).
-  - 버전 마이그레이션(`V1000__` 등)으로 두지 않는다. 초기화하지 않는 운영 DB에서 그 뒤에 더한 스키마 마이그레이션(`V6__` 등)이 out-of-order 검증에 걸려 앱이 뜨지 않는다.
+  - 새 시연 데이터는 반복 마이그레이션으로 더하지 않는다. 그 배포가 실패해 직전 판으로 되돌리면 직전 판이 'DB에 적용됐지만 자기에게 없는 반복 마이그레이션'으로 검증에 실패해 뜨지 못한다.
+    그때의 가장 큰 스키마 버전 바로 뒤의 점이 든 버전(예: 직원 계정 `V15.1__demo_staff.sql`)으로 더한다. 직전 판에게는 미래 버전이라 무시된다(결정 0713, `ProdMigrationOrderTest`가 직전 판의 Flyway를 돌려 본다).
+  - 스키마보다 큰 버전(`V1000__` 등)으로 두지 않는다. 초기화하지 않는 운영 DB에서 그 뒤에 더한 스키마 마이그레이션(`V6__` 등)이 out-of-order 검증에 걸려 앱이 뜨지 않는다.
   - 파일이 바뀌면 다음 배포에서 다시 돌므로 모든 `INSERT`에 `ON CONFLICT DO NOTHING`을 붙여 없는 행만 넣는다. 있는 행을 바꾸거나 지우려면 버전 마이그레이션으로 한다.
 - 테스트는 필요한 데이터를 직접 만든다.
 

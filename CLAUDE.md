@@ -139,10 +139,12 @@
 | 400 | `GIFT_TO_SELF` | 예매를 나에게 선물 (R10) |
 | 401 | `INVALID_CREDENTIALS` | 로그인 실패 |
 | 401 | `AUTH_REQUIRED` | 토큰이 없거나 잘못됨 (R6) |
+| 403 | `FORBIDDEN` | 직원이 아닌 사용자의 입장 처리(`/api/staff/**`), 직원 계정의 줄 서기·순서 확인·나가기·선점·결제 준비·결제 승인 (R6, R15) |
 | 402 | `PAYMENT_FAILED` | 토스 결제가 승인되지 않음 |
 | 402 | `REFUND_FAILED` | 예매 취소의 토스 결제 취소가 승인되지 않음 (R9) |
 | 404 | `NOT_FOUND` | 공연, 좌석, 선점, 예매가 없음 |
-| 404 | `RECIPIENT_NOT_FOUND` | 예매 선물의 받는 사람 닉네임인 회원이 없음 (R10) |
+| 404 | `RECIPIENT_NOT_FOUND` | 예매 선물의 받는 사람 닉네임인 회원이 없음, 그 닉네임이 직원 계정 (R10) |
+| 404 | `TICKET_NOT_FOUND` | 입장 처리의 입장 코드가 지금 값에도 지난 값에도 없음, 그 예매번호의 예매가 없음 (R15) |
 | 409 | `SEAT_ALREADY_HELD` | 이미 선점되거나 판매된 좌석 (R1) |
 | 409 | `HOLD_LIMIT_EXCEEDED` | 4석 초과 (R2), 예매 선물로 받는 사람이 4석 초과 (R10) |
 | 409 | `HOLD_EXPIRED` | 만료된 선점으로 결제 (R4) |
@@ -155,6 +157,12 @@
 | 409 | `NICKNAME_TAKEN` | 이미 있는 닉네임으로 회원가입 (R8) |
 | 409 | `ADMISSION_REQUIRED` | 그 공연에 입장하지 않고(줄을 서지 않았거나 기다리는 중) 선점 (R13) |
 | 409 | `ADMISSION_EXPIRED` | 입장 5분이 지난 뒤 선점 (R13) |
+| 409 | `TICKET_REPLACED` | 입장 처리의 입장 코드가 나누기·통째 선물로 바뀐 지난 입장 코드 (R14, R15) |
+| 409 | `TICKET_CANCELED` | 취소한 예매의 입장 처리 (R15) |
+| 409 | `WRONG_PERFORMANCE` | 고른 회차가 아닌 회차의 표를 입장 처리. 덧붙임 항목 `performance`에 표의 회차 (R15) |
+| 409 | `CHECK_IN_CLOSED` | 고른 회차가 지금 입장 가능 시간(공연 당일)이 아님 (R15) |
+| 409 | `ALREADY_CHECKED_IN` | 이미 입장한 표. 덧붙임 항목 `checkedInAt`에 먼저 입장한 시각 (R15) |
+| 409 | `RESERVATION_CHECKED_IN` | 입장한 예매의 취소·선물(나눠 선물 포함) (R9, R10, R15) |
 | 500 | `INTERNAL_ERROR` | 예상하지 못한 오류 |
 | 502 | `PAYMENT_GATEWAY_ERROR` | 토스가 응답하지 않거나 토스 쪽 오류라 결제 승인·예매 취소의 토스 결제 취소 결과를 모름 |
 | 503 | `CONNECTION_LIMIT_EXCEEDED` | 이 서버의 좌석 알림 연결 수가 한도에 닿음 (R11) |
@@ -169,11 +177,11 @@
 
 - `./scripts/verify.sh quick`: 백엔드 단위 테스트 + 프론트엔드 테스트. 작업 중 수시로 실행
 - `./scripts/verify.sh backend` | `frontend` | `e2e`: 영역별 전체 검증
-- `./scripts/verify.sh load`: k6 동시성 정확성 검사(R1·R5·R8·R9·R10·R12·R13, 1분 안쪽, Docker 필요). 이 체크아웃의 백엔드와 임시 DB·Redis를 빈 포트에 띄워 실제 HTTP로 동시 요청을 보낸다.
+- `./scripts/verify.sh load`: k6 동시성 정확성 검사(R1·R5·R8·R9·R10·R12·R13·R15, 1분 안쪽, Docker 필요). 한국 시간 23:49~23:59에 시작하면 입장 처리 시험 회차를 기다려 가장 오래 10분 남짓 더 걸린다(결정 0711). 이 체크아웃의 백엔드와 임시 DB·Redis를 빈 포트에 띄워 실제 HTTP로 동시 요청을 보낸다.
   지연 시간은 기록만 하고 판정하지 않는다. 전체 검증과 PR CI에 들어 있다(결정 0311)
 - `./scripts/verify.sh harness`: 검증 스크립트와 훅 자체 테스트(`scripts/harness.test.sh`). 검증 스크립트나 훅을 고치면 실행
 - `./scripts/verify.sh`: 전체 검증(하네스 → 백엔드 → 프론트엔드 → E2E → 부하 검사). PR을 만들기 전에 반드시 통과
-- `./scripts/verify.sh mutation`: 규칙 코드의 뮤테이션 테스트(PIT, 이 Mac 15분 남짓·CI 20분 남짓, Docker 필요). 점수가 93% 미만이면 실패. 리포트는 `backend/build/reports/pitest/index.html`.
+- `./scripts/verify.sh mutation`: 규칙 코드의 뮤테이션 테스트(PIT, 이 Mac 30분 남짓·CI 45분 남짓(#175), Docker 필요). 점수가 93% 미만이면 실패. 리포트는 `backend/build/reports/pitest/index.html`.
   전체 검증·quick·PR CI에는 없다(결정 0202). CI에서는 수동 실행 워크플로 `Mutation`(`gh workflow run mutation.yml --ref <브랜치>`)
 - `./scripts/verify.sh load-full`: k6 전체 측정(약 3분 30초, Docker 필요). 정합성(5xx, 정해지지 않은 응답, 중복 판매)이 깨지면 실패하고 지연 시간은 기록만 한다.
   결과는 `load/results/full-report.md`. 전체 검증·quick·PR CI에는 없다(결정 0312). CI에서는 수동 실행 워크플로 `Load`(`gh workflow run load.yml --ref <브랜치>`)

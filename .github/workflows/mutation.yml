@@ -21,7 +21,7 @@ jobs:
   mutation:
     name: mutation
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 65
     steps:
       - name: 체크아웃
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,9 +40,10 @@ jobs:
 
       - name: verify.sh mutation
         id: verify
-        # 7단계 재측정(#130, docs/mutation-testing.md)에서 로컬(스레드 4) 15분 17초, 러너 19분 50초였다. 러너가 두 배 느려도 끝나게 두고,
-        # 잡의 시간 제한(45분)보다 짧게 두어 요약과 산출물 단계가 돈다(#136).
-        timeout-minutes: 40
+        # 7단계 재측정(#130, docs/mutation-testing.md)에서 로컬(스레드 4) 15분 17초, 러너 19분 50초(로컬의 약 1.3배)였다. 입장 처리(#175)로 대상이 35개가 되어
+        # 이 Mac에서 32분이 걸려, 같은 비율이면 러너에서 40분을 넘을 수 있어 60분으로 늘렸다(사람이 정함, 결정 0714).
+        # 잡의 시간 제한(65분)보다 짧게 두어 요약과 산출물 단계가 돈다(#136).
+        timeout-minutes: 60
         run: ./scripts/verify.sh mutation 2>&1 | tee "$RUNNER_TEMP/verify.out"
 
       - name: 결과를 실행 화면에

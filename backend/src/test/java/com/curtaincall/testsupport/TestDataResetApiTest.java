@@ -53,7 +53,7 @@ class TestDataResetApiTest extends IntegrationTest {
     private static final String RESET = "/api/test-support/reset";
 
     /** 시드가 넣는 테이블. 이 밖의 테이블(Flyway 이력 제외)은 초기화 뒤 비어 있어야 한다. */
-    private static final List<String> SEED_TABLES = List.of("users", "venues", "venue_seats", "works", "performances", "seats");
+    private static final List<String> SEED_TABLES = List.of("users", "staff_members", "venues", "venue_seats", "works", "performances", "seats");
 
     /** 선점·결제가 남기는 테이블. 초기화 전에 데이터가 있는지 확인해, '비어 있다'는 확인이 헛돌지 않게 한다. */
     private static final List<String> ACTIVITY_TABLES =
@@ -267,6 +267,8 @@ class TestDataResetApiTest extends IntegrationTest {
     private Map<String, List<Map<String, Object>>> seedContents() {
         Map<String, List<Map<String, Object>>> contents = new LinkedHashMap<>();
         contents.put("users", jdbcTemplate.queryForList("SELECT username, password_hash FROM users ORDER BY username"));
+        contents.put("staff_members", jdbcTemplate.queryForList("""
+                SELECT u.username, s.all_venues FROM staff_members s JOIN users u ON u.id = s.user_id ORDER BY u.username"""));
         contents.put("venues", jdbcTemplate.queryForList("SELECT name FROM venues ORDER BY name"));
         contents.put("venue_seats", jdbcTemplate.queryForList("""
                 SELECT v.name AS venue, vs.seat_row, vs.seat_number, vs.grid_row, vs.grid_column

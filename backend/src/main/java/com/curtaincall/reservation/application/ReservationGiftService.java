@@ -22,6 +22,7 @@ import com.curtaincall.performance.domain.Performance;
 import com.curtaincall.performance.domain.PerformanceRepository;
 import com.curtaincall.reservation.domain.Reservation;
 import com.curtaincall.reservation.domain.ReservationRepository;
+import com.curtaincall.staff.domain.StaffMemberRepository;
 
 /**
  * 예매 선물(spec 6.15, R10). 내 예매의 좌석을 골라 다른 사용자에게 닉네임으로 선물한다. 모든 좌석이면 예매를 그대로 넘기고(통째 선물),
@@ -50,10 +51,11 @@ public class ReservationGiftService {
     private final OwnedSeats ownedSeats;
     private final PaymentRepository paymentRepository;
     private final ReservationNumbers reservationNumbers;
+    private final StaffMemberRepository staffMembers;
 
     public ReservationGiftService(Clock clock, UserRepository userRepository, ReservationRepository reservationRepository,
             PerformanceRepository performanceRepository, OwnedSeats ownedSeats, PaymentRepository paymentRepository,
-            ReservationNumbers reservationNumbers) {
+            ReservationNumbers reservationNumbers, StaffMemberRepository staffMembers) {
         this.clock = clock;
         this.userRepository = userRepository;
         this.reservationRepository = reservationRepository;
@@ -61,16 +63,19 @@ public class ReservationGiftService {
         this.ownedSeats = ownedSeats;
         this.paymentRepository = paymentRepository;
         this.reservationNumbers = reservationNumbers;
+        this.staffMembers = staffMembers;
     }
 
     /**
      * 오류 순서(spec 6.15, 401은 보안 설정, reservationId·seatIds 형식의 400은 컨트롤러): 400 INVALID_INPUT(닉네임이 없거나 규칙에 맞지 않음)
      * → 이미 이 받는 사람에게 선물함은 아무것도 바꾸지 않고 끝(204, 그 뒤 취소했거나 시작했어도) → 404 NOT_FOUND(없음, 다른 사용자의 예매, 취소한 예매)
-     * → 409 PERFORMANCE_STARTED(R7) → 409 REGIFT_NOT_ALLOWED(선물받은 예매) → 409 RESERVATION_CHANGED(고른 좌석에 이 예매의 지금 좌석이 아닌 것이 있음)
-     * → 409 SPLIT_GIFT_NOT_ALLOWED(일부를 골랐는데 결제가 일부 취소가 안 되는 결제) → 404 RECIPIENT_NOT_FOUND → 400 GIFT_TO_SELF
+     * → 409 PERFORMANCE_STARTED(R7) → 409 REGIFT_NOT_ALLOWED(선물받은 예매) → 409 RESERVATION_CHECKED_IN(입장한 예매, R15) → 409 RESERVATION_CHANGED(고른 좌석에 이 예매의 지금 좌석이 아닌 것이 있음)
+     * → 409 SPLIT_GIFT_NOT_ALLOWED(일부를 골랐는데 결제가 일부 취소가 안 되는 결제) → 404 RECIPIENT_NOT_FOUND(없는 닉네임, 직원 계정) → 400 GIFT_TO_SELF
      * → 409 HOLD_LIMIT_EXCEEDED(받는 사람의 보유 좌석 수 + 선물할 좌석 수 &gt; 4). 취소 마감(R9)은 보지 않는다.
      * 거절은 아무것도 바꾸지 않는다. 통째 선물은 예매의 주인이 받는 사람으로 바뀌고 보낸 사람·선물한 시각이 남으며,
      * 나눠 선물은 고른 좌석으로 받는 사람의 새 예매(새 예매번호)를 만들고 이 예매에 남은 좌석과 금액을 남긴다(spec 2.3).
+     * 통째·나눠 선물 모두 이 예매의 입장 코드를 새 값으로 바꾸고 바꾸기 전 값을 지난 입장 코드로 남기며, 나눠 선물로 생긴 예매는 또 다른 새 값을 받는다(R14, spec 2.7).
+     * 거절과 이미 선물함(204)은 입장 코드를 바꾸지 않는다.
      *
      * @param recipientNickname 요청 본문의 받는 사람 닉네임(검사 전 값)
      * @param seatIds 선물할 좌석(집합으로 비교). null이면 이 예매의 모든 좌석(통째 선물, 지금 화면)
@@ -78,7 +83,8 @@ public class ReservationGiftService {
     @Transactional
     public void gift(long senderId, long reservationId, @Nullable String recipientNickname, @Nullable Set<Long> seatIds) {
         String nickname = Nickname.parse(recipientNickname).orElseThrow(() -> new ApiException(ErrorCode.INVALID_INPUT));
-        Optional<Long> recipientId = userRepository.findByNicknameIgnoringCase(nickname).map(User::getId);
+        // 직원 계정은 없는 회원과 같다(spec 3.4, 결정 0701의 1번). 사용자 행도 잠그지 않는다.
+        Optional<Long> recipientId = userRepository.findByNicknameIgnoringCase(nickname).map(User::getId).filter(id -> !staffMembers.isStaff(id));
         // 받는 사람이 있고 내가 아니면 그 사람의 사용자 행을 먼저 잠근다(잠금 순서의 맨 앞).
         recipientId.filter(id -> id != senderId).ifPresent(userRepository::lockById);
         Optional<Reservation> locked = reservationRepository.lockById(reservationId);
@@ -100,6 +106,10 @@ public class ReservationGiftService {
         if (reservation.isGifted()) {
             throw new ApiException(ErrorCode.REGIFT_NOT_ALLOWED);
         }
+        // 입장한 예매는 선물(나눠 선물 포함)할 수 없다(R10·R15). 예매 내용이 바뀜보다 먼저 알린다(다시 불러와도 선물할 수 없다, 결정 0703의 7번).
+        if (reservation.isCheckedIn()) {
+            throw new ApiException(ErrorCode.RESERVATION_CHECKED_IN);
+        }
         // 고른 좌석은 모두 이 예매의 지금 좌석이어야 한다(다른 창에서 먼저 나눠 선물해 나간 좌석이 있으면 다시 불러오게 한다, 결정 0664).
         Set<Long> giftedSeatIds = seatIds == null ? reservation.getSeatIds() : seatIds;
         if (!reservation.getSeatIds().containsAll(giftedSeatIds)) {
@@ -118,12 +128,16 @@ public class ReservationGiftService {
 
         if (paymentId == null) {
             reservation.giftTo(recipient, now);
+            // 통째 선물: 선물하기 전의 QR 코드로는 입장할 수 없게 입장 코드를 바꾼다(R14).
+            reservationRepository.retireEntryCode(reservation.getId(), now);
             return;
         }
         // 직전 판 백엔드가 결제 없이 만든 예매면 결제를 잇고 나눈다(V14). 새 예매번호의 날짜는 결제한 날짜(이 예매의 예매 시각)다(spec 2.1).
         reservation.linkPayment(paymentId);
         Reservation splitOff = reservation.splitOff(giftedSeatIds, recipient, now, reservationNumbers.issue(reservation.getReservedAt()));
         reservationRepository.save(splitOff);
+        // 나눠 선물: 남은 좌석의 예매도 입장 코드를 바꾼다. 새 예매는 넣을 때 DB 기본값으로 따로 된 새 값을 받았다(R14).
+        reservationRepository.retireEntryCode(reservation.getId(), now);
     }
 
     /**

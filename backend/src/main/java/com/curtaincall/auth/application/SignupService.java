@@ -48,7 +48,8 @@ public class SignupService {
         }
         User user = userRepository.findByUsername(account.username())
                 .orElseThrow(() -> new IllegalStateException("넣은 계정을 찾지 못했다"));
-        return new SignedIn(tokenIssuer.issue(user.getId()), user.getNickname());
+        // 회원가입으로는 직원 계정을 만들 수 없다(spec 3.4, 6.11).
+        return new SignedIn(tokenIssuer.issue(user.getId()), user.getNickname(), false);
     }
 
     /**
