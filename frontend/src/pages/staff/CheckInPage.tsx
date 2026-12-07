@@ -126,6 +126,7 @@ function whenAndWhere(performance: WrongPerformance): string {
  * - 켜 둔 카메라를 브라우저가 끊으면(앱 바꿈, 권한 회수, 다른 앱이 가져감) 카메라를 쓸 수 없다는 안내와 '카메라 켜기'를 보인다(결정 0724의 3번).
  * - 예매번호로 보낸 결과가 오면 초점을 칸에 두고, 입장 완료면 칸을 비우며, 그 밖이면 번호를 남긴 채 전체 선택한다(결정 0724의 1번).
  *   그래야 다음 번호를 바로 치고, 같은 번호를 Enter로 다시 보내 방금 뜬 입장 완료가 '이미 입장'으로 바뀌지 않는다.
+ * - '다음 표 찍기'를 누르면 카메라 화면이 보일 때는 카메라 화면에, 없으면 예매번호 칸에 초점을 둔다(결정 0734·0735). 휴대폰은 칸에 초점이 가면 키패드를 띄운다.
  */
 function CheckInDesk({ performanceId, onForbidden }: { performanceId: string; onForbidden: () => void }) {
   const [cameraState, setCameraState] = useState<CameraState>('off');
@@ -147,6 +148,8 @@ function CheckInDesk({ performanceId, onForbidden }: { performanceId: string; on
    * 요청 중에 칸을 고쳐 치기 시작했으면(칸이 보낸 번호와 다름) 친 글자를 비우거나 선택하지 않고 초점만 둔다.
    */
   const numberAfterResult = useRef<{ action: 'clear' | 'select'; sent: string } | null>(null);
+  /** '다음 표 찍기'를 눌러 결과가 사라진 뒤 초점을 옮길지(결정 0734·0735). */
+  const focusAfterNextTicket = useRef(false);
 
   useEffect(() => {
     mounted.current = true;
@@ -233,6 +236,14 @@ function CheckInDesk({ performanceId, onForbidden }: { performanceId: string; on
     if (after.action === 'select' && input.value === after.sent) input.select();
   }, [result]);
 
+  // '다음 표 찍기' 뒤 초점(결정 0734·0735): 카메라 화면이 보이면 카메라 화면(휴대폰 키패드가 뜨지 않게), 없으면(꺼짐, 켜는 중, 쓸 수 없음 안내) 예매번호 칸.
+  // 결과 자리가 사라진 뒤에 옮겨, 브라우저가 초점 요소를 보이게 맞추는 스크롤이 사라질 결과 아래 자리를 기준으로 하지 않게 한다.
+  useEffect(() => {
+    if (result !== null || !focusAfterNextTicket.current) return;
+    focusAfterNextTicket.current = false;
+    (videoRef.current ?? numberRef.current)?.focus();
+  }, [result]);
+
   const turnOnCamera = async () => {
     setCameraState('starting');
     let stream: MediaStream;
@@ -278,9 +289,9 @@ function CheckInDesk({ performanceId, onForbidden }: { performanceId: string; on
   };
 
   const nextTicket = () => {
+    focusAfterNextTicket.current = true;
     setResult(null);
     setNumber('');
-    numberRef.current?.focus();
   };
 
   return (
@@ -299,7 +310,8 @@ function CheckInDesk({ performanceId, onForbidden }: { performanceId: string; on
       )}
       <div className={styles.camera}>
         {cameraState === 'on' && (
-          <video ref={videoRef} className={styles.video} aria-label="카메라 화면" muted playsInline autoPlay />
+          // tabIndex -1: Tab 순서에 들지 않고 '다음 표 찍기' 뒤에만 초점을 받는다(결정 0735).
+          <video ref={videoRef} className={styles.video} aria-label="카메라 화면" tabIndex={-1} muted playsInline autoPlay />
         )}
         {/* 알림 영역은 처음부터 비워 두고 글만 넣는다. 글과 함께 새로 붙인 영역은 많은 화면 읽기 프로그램이 읽지 않는다. */}
         <div aria-live="polite">
