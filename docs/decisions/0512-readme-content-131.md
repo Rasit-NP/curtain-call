@@ -1,6 +1,6 @@
 # 0512. README 구성(개정): 소개 → 스크린샷 → 주요 기능 → 바로 써 보기(혼자서 확인해 보기) → 로컬 실행 → 검증 → 개발 과정. 사례는 R5 멱등 키·좌석 알림 압축·bash 3.2 셋
 
-- 상태: 에이전트 결정
+- 상태: 대체됨(→0740)
 - 날짜: 2026-12-01
 - 결정한 사람: 에이전트(Issue [#131](https://github.com/Rasit-NP/curtain-call/issues/131) '에이전트가 정하는 것': 절 순서와 문구, 고를 사례, 혼자 확인하는 방법의 안내 문구)
 - 관련: Issue [#131](https://github.com/Rasit-NP/curtain-call/issues/131), 결정 [0174](0174-readme-content.md)(이 결정이 대체), [0510](0510-readme-development-process-adopted.md), [0511](0511-readme-screenshots-131.md),

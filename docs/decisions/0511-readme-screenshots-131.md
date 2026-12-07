@@ -1,6 +1,6 @@
 # 0511. README 스크린샷(개정): 데스크톱 4장(작품 화면·좌석 선택·예매 상세·선물 창)과 휴대폰 2장(작품 화면·예매 상세). 임시 DB와 빈 포트의 앱에서 Playwright로 찍는다
 
-- 상태: 에이전트 결정
+- 상태: 대체됨(→0741)
 - 날짜: 2026-12-01
 - 결정한 사람: 에이전트(Issue [#131](https://github.com/Rasit-NP/curtain-call/issues/131) '에이전트가 정하는 것': 스크린샷의 화면·크기·찍는 방법. 화면 목록은 Issue 초안 승인 때 보인 계획대로)
 - 관련: Issue [#131](https://github.com/Rasit-NP/curtain-call/issues/131), 결정 [0173](0173-readme-screenshots.md)·[0175](0175-readme-screenshot-method.md)(이 결정이 대체), [0510](0510-readme-development-process-adopted.md)
