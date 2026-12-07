@@ -24,7 +24,7 @@ import { formatReservationNumber, isEntryCode, RESERVATION_NUMBER_DIGITS } from 
 import { StaffOnlyNotice, StaffScreen } from './StaffOnly';
 
 /**
- * 직원 화면: 입장 처리(/staff/performances/:performanceId, spec 7.14, R15, 결정 0722·0724·0725).
+ * 직원 화면: 입장 처리(/staff/performances/:performanceId, spec 7.14, R15, 결정 0722·0724·0734·0735).
  * 고른 회차는 회차 목록(6.18)에서 찾는다. 목록에 없으면 NOT_FOUND 문구와 '회차 바꾸기'만 보인다.
  * 카메라와 입장 처리는 CheckInDesk가 맡는다. 요청이 403 FORBIDDEN이면 Desk를 지워(카메라가 꺼진다) 직원만 쓸 수 있다는 문구를 보인다.
  */

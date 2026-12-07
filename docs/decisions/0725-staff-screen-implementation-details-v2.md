@@ -1,6 +1,6 @@
 # 0725. 직원 화면과 입장 QR 코드의 구현 세부(0723을 대신함): 회차는 링크, 초점, 예매번호 칸의 모양, 카메라 열기·끊김, 화면 구조, 포스터 검사 도우미, 리뷰 뒤 고친 세부
 
-- 상태: 에이전트 결정
+- 상태: 대체됨(→0735)
 - 날짜: 2026-12-07
 - 결정한 사람: 에이전트(Issue #176 세션). 메인 세션의 리뷰 1차가 1·3~6번은 에이전트 결정으로 두어도 된다고 했다(사람 확인 아님).
 - 관련: Issue [#176](https://github.com/Rasit-NP/curtain-call/issues/176), 결정 [0721](0721-camera-qr-test-design.md), [0722](0722-staff-screen-gaps-adopted.md), [0723](0723-staff-screen-implementation-details.md)(대신함), [0724](0724-check-in-review-answers-adopted.md), spec 7.12·7.14
