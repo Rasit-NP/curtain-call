@@ -51,8 +51,14 @@ function confirmButton() {
   return page().getByRole('button', { name: '확인' });
 }
 
-function cameraView() {
-  return page().getByLabelText('카메라 화면');
+/**
+ * 카메라 화면(<video>). 이름이 바뀌어도 이름 확인(toHaveAccessibleName)에서 실패하도록 이름이 아니라 태그로 찾는다.
+ * <video>에는 역할이 없어 역할로 찾을 수 없다.
+ */
+function cameraView(): HTMLVideoElement {
+  const video = screen.getByRole('main').querySelector('video');
+  if (video === null) throw new Error('카메라 화면(<video>)이 없다');
+  return video;
 }
 
 /** 결과 자리(입장 완료는 status, 거절·오류는 alert) */
@@ -762,7 +768,7 @@ describe('입장 처리 화면: "다음 표 찍기" 뒤 초점', () => {
     expect(cameraView()).toHaveAttribute('tabindex', '-1');
   });
 
-  it('카메라 화면에 초점이 있을 때 카메라로 읽은 결과가 와도 초점을 옮기지 않는다', async () => {
+  it('R15: 카메라 화면에 초점이 있을 때 카메라로 읽은 결과가 와도 초점을 옮기지 않는다', async () => {
     const { user } = await openPage();
     checkIns(ok, () => problem(409, 'TICKET_CANCELED'));
     await turnOnCamera(user);
@@ -776,7 +782,7 @@ describe('입장 처리 화면: "다음 표 찍기" 뒤 초점', () => {
     expect(cameraView()).toHaveFocus();
   });
 
-  it('카메라를 끈 채 누르면 초점은 예매번호 칸이고, 결과가 사라진 뒤에 옮긴다', async () => {
+  it('R15: 카메라를 끈 채 누르면 초점은 예매번호 칸이고, 결과가 사라진 뒤에 옮긴다', async () => {
     const { user } = await openPage();
     checkIns(() => problem(404, 'TICKET_NOT_FOUND'));
     await user.type(numberInput(), '2026120148392071{Enter}');
@@ -791,7 +797,7 @@ describe('입장 처리 화면: "다음 표 찍기" 뒤 초점', () => {
     expect(seen).toEqual([true]);
   });
 
-  it('결과가 뜬 동안 "카메라 끄기"로 끈 뒤 누르면 초점은 예매번호 칸이다', async () => {
+  it('R15: 결과가 뜬 동안 "카메라 끄기"로 끈 뒤 누르면 초점은 예매번호 칸이다', async () => {
     const { user } = await openPage();
     checkIns(ok);
     await turnOnCamera(user);
@@ -806,7 +812,7 @@ describe('입장 처리 화면: "다음 표 찍기" 뒤 초점', () => {
     expect(camera.activeReaders()).toBe(0);
   });
 
-  it('결과가 뜬 동안 카메라를 켠 뒤 누르면 초점은 카메라 화면이다', async () => {
+  it('R15: 결과가 뜬 동안 카메라를 켠 뒤 누르면 초점은 카메라 화면이다', async () => {
     const { user } = await openPage();
     checkIns(ok);
     await user.type(numberInput(), '2026120148392071{Enter}');
@@ -822,7 +828,7 @@ describe('입장 처리 화면: "다음 표 찍기" 뒤 초점', () => {
     expect(camera.activeReaders()).toBe(1);
   });
 
-  it('카메라를 켜는 중에 누르면 초점은 예매번호 칸이고, 그 뒤 카메라가 켜져도 초점을 옮기지 않는다', async () => {
+  it('R15: 카메라를 켜는 중에 누르면 초점은 예매번호 칸이고, 그 뒤 카메라가 켜져도 초점을 옮기지 않는다', async () => {
     const { user } = await openPage();
     checkIns(ok);
     await user.type(numberInput(), '2026120148392071{Enter}');
@@ -839,7 +845,7 @@ describe('입장 처리 화면: "다음 표 찍기" 뒤 초점', () => {
     expect(numberInput()).toHaveFocus();
   });
 
-  it('카메라를 쓸 수 없다는 안내가 보일 때 누르면 초점은 예매번호 칸이다', async () => {
+  it('R15: 카메라를 쓸 수 없다는 안내가 보일 때 누르면 초점은 예매번호 칸이다', async () => {
     const { user } = await openPage();
     checkIns(ok);
     camera.setMode('deny');
@@ -854,7 +860,7 @@ describe('입장 처리 화면: "다음 표 찍기" 뒤 초점', () => {
     expect(numberInput()).toHaveFocus();
   });
 
-  it('결과가 뜬 동안 켜 둔 카메라가 저절로 끊긴 뒤 누르면 초점은 예매번호 칸이다', async () => {
+  it('R15: 결과가 뜬 동안 켜 둔 카메라가 저절로 끊긴 뒤 누르면 초점은 예매번호 칸이다', async () => {
     const { user } = await openPage();
     checkIns(ok);
     await turnOnCamera(user);

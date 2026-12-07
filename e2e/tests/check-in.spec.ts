@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { STAFF, USER, type NewAccount } from './support/accounts';
 import {
   cancelReservation,
@@ -98,22 +98,38 @@ async function expectRejected(page: Page, reason: string | RegExp): Promise<void
 /**
  * 카메라를 켠 채 '다음 표 찍기'를 눌러 결과를 지운다. 다시 읽기 시작하므로, 카메라 앞을 비운 뒤(clearCamera) 부른다(spec 7.14).
  * 초점은 카메라 화면이고 예매번호 칸이 아니다(휴대폰 키패드가 뜨지 않게, 결정 0734).
+ * keyboard면 버튼에 초점을 두고 Enter로 누른다. 키보드로 누른 뒤에는 브라우저가 옮긴 초점도 테두리를 그릴 자리(:focus-visible)라,
+ * 카메라 화면에 테두리가 없는지(결정 0735의 8번)를 그때 본다.
  */
-async function nextTicket(page: Page): Promise<void> {
+async function nextTicket(page: Page, { keyboard = false } = {}): Promise<void> {
   const staffScreen = screenRegion(page, '입장 처리');
-  await staffScreen.getByRole('button', { name: '다음 표 찍기', exact: true }).click();
+  const button = staffScreen.getByRole('button', { name: '다음 표 찍기', exact: true });
+  if (keyboard) {
+    await button.focus();
+    await page.keyboard.press('Enter');
+  } else {
+    await button.click();
+  }
   await expect(staffScreen.getByRole('alert')).toHaveCount(0);
   await expect(staffScreen.getByRole('status')).toHaveCount(0);
   await expectCameraViewFocused(page);
+  if (keyboard) await expect(cameraView(page), '키보드로 누른 뒤 카메라 화면의 초점 테두리').toHaveCSS('outline-style', 'none');
+}
+
+/**
+ * 카메라 화면(<video>). 이름이 바뀌면 이름 확인(toHaveAccessibleName)에서 실패하도록 이름이 아니라 태그로 찾는다.
+ * <video>에는 역할이 없어 getByRole로 찾을 수 없어, 이것만 태그로 찾는다.
+ */
+function cameraView(page: Page): Locator {
+  return screenRegion(page, '입장 처리').locator('video');
 }
 
 /** 초점이 이름이 '카메라 화면'인 카메라 화면에 있고 예매번호 칸에 없다(결정 0734·0735). 휴대폰 키패드는 자동 검사로 볼 수 없어 초점의 자리로 본다. */
 async function expectCameraViewFocused(page: Page): Promise<void> {
-  const staffScreen = screenRegion(page, '입장 처리');
-  const video = staffScreen.getByLabel('카메라 화면', { exact: true });
+  const video = cameraView(page);
   await expect(video).toBeFocused();
   await expect(video).toHaveAccessibleName('카메라 화면');
-  await expect(staffScreen.getByRole('textbox', { name: '예매번호', exact: true })).not.toBeFocused();
+  await expect(screenRegion(page, '입장 처리').getByRole('textbox', { name: '예매번호', exact: true })).not.toBeFocused();
 }
 
 test("R15: 관객이 오늘 회차를 예매해 예매 상세의 QR 코드를 보이면, 직원이 로그인해 그 회차를 고르고 카메라로 읽어 '입장 완료'(예매번호·좌석)가 되고, 같은 표를 다시 찍으면 '이미 입장한 표입니다', 관객 상세는 입장 완료와 막힌 두 버튼이다", async ({
@@ -272,7 +288,7 @@ test("R14: 나눠 선물 뒤 원래 예매의 바뀌기 전 QR 코드와 통째 
     await readOnCamera(staffPage, beforeWholeGift.qr, beforeWholeGift.entryCode);
     await expectRejected(staffPage, REJECTION.replaced);
     await clearCamera(staffPage);
-    await nextTicket(staffPage);
+    await nextTicket(staffPage, { keyboard: true });
     await readOnCamera(staffPage, canceled.qr, canceled.entryCode);
     await expectRejected(staffPage, REJECTION.canceled);
     await clearCamera(staffPage);
