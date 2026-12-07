@@ -48,6 +48,9 @@
   다시 받은 회차도 10분보다 짧게 남았으면 실패한다. 계산은 k6(`load/lib/check-in-wait.js`)와 같은 순수 함수(`checkInWaitMs(startsAtMs, nowMs)`)로 두되, 패키지가 달라 E2E에 따로 둔다.
   - 받은 회차의 시작까지 10분 이상 남았을 때만 그 회차를 쓴다. 응답이 늦어 자정을 넘겨 받은 지난 회차(이미 시작함)는 기다림이 0이어도 다시 부른다(리뷰 1차에서 고침.
     처음에는 기다림이 0이면 받은 회차를 그대로 써, 23:59:59에 보낸 요청이 0:00:05 뒤에 오면 이미 시작한 회차로 예매하려다 엉뚱한 곳에서 실패했다).
+  - k6의 짝(`load/lib/api.js`의 `checkInPerformance`, #175)도 같은 결함이라 이 Issue에서 함께 고쳤다(메인 세션 리뷰 2차). 판단을 `load/lib/check-in-wait.js`의 `obtainCheckInTrial`
+    (바깥 일을 받는 함수, k6 모듈을 쓰지 않음)로 빼고, 기다림 시험(`tests/check-in-wait.spec.ts`)이 E2E와 k6 두 짝을 같은 경우로 본다(`load/lib/check-in-wait.d.ts`는 그 타입).
+    `load/`에는 시험 실행기가 없고, 시험 실행기를 새로 두기보다 이미 전체 검증·CI에서 도는 E2E 시험이 둘을 함께 보면 두 짝이 어긋나는 것도 잡기 때문이다.
 - **시간 제한**: 기다릴 때만 그 테스트의 Playwright 시간 제한을 `기다리는 시간 + 원래 제한`으로 늘린다(`test.setTimeout`). 기다리지 않으면 제한은 그대로다.
   원래 제한이 0(시간 제한 없음: `--debug`, `PWDEBUG`, `--timeout=0`)이면 늘리지 않는다(`extendedTimeout`, 리뷰 1차).
   기다림은 브라우저 화면을 기다리는 고정 대기가 아니라 명세가 정한 시계 기다림이라 Node의 타이머로 한다(`waitForTimeout`을 쓰지 않는다).
