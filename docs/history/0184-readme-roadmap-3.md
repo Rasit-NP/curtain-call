@@ -1,7 +1,7 @@
 # #184 README 갱신: 로드맵 3 기능, 공모전 README 필수 항목, 시연 동영상 링크 자리, 알려진 제한 사항
 
 - 기간: 2026-12-08 ~
-- Issue: [#184](https://github.com/Rasit-NP/curtain-call/issues/184), PR: (만든 뒤 적는다)
+- Issue: [#184](https://github.com/Rasit-NP/curtain-call/issues/184), PR: [#185](https://github.com/Rasit-NP/curtain-call/pull/185)
 - 관련 결정: [0740](../decisions/0740-readme-content-roadmap-3.md)·[0741](../decisions/0741-readme-screenshots-roadmap-3.md)(에이전트). 대체한 결정: [0512](../decisions/0512-readme-content-131.md)(→0740), [0511](../decisions/0511-readme-screenshots-131.md)(→0741)
 
 ## 배경
