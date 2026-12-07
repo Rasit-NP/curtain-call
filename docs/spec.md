@@ -2241,6 +2241,9 @@ Issue [#87](https://github.com/Rasit-NP/curtain-call/issues/87)에서 사람이 
   - `403 FORBIDDEN`: 위 '직원만 쓸 수 있는 화면입니다.'. `401 AUTH_REQUIRED`: 공통 처리(3.3).
 - 결과 아래에 '다음 표 찍기'를 둔다. 누르면 결과와 예매번호 칸을 비우고, 카메라가 켜져 있으면 다시 읽기 시작한다. 결과가 떠 있는 동안 카메라는 읽지 않는다
   (같은 QR 코드가 카메라 앞에 남아 바로 '이미 입장'이 뜨지 않게, [결정 0700](decisions/0700-entry-qr-check-in-adopted.md)의 8번).
+- **초점**: '다음 표 찍기'를 누르면 카메라 화면이 보일 때(카메라 켬)는 초점을 카메라 화면(이름 '카메라 화면')에 둔다. 예매번호 칸에 두지 않아 휴대폰 키패드가 뜨지 않는다.
+  카메라 화면이 없을 때(꺼짐, 켜는 중, 쓸 수 없음 안내)는 예매번호 칸에 둔다(직원이 번호를 칠 차례다). 예매번호로 보낸 결과가 오면 초점은 칸이고(위), 카메라로 읽은 결과는 초점을 옮기지 않으며,
+  '카메라 끄기'를 누르면 초점은 '카메라 켜기'다(Issue #179의 스테이징 휴대폰 확인 뒤 사람이 정함, [결정 0734](decisions/0734-staging-phone-check-result-and-next-ticket-focus-adopted.md). 방법은 [결정 0735](decisions/0735-staff-screen-implementation-details-v3.md)의 8번).
 - 화면을 떠나면 카메라를 끈다.
 - QR 코드 그리기·읽기 라이브러리의 후보는 [결정 0704](decisions/0704-check-in-api-and-screen-details.md)의 9번이고, 고르는 것은 프론트엔드 Issue다.
 

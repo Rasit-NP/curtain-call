@@ -51,6 +51,16 @@ function confirmButton() {
   return page().getByRole('button', { name: '확인' });
 }
 
+/**
+ * 카메라 화면(<video>). 이름이 바뀌어도 이름 확인(toHaveAccessibleName)에서 실패하도록 이름이 아니라 태그로 찾는다.
+ * <video>에는 역할이 없어 역할로 찾을 수 없다.
+ */
+function cameraView(): HTMLVideoElement {
+  const video = screen.getByRole('main').querySelector('video');
+  if (video === null) throw new Error('카메라 화면(<video>)이 없다');
+  return video;
+}
+
 /** 결과 자리(입장 완료는 status, 거절·오류는 alert) */
 function result() {
   return page().queryByRole('status') ?? page().queryByRole('alert');
@@ -335,7 +345,9 @@ describe('입장 처리 화면: QR 코드로 입장 처리', () => {
 
     expect(result()).toBeNull();
     expect(camera.activeReaders()).toBe(1);
-    expect(numberInput()).toHaveFocus();
+    // 카메라를 켠 채면 초점은 카메라 화면이고 예매번호 칸이 아니다(휴대폰 키패드가 뜨지 않게, 결정 0734).
+    expect(cameraView()).toHaveFocus();
+    expect(numberInput()).not.toHaveFocus();
     expect(show(ENTRY_CODE)).toBe(1);
     expect(await page().findByRole('alert')).toHaveTextContent('이미 입장한 표입니다 (18:30 입장)');
     expect(requests).toHaveLength(2);
@@ -721,5 +733,147 @@ describe('입장 처리 화면: 예매번호로 입장 처리', () => {
     open();
     await page().findByRole('status');
     expect(requests).toHaveLength(1);
+  });
+});
+
+// '다음 표 찍기' 뒤 초점(결정 0734, 사람이 정함): 카메라 화면이 보이면 카메라 화면, 없으면(꺼짐, 켜는 중, 쓸 수 없음 안내) 예매번호 칸.
+// 휴대폰은 입력 칸에 초점이 가면 키패드를 띄우므로, 카메라로 연달아 찍을 때는 칸에 초점을 두지 않는다. 키패드는 자동 검사로 볼 수 없어 초점의 자리로 본다.
+describe('입장 처리 화면: "다음 표 찍기" 뒤 초점', () => {
+  /** 요소가 초점을 받는 순간에 결과 자리가 이미 비었는지 기록한다(결과가 사라지기 전에 초점을 옮기면 사라질 결과 아래로 화면이 밀린다). */
+  function recordResultAtFocus(element: HTMLElement) {
+    const seen: boolean[] = [];
+    element.addEventListener('focus', () => seen.push(result() === null));
+    return seen;
+  }
+
+  function nextTicketButton() {
+    return page().getByRole('button', { name: '다음 표 찍기' });
+  }
+
+  it('R15: 카메라를 켠 채 누르면 초점은 이름이 "카메라 화면"인 카메라 화면이고 예매번호 칸이 아니며, 결과가 사라진 뒤에 옮긴다', async () => {
+    const { user } = await openPage();
+    checkIns(ok);
+    await turnOnCamera(user);
+    show(ENTRY_CODE);
+    await page().findByRole('status');
+    const seen = recordResultAtFocus(cameraView());
+
+    await user.click(nextTicketButton());
+
+    expect(cameraView()).toHaveFocus();
+    expect(cameraView()).toHaveAccessibleName('카메라 화면');
+    expect(numberInput()).not.toHaveFocus();
+    expect(seen).toEqual([true]);
+    // 카메라 화면은 Tab 순서에 들지 않는다(초점은 '다음 표 찍기'가 옮길 때만 받는다).
+    expect(cameraView()).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('R15: 카메라 화면에 초점이 있을 때 카메라로 읽은 결과가 와도 초점을 옮기지 않는다', async () => {
+    const { user } = await openPage();
+    checkIns(ok, () => problem(409, 'TICKET_CANCELED'));
+    await turnOnCamera(user);
+    show(ENTRY_CODE);
+    await page().findByRole('status');
+    await user.click(nextTicketButton());
+
+    show(ENTRY_CODE);
+
+    expect(await page().findByRole('alert')).toHaveTextContent(MESSAGE.TICKET_CANCELED);
+    expect(cameraView()).toHaveFocus();
+  });
+
+  it('R15: 카메라를 끈 채 누르면 초점은 예매번호 칸이고, 결과가 사라진 뒤에 옮긴다', async () => {
+    const { user } = await openPage();
+    checkIns(() => problem(404, 'TICKET_NOT_FOUND'));
+    await user.type(numberInput(), '2026120148392071{Enter}');
+    await page().findByRole('alert');
+    // 결과 뒤 초점이 이미 칸이라, '다음 표 찍기'로 옮겨 둔 뒤 누른다.
+    nextTicketButton().focus();
+    const seen = recordResultAtFocus(numberInput());
+
+    await user.click(nextTicketButton());
+
+    expect(numberInput()).toHaveFocus();
+    expect(seen).toEqual([true]);
+  });
+
+  it('R15: 결과가 뜬 동안 "카메라 끄기"로 끈 뒤 누르면 초점은 예매번호 칸이다', async () => {
+    const { user } = await openPage();
+    checkIns(ok);
+    await turnOnCamera(user);
+    show(ENTRY_CODE);
+    await page().findByRole('status');
+    await user.click(page().getByRole('button', { name: '카메라 끄기' }));
+    expect(page().getByRole('button', { name: '카메라 켜기' })).toHaveFocus();
+
+    await user.click(nextTicketButton());
+
+    expect(numberInput()).toHaveFocus();
+    expect(camera.activeReaders()).toBe(0);
+  });
+
+  it('R15: 결과가 뜬 동안 카메라를 켠 뒤 누르면 초점은 카메라 화면이다', async () => {
+    const { user } = await openPage();
+    checkIns(ok);
+    await user.type(numberInput(), '2026120148392071{Enter}');
+    await page().findByRole('status');
+    await user.click(page().getByRole('button', { name: '카메라 켜기' }));
+    await page().findByRole('button', { name: '카메라 끄기' });
+    // 결과가 떠 있으니 아직 읽지 않는다.
+    expect(camera.activeReaders()).toBe(0);
+
+    await user.click(nextTicketButton());
+
+    expect(cameraView()).toHaveFocus();
+    expect(camera.activeReaders()).toBe(1);
+  });
+
+  it('R15: 카메라를 켜는 중에 누르면 초점은 예매번호 칸이고, 그 뒤 카메라가 켜져도 초점을 옮기지 않는다', async () => {
+    const { user } = await openPage();
+    checkIns(ok);
+    await user.type(numberInput(), '2026120148392071{Enter}');
+    await page().findByRole('status');
+    const release = camera.hold();
+    await user.click(page().getByRole('button', { name: '카메라 켜기' }));
+    expect(page().getByRole('button', { name: '카메라 켜기' })).toBeDisabled();
+
+    await user.click(nextTicketButton());
+
+    expect(numberInput()).toHaveFocus();
+    release();
+    await waitFor(() => expect(camera.activeReaders()).toBe(1));
+    expect(numberInput()).toHaveFocus();
+  });
+
+  it('R15: 카메라를 쓸 수 없다는 안내가 보일 때 누르면 초점은 예매번호 칸이다', async () => {
+    const { user } = await openPage();
+    checkIns(ok);
+    camera.setMode('deny');
+    await user.click(page().getByRole('button', { name: '카메라 켜기' }));
+    await page().findByText(CAMERA_UNAVAILABLE);
+    await user.type(numberInput(), '2026120148392071{Enter}');
+    await page().findByRole('status');
+    nextTicketButton().focus();
+
+    await user.click(nextTicketButton());
+
+    expect(numberInput()).toHaveFocus();
+  });
+
+  it('R15: 결과가 뜬 동안 켜 둔 카메라가 저절로 끊긴 뒤 누르면 초점은 예매번호 칸이다', async () => {
+    const { user } = await openPage();
+    checkIns(ok);
+    await turnOnCamera(user);
+    show(ENTRY_CODE);
+    await page().findByRole('status');
+    act(() => {
+      camera.disconnect();
+    });
+    await page().findByText(CAMERA_UNAVAILABLE);
+
+    await user.click(nextTicketButton());
+
+    expect(numberInput()).toHaveFocus();
+    expect(page().queryByLabelText('카메라 화면')).not.toBeInTheDocument();
   });
 });

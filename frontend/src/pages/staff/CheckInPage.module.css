@@ -126,6 +126,14 @@
   background: var(--color-ink);
 }
 
+/*
+ * 카메라 화면의 초점은 '다음 표 찍기'를 누른 뒤 스크립트가 옮기는 것이라(Tab 순서 밖, 누를 것이 없음) 테두리로 따로 보이지 않는다.
+ * 화면에서 가장 큰 어두운 상자라 이미 눈에 띄고, 앱 안의 창·안내 문구처럼 스크립트로만 초점을 받는 요소와 같다(결정 0735의 8번).
+ */
+.video:focus {
+  outline: none;
+}
+
 .cameraNotice {
   margin: 0 0 var(--space-3);
   padding: var(--space-3) var(--space-4);

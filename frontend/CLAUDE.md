@@ -30,7 +30,8 @@
   준비 응답의 `gateway`가 `TOSS`일 때 동적 import한다. `FAKE`면 가짜 결제창(`FakeCheckoutDialog.tsx`)이고, 둘 다 같은 돌아올 주소(`/holds/{holdId}?payment=success|fail`, `checkoutReturn.ts`)로 돌아온다.
   직원 화면(`src/pages/staff/`, `docs/spec.md` 7.14, R15)은 `/staff`(회차 고르기, `StaffPerformancesPage`)와 `/staff/performances/:performanceId`(입장 처리, `CheckInPage`)다.
   둘 다 틀 `StaffScreen`(`StaffOnly.tsx`)이 저장한 staff를 보고, 직원이 아니면 본문을 그리지 않는다(요청 없음). 카메라는 `camera.ts`(뒤 카메라 열기·트랙 멈추기),
-  QR 코드 읽기는 `qrReader.ts`(npm `@zxing/browser`를 카메라를 켤 때 동적 import, 250ms마다 장면을 캔버스로 옮겨 풀고 한 번 넘기면 멈춤), 입장 코드·예매번호 칸의 모양은 `ticketInput.ts`다(결정 0720·0721·0724·0725).
+  QR 코드 읽기는 `qrReader.ts`(npm `@zxing/browser`를 카메라를 켤 때 동적 import, 250ms마다 장면을 캔버스로 옮겨 풀고 한 번 넘기면 멈춤), 입장 코드·예매번호 칸의 모양은 `ticketInput.ts`다(결정 0720·0721·0724·0735).
+  '다음 표 찍기' 뒤 초점은 카메라 화면이 보이면 카메라 화면(`<video tabIndex={-1}>`, 휴대폰 키패드가 뜨지 않게), 없으면 예매번호 칸이다(결정 0734·0735).
   예매 상세의 입장 QR 코드는 npm `qrcode.react`의 `QRCodeSVG`로 그린다(이름 '입장 QR 코드', `role="img"`, 값은 글자로 두지 않는다, R14).
 - `src/components/`: 여러 화면에서 쓰는 컴포넌트. 라우터 밖 틀(`AppShell`, 시연 안내 배너)도 여기 있다.
   공통 컴포넌트는 `Button`(primary·secondary, md·lg), `TextField`(라벨·도움말·오류), `Poster`(포스터, 없거나 못 불러오면 기본 이미지)다(결정 0284). `Button`·`TextField`는 초점을 옮길 때 쓰는 `ref`를 받는다.
@@ -97,7 +98,7 @@
 - 공연 포스터는 공통 `Poster`에 공연 응답(공연 목록·작품 화면은 작품 응답)의 `posterUrl`을 넘겨 보여 준다. 여섯 화면(공연 목록, 작품 화면, 좌석 선택, 결제, 내 예매, 예매 상세) 모두 옆(예매 상세는 흐린 포스터 위 티켓 카드)에 제목이 글자로 있어 `alt=""`(꾸밈 그림)다(결정 0300).
   작품 화면의 포스터는 포스터 줄의 링크(이름 = 작품 제목) 안에 있어 역시 꾸밈 그림이다(결정 0351). 테스트는 지금 작품의 포스터를 그 링크 안에서 찾는다.
   꾸밈 그림은 역할이 `presentation`이라, 테스트는 `src/test/poster.ts`의 `posterIn`·`expectDecorativePoster`로 찾는다.
-  예매 상세에는 이름 있는 그림(입장 QR 코드 svg)이 있어, `expectDecorativePoster`는 img 역할인 `<img>`가 없는지만 본다(결정 0725의 6번).
+  예매 상세에는 이름 있는 그림(입장 QR 코드 svg)이 있어, `expectDecorativePoster`는 img 역할인 `<img>`가 없는지만 본다(결정 0735의 6번, 0725에서 그대로).
 - 데이터를 불러오는 화면은 로딩, 빈 목록, 오류 상태를 모두 보여 준다.
 - 예매 상세(`docs/spec.md` 7.12): 티켓 카드는 이름이 공연 제목인 `article`이다. '예매 취소'·'선물하기'를 누를 수 있는지는 응답의 `cancellation`·`giftedBy`(와 취소·선물 응답 409)로만 정하고
   기기 시계로 판단하지 않는다(R9, R10). 버튼 아래 안내(`role="alert"`)는 상자 하나에 줄마다 쌓는다(현장 취소 → 다시 선물 → 마지막 응답 문구, `CLOSED`는 한 줄, 결정 0420).
