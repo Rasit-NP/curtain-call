@@ -72,7 +72,7 @@ public class ReservationCancelService {
     /**
      * 오류 순서(spec 6.13, 401은 보안 설정, 400은 컨트롤러): 404 NOT_FOUND(예매가 없음, 다른 사용자의 예매(선물한 예매 포함))
      * → 이미 취소한 예매이고 확인 창의 좌석이 없거나 같으면 아무것도 바꾸지 않고 끝(204, 시작한 공연이어도) → 409 PERFORMANCE_STARTED(R7)
-     * → 409 RESERVATION_CHANGED(확인 창의 좌석이 이 예매의 지금 좌석과 다름, 결정 0664) → 409 CANCEL_DEADLINE_PASSED(R9)
+     * → 409 RESERVATION_CHECKED_IN(입장한 예매, R15) → 409 RESERVATION_CHANGED(확인 창의 좌석이 이 예매의 지금 좌석과 다름, 결정 0664) → 409 CANCEL_DEADLINE_PASSED(R9)
      * → 402 REFUND_FAILED({@link CancelOutcome#REFUND_DECLINED}) → 502 PAYMENT_GATEWAY_ERROR. 409·402·502는 예매·좌석·결제의 상태를 바꾸지 않고
      * (402는 토스 거절 횟수만 올려 커밋한다, 결정 0582·0662의 3번), 409는 토스 결제 취소를 부르지 않는다.
      * 승인되면 예매 CANCELED(+취소 시각), 좌석 AVAILABLE이고, 그 결제에 취소하지 않은 예매가 남지 않았으면 결제 REFUNDED다. 선점은 PAID 그대로다(spec 2.3).
@@ -109,6 +109,10 @@ public class ReservationCancelService {
         Cancellation cancellation = Cancellation.at(performance, now);
         if (cancellation == Cancellation.CLOSED) {
             throw new ApiException(ErrorCode.PERFORMANCE_STARTED);
+        }
+        // 입장한 예매는 취소할 수 없다(R9·R15). 토스를 부르지 않는다. 예매 내용이 바뀜보다 먼저 알린다(다시 불러와도 취소할 수 없다, 결정 0703의 7번).
+        if (reservation.isCheckedIn()) {
+            throw new ApiException(ErrorCode.RESERVATION_CHECKED_IN);
         }
         if (!sameSeats) {
             throw new ApiException(ErrorCode.RESERVATION_CHANGED);

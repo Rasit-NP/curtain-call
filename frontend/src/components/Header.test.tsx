@@ -2,8 +2,8 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 import { apiRequest } from '../api/client';
-import { getAccessToken, getNickname, saveAccessToken } from '../auth/tokenStorage';
-import { worksHandler, problem, RESERVATIONS_PATH, reservationsHandler } from '../test/handlers';
+import { getAccessToken, getNickname, isStaff, saveAccessToken } from '../auth/tokenStorage';
+import { worksHandler, problem, RESERVATIONS_PATH, reservationsHandler, staffPerformancesHandler } from '../test/handlers';
 import { renderApp } from '../test/renderApp';
 import { server } from '../test/server';
 
@@ -258,5 +258,70 @@ describe('공통 헤더: 회원가입 링크와 닉네임(Issue #87)', () => {
 
     expect(header().getByRole('link', { name: '회원가입' })).toHaveAttribute('aria-current', 'page');
     expect(header().getByRole('link', { name: '로그인' })).not.toHaveAttribute('aria-current');
+  });
+});
+
+describe('공통 헤더의 직원 메뉴(spec 7.8)', () => {
+  it('R6: 직원이면 내 예매 대신 입장 처리(/staff) 링크를 보여 주고, 나머지(닉네임·로그아웃)는 같다', async () => {
+    saveAccessToken('token-1', '입장 직원', true);
+    server.use(worksHandler([]));
+
+    renderApp('/');
+
+    expect(header().getByRole('link', { name: '입장 처리' })).toHaveAttribute('href', '/staff');
+    expect(header().queryByRole('link', { name: '내 예매' })).not.toBeInTheDocument();
+    expect(header().getByTitle('입장 직원님')).toBeInTheDocument();
+    expect(header().getByRole('button', { name: '로그아웃' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('예정된 공연이 없습니다.'));
+  });
+
+  it('직원이 아니면 입장 처리 링크가 없다', async () => {
+    saveAccessToken('token-1', '시연관객');
+    server.use(worksHandler([]));
+
+    renderApp('/');
+
+    expect(header().getByRole('link', { name: '내 예매' })).toBeInTheDocument();
+    expect(header().queryByRole('link', { name: '입장 처리' })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('예정된 공연이 없습니다.'));
+  });
+
+  it('직원 화면에서는 입장 처리 링크가 지금 화면으로 표시된다', async () => {
+    saveAccessToken('token-1', '입장 직원', true);
+    server.use(staffPerformancesHandler([]));
+
+    renderApp('/staff');
+
+    expect(header().getByRole('link', { name: '입장 처리' })).toHaveAttribute('aria-current', 'page');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('오늘 입장할 회차가 없습니다.'));
+  });
+
+  it('R6: 직원이 로그아웃하면 직원 표시도 지우고 헤더가 바로 내 예매·로그인으로 바뀐다', async () => {
+    saveAccessToken('token-1', '입장 직원', true);
+    server.use(worksHandler([]));
+    const { user } = renderApp('/');
+
+    await user.click(header().getByRole('button', { name: '로그아웃' }));
+
+    expect(header().getByRole('link', { name: '내 예매' })).toBeInTheDocument();
+    expect(header().queryByRole('link', { name: '입장 처리' })).not.toBeInTheDocument();
+    expect(isStaff()).toBe(false);
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('예정된 공연이 없습니다.'));
+  });
+
+  it('R6: 직원이 AUTH_REQUIRED(로그인 만료)를 받으면 직원 표시도 지우고 헤더가 바로 내 예매로 바뀐다', async () => {
+    saveAccessToken('token-1', '입장 직원', true);
+    server.use(worksHandler([]), http.get('/api/reservations', () => problem(401, 'AUTH_REQUIRED')));
+    renderApp('/');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('예정된 공연이 없습니다.'));
+
+    await act(async () => {
+      await apiRequest('/api/reservations', { auth: true }).catch(() => undefined);
+    });
+
+    expect(header().getByRole('link', { name: '내 예매' })).toBeInTheDocument();
+    expect(header().queryByRole('link', { name: '입장 처리' })).not.toBeInTheDocument();
+    expect(isStaff()).toBe(false);
+    expect(getAccessToken()).toBeNull();
   });
 });

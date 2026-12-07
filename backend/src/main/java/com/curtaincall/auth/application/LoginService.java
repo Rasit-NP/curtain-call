@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import com.curtaincall.auth.domain.UserRepository;
 import com.curtaincall.common.api.ApiException;
 import com.curtaincall.common.api.ErrorCode;
+import com.curtaincall.staff.domain.StaffMemberRepository;
 
 /**
  * 로그인(spec 6.1). 아이디·비밀번호를 확인하고 액세스 토큰을 발급한다. 응답에 그 계정의 닉네임을 함께 준다(화면 헤더의 "OO님").
@@ -32,16 +33,19 @@ public class LoginService {
 
     private final DaoAuthenticationProvider authenticator;
     private final AccessTokenIssuer tokenIssuer;
+    private final StaffMemberRepository staffMembers;
 
-    public LoginService(UserRepository userRepository, PasswordEncoder passwordEncoder, AccessTokenIssuer tokenIssuer) {
+    public LoginService(UserRepository userRepository, PasswordEncoder passwordEncoder, AccessTokenIssuer tokenIssuer,
+            StaffMemberRepository staffMembers) {
         this.authenticator = new DaoAuthenticationProvider(username -> userRepository.findByUsername(username)
                 .map(user -> new LoginUser(user.getId(), user.getUsername(), user.getPasswordHash(), user.getNickname()))
                 .orElseThrow(() -> new UsernameNotFoundException("없는 아이디")));
         this.authenticator.setPasswordEncoder(passwordEncoder);
         this.tokenIssuer = tokenIssuer;
+        this.staffMembers = staffMembers;
     }
 
-    /** 토큰과 그 계정의 닉네임(spec 6.1). */
+    /** 토큰과 그 계정의 닉네임, 직원인지(spec 6.1, 3.4). 직원인지는 토큰에 담지 않고 직원 표에서 읽는다(결정 0702의 6번). */
     public SignedIn login(String username, String password) {
         Authentication authentication;
         try {
@@ -50,7 +54,7 @@ public class LoginService {
             throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
         }
         LoginUser user = (LoginUser) authentication.getPrincipal();
-        return new SignedIn(tokenIssuer.issue(user.id()), user.nickname());
+        return new SignedIn(tokenIssuer.issue(user.id()), user.nickname(), staffMembers.isStaff(user.id()));
     }
 
     /** 로그인 확인에만 쓰는 사용자 정보. 권한은 쓰지 않는다. */

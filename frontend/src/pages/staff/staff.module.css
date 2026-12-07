@@ -1,0 +1,17 @@
+/* 직원 화면(회차 고르기, 입장 처리)이 함께 쓰는 틀과 안내(spec 7.14). 휴대폰 폭(360px)에서 가로 스크롤이 없어야 한다. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  max-width: var(--size-ticket-width);
+  margin: var(--space-8) auto 0;
+}
+
+.alert {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-soft);
+  color: var(--color-text-danger);
+  font-size: var(--font-size-400);
+}

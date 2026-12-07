@@ -21,6 +21,7 @@
   --color-text-disabled: #a39b99;
   --color-text-accent: var(--color-accent);
   --color-text-danger: var(--color-danger);
+  --color-text-success: var(--color-success);
 
   /* 색: 강조(버건디). 주요 버튼, 고른 좌석, 링크, 지금 화면 메뉴 */
   --color-accent: #8a1c2b;
@@ -32,6 +33,10 @@
   /* 색: 오류 안내. 강조색과 구별되게 주황빛 빨강 */
   --color-danger: #c4321c;
   --color-danger-soft: #fdf1ee;
+
+  /* 색: 성공 안내. 직원 화면의 '입장 완료'(spec 7.14, 초록 바탕) */
+  --color-success: #1b6b35;
+  --color-success-soft: #e8f5ec;
 
   /* 색: 시연 안내 배너(어두운 띠) */
   --color-ink: #241f20;
@@ -128,6 +133,9 @@
   /* 크기: 예매 상세의 티켓 카드 최대 폭과 아래 톱니 하나의 높이(폭은 두 배) */
   --size-ticket-width: 26rem;
   --size-ticket-tooth: 0.5rem;
+  /* 크기: 예매 상세의 입장 QR 코드(약 160px, spec 7.12), 직원 화면의 카메라 화면 최대 폭(spec 7.14) */
+  --size-entry-qr: 10rem;
+  --size-camera-max: 24rem;
 
   /* 배치: 전체 폭, 화면 본문 폭, 좌우 여백 */
   --layout-max-width: 64rem;

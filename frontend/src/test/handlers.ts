@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import type { Hold, MyReservation, PerformanceDetail, ReservationDetail, WorkSummary } from '../api/types';
+import type { Hold, MyReservation, PerformanceDetail, PerformanceSummary, ReservationDetail, WorkSummary } from '../api/types';
 
 // API별 MSW 핸들러. server.ts는 기본 핸들러를 두지 않으므로 테스트가 server.use(...)로 필요한 것만 더한다.
 
@@ -13,6 +13,8 @@ export const RESERVATIONS_PATH = '/api/reservations';
 export const RESERVATION_PATH = '/api/reservations/:reservationId';
 export const RESERVATION_CANCEL_PATH = '/api/reservations/:reservationId/cancel';
 export const RESERVATION_GIFT_PATH = '/api/reservations/:reservationId/gift';
+export const STAFF_PERFORMANCES_PATH = '/api/staff/performances';
+export const CHECK_INS_PATH = '/api/staff/performances/:performanceId/check-ins';
 
 /** 오류 응답(spec 3.1의 ProblemDetail + code) */
 export function problem(status: number, code: string) {
@@ -217,4 +219,41 @@ export function queueHandlers(responses: QueueResponses = {}, requests: QueueReq
       return respond();
     };
   return [http.post(QUEUE_PATH, handle('POST')), http.get(QUEUE_PATH, handle('GET')), http.delete(QUEUE_PATH, handle('DELETE'))];
+}
+
+/** GET /api/staff/performances 입장 처리할 회차(spec 6.18). 토큰이 없으면 서버처럼 401 AUTH_REQUIRED를 준다. */
+export function staffPerformancesHandler(performances: PerformanceSummary[]) {
+  return http.get(STAFF_PERFORMANCES_PATH, ({ request }) => {
+    if (request.headers.get('Authorization') === null) return problem(401, 'AUTH_REQUIRED');
+    return HttpResponse.json(performances);
+  });
+}
+
+/** 받은 입장 처리 요청: 회차 id(경로), Authorization 헤더, 본문(JSON) */
+export interface CheckInRequestRecord {
+  performanceId: string;
+  authorization: string | null;
+  body: unknown;
+}
+
+/**
+ * POST /api/staff/performances/{performanceId}/check-ins 입장 처리(spec 6.18). 토큰이 없으면 서버처럼 401 AUTH_REQUIRED를 주고,
+ * 있으면 받은 요청을 requests에 쌓은 뒤 respond가 만든 응답을 돌려준다.
+ */
+export function checkInHandler(
+  respond: (body: unknown) => Response | Promise<Response>,
+  requests: CheckInRequestRecord[] = [],
+) {
+  return http.post(CHECK_INS_PATH, async ({ request, params }) => {
+    const authorization = request.headers.get('Authorization');
+    if (authorization === null) return problem(401, 'AUTH_REQUIRED');
+    const body: unknown = await request.json();
+    requests.push({ performanceId: String(params.performanceId), authorization, body });
+    return respond(body);
+  });
+}
+
+/** 덧붙임 항목이 있는 오류 응답(spec 6.18의 WRONG_PERFORMANCE·ALREADY_CHECKED_IN) */
+export function problemWith(status: number, code: string, extra: Record<string, unknown>) {
+  return HttpResponse.json({ status, code, ...extra }, { status, headers: { 'Content-Type': 'application/problem+json' } });
 }

@@ -71,12 +71,13 @@ export async function apiRequest<T>(path: ApiPath, options: ApiRequestOptions): 
     }
 
     if (!response.ok) {
-      const code = (await errorCodeOf(response)) ?? fallbackCodeOf(response.status);
+      const problem = await problemOf(response);
+      const code = errorCodeOf(problem) ?? fallbackCodeOf(response.status);
       // 토큰 삭제와 로그인 이동은 code로만 판단한다. 로그인 실패(INVALID_CREDENTIALS)도 401이기 때문이다(spec 3.3, 결정 0008).
       if (code === 'AUTH_REQUIRED') {
         handleAuthRequired(sentToken);
       }
-      throw new ApiError(code, response.status);
+      throw new ApiError(code, response.status, { problem });
     }
     return (await successBodyOf(response)) as T;
   } finally {
@@ -84,10 +85,15 @@ export async function apiRequest<T>(path: ApiPath, options: ApiRequestOptions): 
   }
 }
 
-/** 오류 응답 본문의 code. 본문이 JSON이 아니거나 오류 코드 표의 code가 없으면 null이다. */
-async function errorCodeOf(response: Response): Promise<ErrorCode | null> {
+/** 오류 응답 본문(ProblemDetail). JSON 객체가 아니면(배열, HTML 등) null이다. */
+async function problemOf(response: Response): Promise<Record<string, unknown> | null> {
   const body = await readJson(response);
-  const code = typeof body === 'object' && body !== null ? (body as { code?: unknown }).code : undefined;
+  return typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
+}
+
+/** 오류 응답 본문의 code. 본문이 없거나 오류 코드 표의 code가 없으면 null이다. */
+function errorCodeOf(problem: Record<string, unknown> | null): ErrorCode | null {
+  const code = problem?.code;
   return isErrorCode(code) ? code : null;
 }
 

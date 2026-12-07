@@ -1,0 +1,155 @@
+/* 입장 처리 화면(spec 7.14). 휴대폰 폭(360px)이 기본이다. 결과는 카메라·예매번호 칸 위에 크게 둔다. */
+
+.notice {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-soft);
+  color: var(--color-text-danger);
+  font-size: var(--font-size-400);
+}
+
+.performance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.performanceText {
+  min-width: 0;
+}
+
+.performanceTitle {
+  margin: 0;
+  font-size: var(--font-size-600);
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.performanceWhen {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-400);
+}
+
+/* '회차 바꾸기'(위쪽, 작은 링크) */
+.change {
+  color: var(--color-text-accent);
+  font-size: var(--font-size-400);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
+/* 회차의 거절 뒤 '회차 바꾸기'(결과 아래, 큰 버튼 모양, 결정 0722의 4번) */
+.changePrimary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--size-control-lg);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+
+.changePrimary:focus-visible {
+  color: var(--color-on-accent);
+}
+
+@media (hover: hover) {
+  .changePrimary:hover {
+    background: var(--color-accent-hover);
+    color: var(--color-on-accent);
+  }
+}
+
+.resultArea {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.success,
+.rejected,
+.error {
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-lg);
+  font-size: var(--font-size-500);
+  overflow-wrap: anywhere;
+}
+
+.success p,
+.rejected p,
+.error p {
+  margin: 0;
+}
+
+.success {
+  border: 1px solid var(--color-success);
+  background: var(--color-success-soft);
+  color: var(--color-text-success);
+}
+
+.rejected {
+  border: 1px solid var(--color-danger);
+  background: var(--color-danger-soft);
+  color: var(--color-text-danger);
+}
+
+.error {
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+}
+
+.resultTitle {
+  font-size: var(--font-size-800);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight);
+}
+
+.camera {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.video {
+  display: block;
+  width: 100%;
+  max-width: var(--size-camera-max);
+  margin: 0 auto var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-ink);
+}
+
+/*
+ * 카메라 화면의 초점은 '다음 표 찍기'를 누른 뒤 스크립트가 옮기는 것이라(Tab 순서 밖, 누를 것이 없음) 테두리로 따로 보이지 않는다.
+ * 화면에서 가장 큰 어두운 상자라 이미 눈에 띄고, 앱 안의 창·안내 문구처럼 스크립트로만 초점을 받는 요소와 같다(결정 0735의 8번).
+ */
+.video:focus {
+  outline: none;
+}
+
+.cameraNotice {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  font-size: var(--font-size-400);
+}
+
+.numberForm {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.numberField {
+  flex: 1;
+  min-width: 0;
+}

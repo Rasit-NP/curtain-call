@@ -54,7 +54,8 @@ class RequestBodyStringFieldsTest {
         assertThat(stringFields).contains(
                 "SignupRequest.username", "SignupRequest.password", "SignupRequest.nickname",
                 "LoginRequest.username", "LoginRequest.password",
-                "GiftRequest.recipientNickname");
+                "GiftRequest.recipientNickname",
+                "CheckInRequest.entryCode", "CheckInRequest.reservationNumber");
         assertThat(lenient).as("StrictStringDeserializer를 붙이지 않은 문자열 항목").isEmpty();
     }
 

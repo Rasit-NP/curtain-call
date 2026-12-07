@@ -53,15 +53,16 @@ class SignupApiTest extends IntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     @Test
-    @DisplayName("가입하면 201과 로그인 응답과 같은 모양(accessToken, expiresIn 3600, nickname)을 주고, 계정은 해시한 비밀번호와 닉네임으로 생긴다")
+    @DisplayName("가입하면 201과 로그인 응답과 같은 모양(accessToken, expiresIn 3600, nickname, staff false)을 주고, 계정은 해시한 비밀번호와 닉네임으로 생긴다")
     void signupSucceeds() throws Exception {
         MvcResult result = mockMvc.perform(signup("alice", PASSWORD, "관객"))
                 .andExpect(status().isCreated())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$.*", hasSize(3)))
+                .andExpect(jsonPath("$.*", hasSize(4)))
                 .andExpect(jsonPath("$.accessToken").isString())
                 .andExpect(jsonPath("$.expiresIn").value(3600))
                 .andExpect(jsonPath("$.nickname").value("관객"))
+                .andExpect(jsonPath("$.staff").value(false))
                 .andReturn();
 
         Map<String, Object> user = jdbcTemplate.queryForMap("SELECT id, nickname, password_hash FROM users WHERE username = 'alice'");
@@ -94,9 +95,10 @@ class SignupApiTest extends IntegrationTest {
 
         mockMvc.perform(login("alice", PASSWORD))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.*", hasSize(3)))
+                .andExpect(jsonPath("$.*", hasSize(4)))
                 .andExpect(jsonPath("$.accessToken").isString())
-                .andExpect(jsonPath("$.nickname").value("KimLee"));
+                .andExpect(jsonPath("$.nickname").value("KimLee"))
+                .andExpect(jsonPath("$.staff").value(false));
     }
 
     @ParameterizedTest(name = "{0} / {1} / {2}")

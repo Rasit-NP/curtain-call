@@ -5,6 +5,7 @@ import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,22 +52,52 @@ public class PerformanceGenerator {
         int created = 0;
         for (PlannedPerformance planned : PerformanceSchedule.plan(clock.instant(), venueIds)) {
             long workId = workIds.computeIfAbsent(planned.title(), title -> workIdOf(title, planned.posterUrl(), planned.admissionCapacity()));
-            List<Long> inserted = jdbcTemplate.queryForList("""
-                    INSERT INTO performances (work_id, venue_id, starts_at, price) VALUES (?, ?, ?, ?)
-                    ON CONFLICT (venue_id, starts_at) DO NOTHING
-                    RETURNING id""",
-                    Long.class, workId, planned.venueId(), planned.startsAt().atOffset(ZoneOffset.UTC), planned.price());
-            for (long performanceId : inserted) {
-                jdbcTemplate.update("""
-                        INSERT INTO seats (performance_id, seat_row, seat_number, grid_row, grid_column, status)
-                        SELECT ?, seat_row, seat_number, grid_row, grid_column, 'AVAILABLE'
-                        FROM venue_seats WHERE venue_id = ?
-                        ORDER BY seat_row, seat_number""", performanceId, planned.venueId());
+            if (insertWithSeats(planned, workId).isPresent()) {
                 created++;
             }
         }
         log.info("공연 주기 생성: 공연장 {}곳, 새로 만든 공연 {}개", venueIds.size(), created);
         return created;
+    }
+
+    /**
+     * 입장 처리 시험 회차(e2e 프로필의 시험 장치, spec 6.9, {@link PerformanceSchedule#checkInTrial})를 만들고 그 id를 돌려준다. 같은 공연장·시작 시각의 회차가 이미 있으면
+     * 만들지 않고 그 회차의 id를 돌려준다. 좌석은 공연 주기 생성처럼 그 공연장 배치를 복사하고 모두 AVAILABLE이다.
+     */
+    @Transactional
+    public long ensureCheckInTrial() {
+        List<Long> venueIds = jdbcTemplate.queryForList("SELECT id FROM venues ORDER BY id", Long.class);
+        PlannedPerformance planned = PerformanceSchedule.checkInTrial(clock.instant(), venueIds);
+        long workId = workIdOf(planned.title(), planned.posterUrl(), planned.admissionCapacity());
+        Optional<Long> inserted = insertWithSeats(planned, workId);
+        if (inserted.isPresent()) {
+            return inserted.get();
+        }
+        Long existing = jdbcTemplate.queryForObject("SELECT id FROM performances WHERE venue_id = ? AND starts_at = ?", Long.class,
+                planned.venueId(), planned.startsAt().atOffset(ZoneOffset.UTC));
+        if (existing == null) {
+            throw new IllegalStateException("시험 회차를 찾지 못했다");
+        }
+        return existing;
+    }
+
+    /**
+     * 공연 하나를 넣고 좌석을 그 공연장 배치에서 복사한다. 같은 공연장·시작 시각이 이미 있으면 아무것도 하지 않고 빈 값이다({@code ON CONFLICT DO NOTHING}).
+     */
+    private Optional<Long> insertWithSeats(PlannedPerformance planned, long workId) {
+        List<Long> inserted = jdbcTemplate.queryForList("""
+                INSERT INTO performances (work_id, venue_id, starts_at, price) VALUES (?, ?, ?, ?)
+                ON CONFLICT (venue_id, starts_at) DO NOTHING
+                RETURNING id""",
+                Long.class, workId, planned.venueId(), planned.startsAt().atOffset(ZoneOffset.UTC), planned.price());
+        for (long performanceId : inserted) {
+            jdbcTemplate.update("""
+                    INSERT INTO seats (performance_id, seat_row, seat_number, grid_row, grid_column, status)
+                    SELECT ?, seat_row, seat_number, grid_row, grid_column, 'AVAILABLE'
+                    FROM venue_seats WHERE venue_id = ?
+                    ORDER BY seat_row, seat_number""", performanceId, planned.venueId());
+        }
+        return inserted.stream().findFirst();
     }
 
     /**

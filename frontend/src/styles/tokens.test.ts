@@ -65,6 +65,8 @@ const PAIRS: Pair[] = [
   { fg: '--color-text-danger', bg: '--color-bg', kind: 'text', usage: '안내 문구(오류)' },
   { fg: '--color-text-danger', bg: '--color-danger-soft', kind: 'text', usage: '오류 상자 안 문구' },
   { fg: '--color-text-danger', bg: '--color-surface', kind: 'text', usage: '옅은 바탕 위 오류 문구' },
+  { fg: '--color-text-success', bg: '--color-success-soft', kind: 'text', usage: '직원 화면의 입장 완료 상자 안 문구' },
+  { fg: '--color-text-success', bg: '--color-bg', kind: 'text', usage: '성공 문구' },
   { fg: '--color-on-accent', bg: '--color-accent', kind: 'text', usage: '주요 버튼, 고른 좌석' },
   { fg: '--color-on-accent', bg: '--color-accent-hover', kind: 'text', usage: '주요 버튼(마우스를 올림)' },
   { fg: '--color-on-accent', bg: '--color-accent-active', kind: 'text', usage: '주요 버튼(누르는 중)' },

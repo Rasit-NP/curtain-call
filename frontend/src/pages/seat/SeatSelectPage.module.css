@@ -202,3 +202,13 @@
   color: var(--color-text-muted);
   font-size: var(--font-size-400);
 }
+
+/* 직원 계정의 안내(배치도·요약 자리, spec 7.2). 오류 안내(.alert)와 같은 모양이다. */
+.staffNotice {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-soft);
+  color: var(--color-text-danger);
+  font-size: var(--font-size-400);
+}

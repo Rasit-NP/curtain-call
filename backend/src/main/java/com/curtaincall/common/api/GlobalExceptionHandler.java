@@ -1,5 +1,9 @@
 package com.curtaincall.common.api;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -9,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.BindException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
@@ -43,7 +48,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     public @Nullable ResponseEntity<Object> handleApiException(ApiException ex, WebRequest request) {
-        return respond(ex, ex.errorCode(), ex.getMessage(), new HttpHeaders(), request);
+        return respond(ex, ex.errorCode(), ex.getMessage(), ex.properties(), new HttpHeaders(), request);
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
@@ -73,15 +78,36 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return respond(ex, ErrorCode.forFrameworkStatus(statusCode.value()), null, headers, request);
     }
 
+    /**
+     * 요청 오류 로그의 한 줄 요약. 검증 실패(BindException, MethodArgumentNotValidException 포함)는 거절된 값을 빼고 항목 이름만 남긴다.
+     * 프레임워크의 메시지에는 거절된 값이 그대로 들어 있어, 입장 코드(spec 2.7)나 비밀번호가 로그에 남을 수 있다.
+     */
+    static String summary(Exception ex) {
+        if (ex instanceof BindException bind) {
+            List<String> fields = new ArrayList<>();
+            bind.getBindingResult().getFieldErrors().forEach(error -> fields.add(error.getField()));
+            bind.getBindingResult().getGlobalErrors().forEach(error -> fields.add(error.getObjectName()));
+            return "검증 실패 " + fields;
+        }
+        return String.valueOf(ex.getMessage());
+    }
+
     private @Nullable ResponseEntity<Object> respond(
             Exception ex, ErrorCode code, @Nullable String detail, HttpHeaders headers, WebRequest request) {
+        return respond(ex, code, detail, Map.of(), headers, request);
+    }
+
+    private @Nullable ResponseEntity<Object> respond(Exception ex, ErrorCode code, @Nullable String detail, Map<String, Object> properties,
+            HttpHeaders headers, WebRequest request) {
         if (code == ErrorCode.INTERNAL_ERROR) {
             log.error("처리하지 못한 예외", ex);
         } else {
-            log.debug("요청 오류 {}: {}", code, ex.getMessage());
+            log.debug("요청 오류 {}: {}", code, summary(ex));
         }
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(code.status(), detail != null ? detail : code.defaultDetail());
         problem.setProperty("code", code.name());
+        // 덧붙임 항목(spec 6.18의 performance, checkedInAt)은 code 옆에 둔다.
+        properties.forEach(problem::setProperty);
         return super.handleExceptionInternal(ex, problem, headers, code.status(), request);
     }
 }

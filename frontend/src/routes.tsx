@@ -9,8 +9,18 @@ import { MyReservationsPage } from './pages/reservations/MyReservationsPage';
 import { ReservationDetailRoute } from './pages/reservations/ReservationDetailPage';
 import { SeatSelectRoute } from './pages/seat/SeatSelectPage';
 import { SignupPage } from './pages/signup/SignupPage';
+import { CheckInPage } from './pages/staff/CheckInPage';
+import { StaffPerformancesPage } from './pages/staff/StaffPerformancesPage';
 import { WorkRoute } from './pages/works/WorkPage';
-import { HOLD_PATH, PERFORMANCE_PATH, RESERVATION_PATH, RESERVATIONS_PATH, WORK_PATH } from './paths';
+import {
+  HOLD_PATH,
+  PERFORMANCE_PATH,
+  RESERVATION_PATH,
+  RESERVATIONS_PATH,
+  STAFF_PATH,
+  STAFF_PERFORMANCE_PATH,
+  WORK_PATH,
+} from './paths';
 
 /** 로그인이 필요 없는 화면(spec 7.1) */
 const publicRoutes: RouteObject[] = [
@@ -20,12 +30,14 @@ const publicRoutes: RouteObject[] = [
   { path: SIGNUP_PATH.slice(1), element: <SignupPage /> },
 ];
 
-/** 로그인이 필요한 화면(좌석 선택, 결제·예매 확인, 내 예매, 예매 상세). 화면 Issue에서 여기에 더한다(spec 7.1, R6). */
+/** 로그인이 필요한 화면(좌석 선택, 결제·예매 확인, 내 예매, 예매 상세, 직원 화면). 화면 Issue에서 여기에 더한다(spec 7.1, R6). */
 const protectedRoutes: RouteObject[] = [
   { path: PERFORMANCE_PATH.slice(1), element: <SeatSelectRoute /> },
   { path: HOLD_PATH.slice(1), element: <PaymentRoute /> },
   { path: RESERVATIONS_PATH.slice(1), element: <MyReservationsPage /> },
   { path: RESERVATION_PATH.slice(1), element: <ReservationDetailRoute /> },
+  { path: STAFF_PATH.slice(1), element: <StaffPerformancesPage /> },
+  { path: STAFF_PERFORMANCE_PATH.slice(1), element: <CheckInPage /> },
 ];
 
 export interface CreateRoutesOptions {

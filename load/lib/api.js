@@ -4,8 +4,11 @@
 // - 요청마다 name 태그를 붙여 id가 들어간 경로(/api/holds/31)도 한 줄로 모아 지연 시간을 본다.
 // - 계정은 가상 사용자마다 따로 만든다(Issue #91: 선점·결제는 사용자 행을 먼저 잠가 계정 하나로는 요청이 줄을 선다).
 
+import { sleep } from 'k6';
 import http from 'k6/http';
 import { Counter } from 'k6/metrics';
+
+import { obtainCheckInTrial } from './check-in-wait.js';
 
 export const BASE_URL = __ENV.BASE_URL;
 if (!BASE_URL) {
@@ -103,6 +106,15 @@ export function signUpAll(accounts, chunk) {
     });
   }
   return tokens;
+}
+
+/** 로그인해 액세스 토큰을 돌려준다(spec 6.1). 200이 아니면 멈춘다(시나리오가 전제를 갖추지 못했다). */
+export function login(username, password) {
+  const res = send('POST', '/api/auth/login', 'POST /api/auth/login', { username, password });
+  if (res.status !== 200) {
+    throw new Error(`로그인하지 못했다(${username}): ${res.status} ${res.body}`);
+  }
+  return body(res).accessToken;
 }
 
 export function listPerformances() {
@@ -220,6 +232,39 @@ export function giftRequest(token, reservationId, recipientNickname) {
 /** 좌석을 골라 하는 예매 선물(spec 6.15, Issue #166). 고른 좌석이 그 예매의 일부면 예매를 나눠 받는 사람의 새 예매를 만든다(나눠 선물). */
 export function giftSeatsRequest(token, reservationId, recipientNickname, seatIds) {
   return req('POST', `/api/reservations/${reservationId}/gift`, 'POST /api/reservations/{id}/gift', { recipientNickname, seatIds }, auth(token));
+}
+
+/** 예매 상세(spec 6.14): 입장 코드(entryCode)와 입장 시각(checkedInAt)이 있다. */
+export function reservationDetail(token, reservationId) {
+  return send('GET', `/api/reservations/${reservationId}`, 'GET /api/reservations/{id}', undefined, auth(token));
+}
+
+/** 입장 처리(spec 6.18): 직원이 회차를 골라 입장 코드로 표를 확인한다. 200 CheckIn, 거절은 409·404(덧붙임 checkedInAt 등). */
+export function checkInRequest(staffToken, performanceId, entryCode) {
+  return req('POST', `/api/staff/performances/${performanceId}/check-ins`, 'POST /api/staff/performances/{id}/check-ins', { entryCode }, auth(staffToken));
+}
+
+/**
+ * 입장 처리 시험 회차(spec 6.9, e2e 프로필에만 있는 시험 API)를 얻는다. 시작까지 10분보다 짧게 남았으면(자정 근처) 그 날이 끝난 뒤까지 기다렸다가 다시 부른다
+ * (가장 오래 10분 5초, 결정 0711의 4번). 그 날이 끝난 뒤에 받은 지난 회차면 기다리지 않고 다시 부른다. 200이 아니거나 다시 받은 회차도 10분보다 짧게 남았으면 멈춘다.
+ * 판단은 lib/check-in-wait.js의 obtainCheckInTrial이다. PerformanceSummary를 돌려준다.
+ */
+export function checkInPerformance() {
+  return obtainCheckInTrial({
+    fetchTrial: callCheckInPerformance,
+    now: Date.now,
+    sleep: (ms) => sleep(ms / 1000),
+    log: (message) => console.log(message),
+  });
+}
+
+function callCheckInPerformance() {
+  const res = send('POST', '/api/test-support/check-in-performance', 'POST /api/test-support/check-in-performance');
+  const b = body(res);
+  if (res.status !== 200 || !b || typeof b.startsAt !== 'string') {
+    throw new Error(`입장 처리 시험 회차를 얻지 못했다: ${res.status} ${res.body}`);
+  }
+  return b;
 }
 
 /**

@@ -3,6 +3,8 @@ package com.curtaincall;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -10,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -17,6 +20,7 @@ import java.util.regex.Pattern;
 import org.flywaydb.core.Flyway;
 import org.jspecify.annotations.Nullable;
 import org.flywaydb.core.api.output.MigrateResult;
+import org.flywaydb.core.api.output.ValidateResult;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -44,6 +48,13 @@ import com.curtaincall.support.FreshDatabases;
 class ProdMigrationOrderTest {
 
     private static final Pattern SCHEMA_MIGRATION = Pattern.compile("V(\\d+)__.+\\.sql");
+    /** 버전 마이그레이션(시연 데이터의 V15.1처럼 점이 든 버전 포함). */
+    private static final Pattern VERSIONED_MIGRATION = Pattern.compile("V([\\d.]+)__.+\\.sql");
+    /**
+     * 운영에 이미 배포된 시연 데이터의 반복 마이그레이션. 여기에 없는 반복 마이그레이션을 db/demo에 더하면, 그 배포가 실패해 직전 판으로 되돌릴 때
+     * 직전 판이 'DB에 적용됐지만 자기에게 없는 반복 마이그레이션'으로 검증에 실패해 뜨지 못한다(결정 0713). 새 시연 데이터는 버전 마이그레이션으로 더한다.
+     */
+    private static final Set<String> RELEASED_DEMO_REPEATABLES = Set.of("R__demo_users.sql", "R__demo_venues.sql");
     private static final String PROBE_TABLE = "later_schema_change_probe";
     /** #83(닉네임·포스터) 전에 배포 서버에 적용된 마지막 스키마 마이그레이션. */
     private static final String BEFORE_ISSUE_83 = "6";
@@ -112,7 +123,7 @@ class ProdMigrationOrderTest {
 
         assertThat(result.success).isTrue();
         Map<String, String> existingNicknames = nicknamesByUsername(jdbc);
-        assertThat(existingNicknames).containsOnlyKeys("demo1", "demo2", "demo3", "demo4", "demo5").doesNotContainValue(null);
+        assertThat(existingNicknames).containsOnlyKeys("demo1", "demo2", "demo3", "demo4", "demo5", "staff.demo").doesNotContainValue(null);
         assertThat(jdbc.queryForList("SELECT title || ' ' || coalesce(poster_url, 'NULL') FROM performances ORDER BY starts_at", String.class))
                 .containsExactly(
                         "작은 방의 햄릿 /posters/small-room-hamlet.svg",
@@ -181,6 +192,57 @@ class ProdMigrationOrderTest {
                         performancesBefore.get(6).get("id") + " 포스터가 나중에 생긴 작품");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM performances WHERE work_id IS NULL", Integer.class)).isZero();
         assertThat(jdbc.queryForList("SELECT id, venue_id, starts_at, price FROM performances ORDER BY id")).isEqualTo(performancesBefore);
+    }
+
+    /**
+     * 배포가 상태 확인에 실패하면 직전 판으로 되돌린다(결정 0241). 직전 판은 지금 판이 적용한 마이그레이션 일부를 모른다. 모르는 버전 마이그레이션은 미래 버전이라 무시되지만
+     * (Flyway의 *:future), 모르는 반복 마이그레이션은 검증 실패라 직전 판이 뜨지 못한다(결정 0713). 직전 판을 '가장 큰 스키마 버전과 그 뒤 버전의 마이그레이션,
+     * 운영에 배포되지 않은 반복 마이그레이션이 없는 판'으로 흉내 내, 지금 판이 마이그레이션한 운영 DB에서 직전 판의 Flyway가 prod 설정 그대로 지나는지 본다.
+     */
+    @Test
+    @DisplayName("되돌린 직전 판(가장 큰 스키마 마이그레이션과 그 뒤의 시연 데이터를 모름)도 지금 판이 마이그레이션한 운영 DB에서 마이그레이션 검증을 지나 뜬다")
+    void previousReleaseStartsOnMigratedProdDatabase(@TempDir Path previous) throws IOException {
+        StandardEnvironment prod = prodEnvironment();
+        List<String> locations = Binder.get(prod).bind("spring.flyway.locations", Bindable.listOf(String.class)).get();
+        boolean outOfOrder = prod.getProperty("spring.flyway.out-of-order", Boolean.class, false);
+        FreshDatabases.Database database = FreshDatabases.create("prod_rollback");
+        assertThat(flyway(database, locations, outOfOrder).migrate().success).isTrue();
+
+        BigDecimal latest = new BigDecimal(latestSchemaMigrationVersion());
+        List<String> previousLocations = new ArrayList<>();
+        for (String location : locations) {
+            String folder = location.substring(location.indexOf(':') + 1);
+            Path copy = Files.createDirectories(previous.resolve(folder));
+            for (Resource script : new PathMatchingResourcePatternResolver().getResources(location + "/*.sql")) {
+                String name = script.getFilename();
+                Matcher versioned = VERSIONED_MIGRATION.matcher(name);
+                boolean known = versioned.matches()
+                        ? new BigDecimal(versioned.group(1)).compareTo(latest) < 0
+                        : RELEASED_DEMO_REPEATABLES.contains(name) || !folder.endsWith("demo");
+                if (known) {
+                    try (InputStream in = script.getInputStream()) {
+                        Files.copy(in, copy.resolve(name));
+                    }
+                }
+            }
+            previousLocations.add("filesystem:" + copy.toAbsolutePath());
+        }
+
+        ValidateResult validated = flyway(database, previousLocations, outOfOrder).validateWithResult();
+
+        assertThat(validated.invalidMigrations).extracting(invalid -> invalid.description + ": " + invalid.errorDetails.errorMessage).isEmpty();
+        assertThat(flyway(database, previousLocations, outOfOrder).migrate().migrationsExecuted).isZero();
+    }
+
+    @Test
+    @DisplayName("시연 데이터(db/demo)의 반복 마이그레이션은 운영에 이미 배포된 것뿐이다(새 시연 데이터는 버전 마이그레이션으로 더해 되돌린 직전 판이 뜨게 한다)")
+    void demoDataAddsNoNewRepeatableMigrations() throws IOException {
+        List<String> repeatables = Arrays.stream(new PathMatchingResourcePatternResolver().getResources("classpath:db/demo/*.sql"))
+                .map(Resource::getFilename)
+                .filter(name -> name.startsWith("R__"))
+                .toList();
+
+        assertThat(RELEASED_DEMO_REPEATABLES).containsAll(repeatables);
     }
 
     /**
@@ -323,6 +385,37 @@ class ProdMigrationOrderTest {
     private static void insertPerformance(JdbcTemplate jdbc, String title, long venueId, String startsAt) {
         jdbc.update("INSERT INTO performances (title, venue_id, starts_at, price) VALUES (?, ?, ?::timestamptz, 30000)",
                 title, venueId, startsAt);
+    }
+
+    /**
+     * 운영 시연 데이터의 직원 계정(V15.1__demo_staff.sql, 결정 0702의 8번·0713). 아이디가 이미 있으면 넣지 않고(그 계정을 직원으로 둔다), 닉네임이 다른 계정과 겹치면
+     * 마이그레이션이 실패해 배포가 되돌려진다(조용히 직원 없이 넘어가지 않게).
+     */
+    @Test
+    @DisplayName("운영 시연 데이터의 직원 계정은 같은 아이디가 이미 있으면 그 계정을 그대로 두고 직원으로 넣으며, 같은 닉네임('입장 직원')의 다른 계정이 있으면 마이그레이션이 실패한다(#173)")
+    void demoStaffAccountSkipsExistingUsernameAndFailsOnNicknameCollision() {
+        StandardEnvironment prod = prodEnvironment();
+        List<String> locations = Binder.get(prod).bind("spring.flyway.locations", Bindable.listOf(String.class)).get();
+        boolean outOfOrder = prod.getProperty("spring.flyway.out-of-order", Boolean.class, false);
+
+        FreshDatabases.Database existing = FreshDatabases.create("prod_staff_existing");
+        Flyway.configure().dataSource(existing.jdbcUrl(), existing.username(), existing.password()).locations("classpath:db/migration").load().migrate();
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource(existing));
+        jdbc.update("INSERT INTO users (username, password_hash, nickname) VALUES ('staff.demo', '{noop}other', '먼저 넣은 직원')");
+        assertThat(flyway(existing, locations, outOfOrder).migrate().success).isTrue();
+        assertThat(jdbc.queryForList("SELECT nickname || ' ' || password_hash FROM users WHERE username = 'staff.demo'", String.class))
+                .containsExactly("먼저 넣은 직원 {noop}other");
+        assertThat(jdbc.queryForList("SELECT u.username FROM staff_members s JOIN users u ON u.id = s.user_id WHERE s.all_venues", String.class))
+                .containsExactly("staff.demo");
+
+        FreshDatabases.Database collision = FreshDatabases.create("prod_staff_collision");
+        Flyway.configure().dataSource(collision.jdbcUrl(), collision.username(), collision.password()).locations("classpath:db/migration").load().migrate();
+        JdbcTemplate collisionJdbc = new JdbcTemplate(dataSource(collision));
+        collisionJdbc.update("INSERT INTO users (username, password_hash, nickname) VALUES ('someone', '{noop}x', '입장 직원')");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> flyway(collision, locations, outOfOrder).migrate())
+                .isInstanceOf(org.flywaydb.core.api.FlywayException.class);
+        assertThat(collisionJdbc.queryForObject("SELECT count(*) FROM staff_members", Integer.class)).isZero();
+        assertThat(collisionJdbc.queryForList("SELECT username FROM users WHERE username = 'staff.demo'", String.class)).isEmpty();
     }
 
     private static Map<String, String> nicknamesByUsername(JdbcTemplate jdbc) {

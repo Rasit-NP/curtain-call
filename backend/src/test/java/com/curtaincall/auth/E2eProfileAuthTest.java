@@ -90,4 +90,35 @@ class E2eProfileAuthTest extends IntegrationTest {
                 .isEqualTo(jdbcTemplate.queryForObject("SELECT count(*) FROM users", Integer.class))
                 .isGreaterThanOrEqualTo(3);
     }
+
+    @Test
+    @DisplayName("시드에 직원 계정(staff.demo, 닉네임 '입장 직원', 모든 공연장)이 있고 로그인 응답의 staff가 true다. 회원 시드 계정은 staff가 false다(spec 2.5, #173)")
+    void seedStaffAccount() throws Exception {
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"staff.demo\",\"password\":\"staff1234\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nickname").value("입장 직원"))
+                .andExpect(jsonPath("$.staff").value(true));
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT u.username FROM staff_members s JOIN users u ON u.id = s.user_id WHERE s.all_venues""", String.class))
+                .containsExactly("staff.demo");
+        for (String[] member : new String[][] {{"demo", "demo1234"}, {"e2e-user1", "e2e-pass1"}, {"e2e-user2", "e2e-pass2"}}) {
+            mockMvc.perform(post("/api/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"username\":\"" + member[0] + "\",\"password\":\"" + member[1] + "\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.staff").value(false));
+        }
+    }
+
+    @Test
+    @DisplayName("시드 직원의 닉네임('입장 직원')으로 회원가입하면 가입 규칙 밖이라 400 INVALID_INPUT이다(spec 2.5, #173)")
+    void staffNicknameIsOutsideSignupRules() throws Exception {
+        mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"newbie\",\"password\":\"newbie-password\",\"nickname\":\"입장 직원\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+    }
 }

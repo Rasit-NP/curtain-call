@@ -91,3 +91,14 @@ export const FROM_WORK_STATE = { fromWork: true } as const;
 export function isFromWork(state: unknown): boolean {
   return typeof state === 'object' && state !== null && (state as { fromWork?: unknown }).fromWork === true;
 }
+
+/** 직원 화면: 입장할 회차 고르기(로그인 필요, 직원만, spec 7.14) */
+export const STAFF_PATH = '/staff';
+
+/** 직원 화면: 입장 처리(로그인 필요, 직원만) 라우트 경로 */
+export const STAFF_PERFORMANCE_PATH = '/staff/performances/:performanceId';
+
+/** 직원 화면: 고른 회차의 입장 처리(spec 7.14) */
+export function staffPerformancePath(performanceId: number): string {
+  return `/staff/performances/${performanceId}`;
+}

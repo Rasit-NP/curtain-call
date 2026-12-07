@@ -32,6 +32,9 @@ class LoginApiTest extends IntegrationTest {
     @Autowired
     private JwtDecoder jwtDecoder;
 
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
     private long userId;
 
     @BeforeEach
@@ -40,15 +43,16 @@ class LoginApiTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("로그인에 성공하면 200과 accessToken, expiresIn 3600, 그 계정의 nickname을 준다")
+    @DisplayName("로그인에 성공하면 200과 accessToken, expiresIn 3600, 그 계정의 nickname, 회원이면 staff false를 준다(spec 6.1, #173)")
     void loginSucceeds() throws Exception {
         String body = login("{\"username\":\"alice\",\"password\":\"" + PASSWORD + "\"}")
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$.*", hasSize(3)))
+                .andExpect(jsonPath("$.*", hasSize(4)))
                 .andExpect(jsonPath("$.accessToken").isString())
                 .andExpect(jsonPath("$.expiresIn").value(3600))
                 .andExpect(jsonPath("$.nickname").value("앨리스"))
+                .andExpect(jsonPath("$.staff").value(false))
                 .andReturn().getResponse().getContentAsString();
 
         // spec 3.2: sub는 사용자 id(문자열), exp는 발급 시각(주입한 시계) + 1시간.
@@ -57,6 +61,20 @@ class LoginApiTest extends IntegrationTest {
         assertThat(token.getIssuedAt()).isEqualTo(clock.instant());
         assertThat(token.getExpiresAt()).isEqualTo(clock.instant().plus(Duration.ofHours(1)));
         assertThat(token.getHeaders()).containsEntry("alg", "HS256");
+    }
+
+    @Test
+    @DisplayName("직원 계정으로 로그인하면 staff가 true이고, 마침표가 든 직원 아이디(staff.demo 모양)로 로그인할 수 있다(spec 6.1, #173)")
+    void staffLoginHasStaffTrue() throws Exception {
+        long staffId = testUsers.create("usher.one", PASSWORD, "안내원");
+        jdbcTemplate.update("INSERT INTO staff_members (user_id, all_venues) VALUES (?, true)", staffId);
+
+        login("{\"username\":\"usher.one\",\"password\":\"" + PASSWORD + "\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.*", hasSize(4)))
+                .andExpect(jsonPath("$.nickname").value("안내원"))
+                .andExpect(jsonPath("$.staff").value(true));
+        login("{\"username\":\"alice\",\"password\":\"" + PASSWORD + "\"}").andExpect(jsonPath("$.staff").value(false));
     }
 
     @Test

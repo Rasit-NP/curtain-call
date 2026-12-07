@@ -70,6 +70,26 @@ public final class PerformanceSchedule {
         return plan;
     }
 
+    /** 입장 처리 시험 회차의 시작 시각(한국 시간, spec 6.9). */
+    private static final LocalTime CHECK_IN_TRIAL_SHOW = LocalTime.of(23, 59);
+
+    /**
+     * 입장 처리 시험 회차(e2e 프로필의 시험 장치, spec 6.9, 결정 0705의 9번): 오늘(한국 날짜) 23:59에 id가 가장 작은 공연장에서 여는 회차.
+     * 작품·가격은 {@link #plan}이 그 공연장(목록의 첫 공연장)에 만드는 회차와 같다. 공연 주기 생성과 초기화는 이 회차를 만들지 않는다.
+     *
+     * @param venueIds 공연장 id(오름차순). 첫 공연장을 쓴다
+     * @throws IllegalArgumentException 공연장이 없으면
+     */
+    public static PlannedPerformance checkInTrial(Instant now, List<Long> venueIds) {
+        if (venueIds.isEmpty()) {
+            throw new IllegalArgumentException("공연장이 없다");
+        }
+        Production production = PRODUCTIONS.getFirst();
+        Instant startsAt = LocalDate.ofInstant(now, ZONE).atTime(CHECK_IN_TRIAL_SHOW).atZone(ZONE).toInstant();
+        return new PlannedPerformance(venueIds.getFirst(), production.title(), startsAt, production.price(), production.posterUrl(),
+                production.admissionCapacity());
+    }
+
     private static LocalTime showTimeOf(LocalDate date) {
         DayOfWeek day = date.getDayOfWeek();
         return day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY ? WEEKEND_SHOW : WEEKDAY_SHOW;

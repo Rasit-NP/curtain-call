@@ -26,4 +26,13 @@ public interface PerformanceRepository extends JpaRepository<Performance, Long> 
     /** 여러 공연을 공연장·작품과 함께 읽는다(내 예매, spec 6.8). 순서는 정하지 않는다. */
     @Query("select p from Performance p join fetch p.venue join fetch p.work where p.id in :ids")
     List<Performance> findAllWithVenueAndWorkByIdIn(Collection<Long> ids);
+
+    /**
+     * 시작 시각이 [from, until)인 공연을 공연장·작품과 함께 시작 시각 오름차순, 같으면 id 오름차순으로 읽는다(입장 처리할 회차, spec 6.18).
+     * 시작한 공연도 넣는다(입장 가능 시간은 날짜로만 정한다, spec 2.2).
+     */
+    @Query("""
+            select p from Performance p join fetch p.venue join fetch p.work
+            where p.startsAt >= :from and p.startsAt < :until order by p.startsAt asc, p.id asc""")
+    List<Performance> findStartingBetweenWithVenueAndWork(Instant from, Instant until);
 }

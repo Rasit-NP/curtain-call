@@ -28,4 +28,17 @@ class TestDataResetRegistrationTest extends IntegrationTest {
         assertThat(context.getBeanNamesForType(TestDataResetController.class)).isEmpty();
         assertThat(context.getBeanNamesForType(TestDataResetService.class)).isEmpty();
     }
+
+    @Test
+    @DisplayName("e2e가 아닌 프로필(test)에서는 입장 처리 시험 회차 컨트롤러를 등록하지 않아, 토큰 없이 401 AUTH_REQUIRED, 유효한 토큰이면 404 NOT_FOUND다(spec 6.9, #173)")
+    void checkInTrialNotRegisteredOutsideE2eProfile() throws Exception {
+        assertThat(context.getBeanNamesForType(com.curtaincall.testsupport.api.CheckInTrialController.class)).isEmpty();
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/test-support/check-in-performance"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isUnauthorized())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.code").value("AUTH_REQUIRED"));
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/test-support/check-in-performance")
+                        .with(com.curtaincall.support.AuthRequests.asUser(1L)))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isNotFound())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.code").value("NOT_FOUND"));
+    }
 }

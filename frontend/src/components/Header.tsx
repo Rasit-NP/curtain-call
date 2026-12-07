@@ -1,18 +1,20 @@
 import { Link, matchPath, NavLink, useLocation, useNavigate } from 'react-router';
 import { authScreenState, LOGIN_PATH, loginRedirectState, SIGNUP_PATH } from '../auth/loginRedirect';
 import { clearAccessToken } from '../auth/tokenStorage';
-import { useAccessToken, useNickname } from '../auth/useAccessToken';
+import { useAccessToken, useNickname, useStaff } from '../auth/useAccessToken';
 import { confirmLeave } from '../navigation/leaveGuard';
-import { HOME_PATH, RESERVATIONS_PATH } from '../paths';
+import { HOME_PATH, RESERVATIONS_PATH, STAFF_PATH } from '../paths';
 import styles from './Header.module.css';
 
 /**
  * 모든 화면 위의 공통 헤더(spec 7.8). '커튼콜'(공연 목록), '내 예매', 로그인 전에는 '로그인'·'회원가입',
  * 로그인 뒤에는 저장된 닉네임("OO님")과 '로그아웃'. 토큰이 바뀌면(로그인, 가입, 로그아웃, 401 AUTH_REQUIRED) 바로 다시 그린다.
+ * 직원(저장한 staff가 true)이면 '내 예매' 대신 '입장 처리'(/staff)를 둔다(spec 7.8).
  */
 export function Header() {
   const token = useAccessToken();
   const nickname = useNickname();
+  const staff = useStaff();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -48,9 +50,15 @@ export function Header() {
           <BrandMark />
           커튼콜
         </Link>
-        <NavLink className={styles.link} to={RESERVATIONS_PATH}>
-          내 예매
-        </NavLink>
+        {staff ? (
+          <NavLink className={styles.link} to={STAFF_PATH}>
+            입장 처리
+          </NavLink>
+        ) : (
+          <NavLink className={styles.link} to={RESERVATIONS_PATH}>
+            내 예매
+          </NavLink>
+        )}
         {token === null ? (
           <>
             <NavLink className={styles.link} to={LOGIN_PATH} state={loginState}>

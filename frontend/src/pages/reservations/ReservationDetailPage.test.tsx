@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ReservationDetail } from '../../api/types';
 import { getAccessToken, saveAccessToken } from '../../auth/tokenStorage';
 import { DEFAULT_POSTER_URL } from '../../components/Poster';
-import { aMyReservation, aPerformance, aReservationDetail, aSeatPlace, aSeatRef } from '../../test/data';
+import { aMyReservation, aPerformance, aReservationDetail, aSeatPlace, aSeatRef, ENTRY_CODE } from '../../test/data';
 import {
   cancelHandler,
   giftHandler,
@@ -17,6 +17,7 @@ import {
   type GiftRequestRecord,
 } from '../../test/handlers';
 import { expectDecorativePoster, posterIn } from '../../test/poster';
+import { decodeQrSvg } from '../../test/qrCode';
 import { renderApp } from '../../test/renderApp';
 import { server, settleRequests } from '../../test/server';
 
@@ -226,7 +227,7 @@ async function login(user: ReturnType<typeof renderApp>['user'], token = 'token-
 }
 
 describe('예매 상세 화면: 표시', () => {
-  it('화면 제목 "예매 상세" 아래 티켓 카드에 예매번호, 공연 제목, 일시(한국 시간), 장소·매수·좌석·금액을 보여 주고, QR 코드는 없다', async () => {
+  it('화면 제목 "예매 상세" 아래 티켓 카드에 예매번호, 공연 제목, 일시(한국 시간), 장소·매수·좌석·금액을 보여 주고, 그 아래에 입장 QR 코드를 둔다', async () => {
     await openPage();
 
     expect(page().getByRole('heading', { level: 1, name: '예매 상세' })).toBeInTheDocument();
@@ -243,13 +244,14 @@ describe('예매 상세 화면: 표시', () => {
       '매수 2매',
       '좌석 A1, A4',
       '금액 60,000원',
+      // spec 7.12(Issue #173): 좌석·금액 줄 아래 절취선 다음에 입장 QR 코드와 그 안내가 온다.
+      '입장할 때 직원에게 이 QR 코드를 보여 주세요.',
     ]) {
       const at = text.indexOf(line, from);
       expect(at, `${line}이(가) 앞 항목 뒤에 있다`).toBeGreaterThanOrEqual(0);
       from = at + line.length;
     }
-    expect(page().queryByRole('img')).not.toBeInTheDocument();
-    expect(page().queryByText(/QR/)).not.toBeInTheDocument();
+    expect(within(ticket).getByRole('img', { name: '입장 QR 코드' })).toBeInTheDocument();
   });
 
   it('매수는 좌석 수이고, 좌석은 API가 준 순서대로 표시 이름을 쉼표로 잇는다', async () => {
@@ -2172,5 +2174,192 @@ describe('예매 상세 화면: 취소 응답 "예매 내용이 바뀌었습니�
 
     expect(router.state.location.pathname).toBe('/');
     expect(loads).toBe(2);
+  });
+});
+
+/** 티켓 카드의 입장 QR 코드 그림 */
+function entryQr() {
+  return within(page().getByRole('article')).getByRole('img', { name: '입장 QR 코드' });
+}
+
+const QR_GUIDE = '입장할 때 직원에게 이 QR 코드를 보여 주세요.';
+const CHECKED_IN = '입장한 예매는 취소하거나 선물할 수 없습니다.';
+/** 나누기·선물로 바뀐 새 입장 코드(spec 2.7) */
+const NEW_ENTRY_CODE = 'CC1-0A1B2C3D4E5F60718293A4B5C6D7E8F9';
+
+describe('예매 상세 화면: 입장 QR 코드(R14)', () => {
+  it('R14: 티켓 카드에 이 예매의 입장 코드를 담은 QR 코드(이름 "입장 QR 코드")를 그리고, 입장 코드는 화면 어디에도 글자로 보이지 않는다', async () => {
+    await openPage();
+
+    expect(decodeQrSvg(entryQr())).toBe(ENTRY_CODE);
+    expect(within(page().getByRole('article')).getByText(QR_GUIDE)).toBeInTheDocument();
+    // 옆 사람이 받아 적지 못하게 값은 글자로도, 속성으로도 두지 않는다(spec 7.12).
+    expect(document.body.textContent).not.toContain(ENTRY_CODE);
+    expect(document.body.innerHTML).not.toContain(ENTRY_CODE);
+  });
+
+  it.each([
+    ['현장 취소만 남은 예매(ON_SITE)', { cancellation: 'ON_SITE' as const }],
+    ['시작한 공연(CLOSED, 늦게 온 관객)', { cancellation: 'CLOSED' as const }],
+    ['선물받은 예매', { giftedBy: SENDER }],
+  ])('R14: %s에도 QR 코드를 보여 준다', async (_, overrides) => {
+    await openPage(PAGE_PATH, detail(overrides));
+
+    expect(decodeQrSvg(entryQr())).toBe(ENTRY_CODE);
+    expect(page().queryByText(/^입장 완료/)).not.toBeInTheDocument();
+  });
+
+  it('R14: 나눠 선물한 뒤 다시 불러온 상세의 새 입장 코드로 QR 코드를 다시 그린다(따로 알리지 않는다)', async () => {
+    const { user } = await openPageWith(fourSeats(), () => HttpResponse.json(remainingA1A2({ entryCode: NEW_ENTRY_CODE })));
+    gifts(noContent);
+    expect(decodeQrSvg(entryQr())).toBe(ENTRY_CODE);
+
+    const confirm = await openGiftConfirm(user, '봄날', ['A3', 'A4']);
+    await user.click(confirm.getByRole('button', { name: '선물하기' }));
+
+    await waitFor(() => expect(ticketText()).toContain('A1, A2'));
+    expect(decodeQrSvg(entryQr())).toBe(NEW_ENTRY_CODE);
+    expect(page().queryByText(/QR 코드가 바뀌/)).not.toBeInTheDocument();
+  });
+});
+
+describe('예매 상세 화면: 입장한 예매(R15)', () => {
+  it('R15: 입장한 예매면 QR 코드와 그 안내 대신 같은 자리에 "입장 완료 · 일시"를 보인다', async () => {
+    await openPage(PAGE_PATH, detail({ checkedInAt: '2026-12-20T09:32:00Z' }));
+
+    const ticket = within(page().getByRole('article'));
+    expect(ticket.getByText('입장 완료 · 2026. 12. 20.(일) 18:32')).toBeInTheDocument();
+    expect(ticket.queryByRole('img', { name: '입장 QR 코드' })).not.toBeInTheDocument();
+    expect(ticket.queryByText(QR_GUIDE)).not.toBeInTheDocument();
+    // 금액 줄 뒤에 온다.
+    const text = ticketText();
+    expect(text.indexOf('입장 완료')).toBeGreaterThan(text.indexOf('금액 60,000원'));
+  });
+
+  it.each([
+    ['취소·선물할 수 있는 예매(AVAILABLE)', {}],
+    ['현장 취소만 남은 예매(ON_SITE)', { cancellation: 'ON_SITE' as const }],
+    ['시작한 공연(CLOSED)', { cancellation: 'CLOSED' as const }],
+    ['선물받은 예매', { giftedBy: SENDER }],
+    ['현장 취소만 남은 선물받은 예매', { cancellation: 'ON_SITE' as const, giftedBy: SENDER }],
+  ])('R9·R10·R15: 입장한 %s는 "예매 취소"·"선물하기"를 누를 수 없고 안내는 입장한 예매 하나다', async (_, overrides) => {
+    await openPage(PAGE_PATH, detail({ checkedInAt: '2026-12-20T09:32:00Z', ...overrides }));
+
+    expect(cancelButton()).toBeDisabled();
+    expect(giftButton()).toBeDisabled();
+    expect(seatViewButton()).toBeEnabled();
+    expectAlertLines([CHECKED_IN]);
+    // 화면 맨 아래 안내 목록은 그대로다.
+    for (const line of GUIDE) expect(page().getByText(line)).toBeInTheDocument();
+  });
+
+  it('R15: 입장 전 예매에는 입장 완료와 입장한 예매 안내가 없다', async () => {
+    await openPage();
+
+    expect(page().queryByText(/^입장 완료/)).not.toBeInTheDocument();
+    expect(page().queryByText(CHECKED_IN)).not.toBeInTheDocument();
+    expect(cancelButton()).toBeEnabled();
+    expect(giftButton()).toBeEnabled();
+  });
+});
+
+describe('예매 상세 화면: 취소·선물 응답 "입장한 예매"(R15)', () => {
+  const checkedIn = () => HttpResponse.json(detail({ checkedInAt: '2026-12-20T09:32:00Z' }));
+
+  it('R9·R15: 취소 응답이 409 RESERVATION_CHECKED_IN이면 창을 닫고 다시 불러와 입장한 예매로 보이며, 안내는 한 줄이고 초점은 그 안내다', async () => {
+    const { user, loads } = await openPageWith(detail(), checkedIn);
+    cancels(() => problem(409, 'RESERVATION_CHECKED_IN'));
+
+    await user.click((await openConfirm(user)).getByRole('button', { name: '예매 취소' }));
+
+    expect(await page().findByText('입장 완료 · 2026. 12. 20.(일) 18:32')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(cancelButton()).toBeDisabled();
+    expect(giftButton()).toBeDisabled();
+    expectAlertLines([CHECKED_IN]);
+    expect(page().getByRole('alert')).toHaveFocus();
+    expect(loads.count).toBe(2);
+  });
+
+  it('R10·R15: 선물 응답이 409 RESERVATION_CHECKED_IN이면 창을 닫고 다시 불러와 입장한 예매로 보이며, 초점은 안내다', async () => {
+    const { user, loads } = await openPageWith(detail(), checkedIn);
+    gifts(() => problem(409, 'RESERVATION_CHECKED_IN'));
+
+    const confirm = await openGiftConfirm(user);
+    await user.click(confirm.getByRole('button', { name: '선물하기' }));
+
+    expect(await page().findByText('입장 완료 · 2026. 12. 20.(일) 18:32')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(cancelButton()).toBeDisabled();
+    expect(giftButton()).toBeDisabled();
+    expectAlertLines([CHECKED_IN]);
+    await waitFor(() => expect(page().getByRole('alert')).toHaveFocus());
+    expect(loads.count).toBe(2);
+  });
+
+  it.each([
+    ['409 RESERVATION_CHANGED', () => problem(409, 'RESERVATION_CHANGED')],
+    ['409 SPLIT_GIFT_NOT_ALLOWED', () => problem(409, 'SPLIT_GIFT_NOT_ALLOWED')],
+  ])('R10·R15: 선물 응답이 %s라 다시 불러온 예매가 입장한 예매면 선물 창을 닫고, 입장한 예매 안내 하나와 막힌 두 버튼을 보인다(초점은 안내)', async (_, respond) => {
+    const { user, loads } = await openPageWith(fourSeats(), () => HttpResponse.json(fourSeats({ checkedInAt: '2026-12-20T09:32:00Z' })));
+    const requests = gifts(respond);
+
+    const confirm = await openGiftConfirm(user, '바다', ['A3', 'A4']);
+    await user.click(confirm.getByRole('button', { name: '선물하기' }));
+
+    expect(await page().findByText('입장 완료 · 2026. 12. 20.(일) 18:32')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(cancelButton()).toBeDisabled();
+    expect(giftButton()).toBeDisabled();
+    expectAlertLines([CHECKED_IN]);
+    await waitFor(() => expect(page().getByRole('alert')).toHaveFocus());
+    expect(loads.count).toBe(2);
+    expect(requests).toHaveLength(1);
+  });
+
+  it.each([
+    ['취소', 'cancel'],
+    ['선물', 'gift'],
+  ])('R15: %s 거절 뒤 다시 불러오는 동안은 카드·버튼 대신 "불러오는 중입니다."를 보이고 문구는 그 위에 둔다', async (_, kind) => {
+    const { open, opened } = gate();
+    const { user } = await openPageWith(detail(), async () => {
+      await opened;
+      return checkedIn();
+    });
+    if (kind === 'cancel') {
+      cancels(() => problem(409, 'RESERVATION_CHECKED_IN'));
+      await user.click((await openConfirm(user)).getByRole('button', { name: '예매 취소' }));
+    } else {
+      gifts(() => problem(409, 'RESERVATION_CHECKED_IN'));
+      await user.click((await openGiftConfirm(user)).getByRole('button', { name: '선물하기' }));
+    }
+
+    const loading = await page().findByText('불러오는 중입니다.');
+    const alert = page().getByRole('alert');
+    expect(alert).toHaveTextContent(CHECKED_IN);
+    expect(alert.compareDocumentPosition(loading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(page().queryByRole('article')).not.toBeInTheDocument();
+
+    open();
+
+    expect(await page().findByText('입장 완료 · 2026. 12. 20.(일) 18:32')).toBeInTheDocument();
+    expectAlertLines([CHECKED_IN]);
+  });
+
+  it.each([
+    ['500 INTERNAL_ERROR', () => problem(500, 'INTERNAL_ERROR'), MESSAGE.INTERNAL_ERROR, false],
+    ['404 NOT_FOUND', () => problem(404, 'NOT_FOUND'), MESSAGE.NOT_FOUND, true],
+    ['응답 없음', () => HttpResponse.error(), MESSAGE.NO_RESPONSE, false],
+  ])('R15: 거절 뒤 다시 불러오기가 %s면 상세를 불러오지 못한 때처럼 보이고 문구는 그 위에 둔다', async (_name, respond, message, link) => {
+    const { user } = await openPageWith(detail(), respond);
+    cancels(() => problem(409, 'RESERVATION_CHECKED_IN'));
+
+    await user.click((await openConfirm(user)).getByRole('button', { name: '예매 취소' }));
+
+    const error = await page().findByText(message);
+    const notice = page().getByText(CHECKED_IN);
+    expect(notice.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(page().queryByRole('article')).not.toBeInTheDocument();
+    expect(page().queryByRole('link', { name: '내 예매' }) !== null).toBe(link);
   });
 });

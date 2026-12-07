@@ -83,3 +83,15 @@ describe('회원가입 API', () => {
     });
   });
 });
+
+describe('로그인 응답의 staff(spec 6.1)', () => {
+  it('R6: 직원 계정의 로그인 응답(staff true)을 그대로 돌려준다', async () => {
+    server.use(
+      http.post('/api/auth/login', () =>
+        HttpResponse.json({ accessToken: 'token-1', expiresIn: 3600, nickname: '입장 직원', staff: true }),
+      ),
+    );
+
+    await expect(login({ username: 'staff.demo', password: 'password1' })).resolves.toMatchObject({ staff: true });
+  });
+});

@@ -179,6 +179,14 @@ pitest {
             'com.curtaincall.queue.application.QueueService',
             'com.curtaincall.queue.infra.RedisQueueStore',
             'com.curtaincall.queue.domain.QueueScope',
+            // R6·R14·R15: 입장 가능 시간(CheckInWindow: 한국 날짜), 표의 판정 순서(TicketCheck), 입장 처리의 오류 코드와 순서·잠근 뒤 판정·기록(CheckInService),
+            // 직원만·직원이 아닌 회원만(StaffAuthorization)과 그 403(StaffForbiddenHandler). 입장 코드의 바꾸기·입장한 예매의 거절은 위 ReservationGiftService·
+            // ReservationCancelService·Reservation에 든다. 입장 코드를 만들고 바꾸는 일은 SQL이라 PIT가 바꾸지 못하고 통합 테스트가 맡는다(결정 0712).
+            'com.curtaincall.checkin.domain.CheckInWindow',
+            'com.curtaincall.checkin.domain.TicketCheck',
+            'com.curtaincall.checkin.application.CheckInService',
+            'com.curtaincall.staff.infra.StaffAuthorization',
+            'com.curtaincall.staff.infra.StaffForbiddenHandler',
     ]
     targetTests = ['com.curtaincall.*']
     mutators = ['STRONGER']
