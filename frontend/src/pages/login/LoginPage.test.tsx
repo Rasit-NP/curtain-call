@@ -2,8 +2,9 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 import { REQUEST_TIMEOUT_MS } from '../../api/client';
-import { getAccessToken, getNickname, saveAccessToken } from '../../auth/tokenStorage';
-import { worksHandler } from '../../test/handlers';
+import { guardRedirectState } from '../../auth/loginRedirect';
+import { getAccessToken, getNickname, isStaff, saveAccessToken } from '../../auth/tokenStorage';
+import { reservationsHandler, staffPerformancesHandler, worksHandler } from '../../test/handlers';
 import { renderApp } from '../../test/renderApp';
 import { server } from '../../test/server';
 
@@ -211,5 +212,43 @@ describe('로그인 화면: 회원가입 링크와 닉네임(Issue #87)', () => 
     expect(await header.findByTitle('시연관객님')).toBeInTheDocument();
     expect(getNickname()).toBe('시연관객');
     expect(router.state.location.pathname).toBe('/');
+  });
+});
+
+describe('직원 로그인(spec 7.1, R6·R15)', () => {
+  it('R6: 직원(staff true)이 로그인하면 직원인지를 저장하고, 돌아갈 화면이 있어도 직원 화면(/staff)으로 간다', async () => {
+    respondWith(() => HttpResponse.json({ accessToken: 'token-1', expiresIn: 3600, nickname: '입장 직원', staff: true }));
+    server.use(staffPerformancesHandler([]));
+    // 내 예매(로그인 필요)에서 가드가 로그인 화면으로 보냈다(돌아갈 화면이 있음).
+    const { router, user } = renderApp('/reservations');
+    await screen.findByLabelText('아이디');
+
+    await submitLogin(user, 'staff.demo', 'password1');
+
+    expect(await screen.findByRole('heading', { level: 1, name: '입장 처리' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/staff');
+    expect(isStaff()).toBe(true);
+    expect(getNickname()).toBe('입장 직원');
+  });
+
+  it.each([
+    ['staff false', { staff: false }],
+    ['staff 없음(이 기능 전의 응답)', {}],
+  ])('R6: 직원이 아니면(%s) 직원인지를 저장하지 않고 돌아갈 화면으로 간다', async (_, extra) => {
+    saveAccessToken('old-token', '입장 직원', true);
+    respondWith(() => HttpResponse.json({ accessToken: 'token-1', expiresIn: 3600, nickname: '시연관객', ...extra }));
+    server.use(reservationsHandler([]));
+    // 예전 직원 값이 남은 채 로그인 화면을 연다(가드가 /reservations에서 보낸 것처럼 돌아갈 화면을 담는다).
+    const { router, user } = renderApp({
+      pathname: '/login',
+      state: guardRedirectState({ pathname: '/reservations', search: '', hash: '', state: null }),
+    });
+    await screen.findByLabelText('아이디');
+
+    await submitLogin(user);
+
+    expect(await screen.findByRole('heading', { level: 1, name: '내 예매' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/reservations');
+    expect(isStaff()).toBe(false);
   });
 });

@@ -13,6 +13,8 @@ export interface LoginResponse {
   accessToken: string;
   expiresIn: number;
   nickname?: string;
+  /** 직원(spec 3.4)이면 true. 가입 응답은 늘 false이고, 이 기능 전의 백엔드는 주지 않았으므로 없을 수도 있게 둔다(spec 6.1·7.1). */
+  staff?: boolean;
 }
 
 /** POST /api/auth/signup 요청(spec 6.11). 비밀번호 확인은 화면에서만 비교하고 보내지 않는다. */

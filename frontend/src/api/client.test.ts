@@ -102,6 +102,31 @@ describe('apiRequest 오류 응답', () => {
     expect(error).toMatchObject({ status: 500, code: 'INTERNAL_ERROR' });
   });
 
+  it('오류 응답 본문(ProblemDetail)을 ApiError의 problem으로 넘겨 덧붙임 항목을 읽을 수 있게 한다', async () => {
+    server.use(
+      http.post('/api/staff/performances/1/check-ins', () =>
+        HttpResponse.json({ status: 409, code: 'ALREADY_CHECKED_IN', checkedInAt: '2026-12-20T09:32:00Z' }, { status: 409 }),
+      ),
+    );
+
+    const error = await failureOf(apiRequest('/api/staff/performances/1/check-ins', { method: 'POST', body: {}, auth: true }));
+
+    expect(error.problem).toEqual({ status: 409, code: 'ALREADY_CHECKED_IN', checkedInAt: '2026-12-20T09:32:00Z' });
+  });
+
+  it('오류 응답 본문이 JSON 객체가 아니거나 응답이 없으면 problem은 null이다', async () => {
+    server.use(http.get('/api/performances', () => HttpResponse.html('<html></html>', { status: 500 })));
+    const notJson = await failureOf(apiRequest('/api/performances', { auth: false }));
+    server.use(http.get('/api/performances', () => HttpResponse.json([1, 2], { status: 500 })));
+    const array = await failureOf(apiRequest('/api/performances', { auth: false }));
+    server.use(http.get('/api/performances', () => HttpResponse.error()));
+    const noResponse = await failureOf(apiRequest('/api/performances', { auth: false }));
+
+    expect(notJson.problem).toBeNull();
+    expect(array.problem).toBeNull();
+    expect(noResponse.problem).toBeNull();
+  });
+
   it('본문이 JSON이 아닌 오류 응답은 INTERNAL_ERROR로 본다', async () => {
     server.use(
       http.get('/api/performances', () =>

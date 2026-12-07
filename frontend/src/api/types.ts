@@ -105,14 +105,16 @@ export interface Reservation {
 }
 
 /**
- * 내 예매(GET /api/reservations, spec 5 MyReservation, 6.8)의 항목. Reservation의 항목에 giftedBy와 splittable을 더한 것이다.
- * 결제 응답(Reservation)에는 둘 다 없다. 이미 저장된 멱등 응답과 모양이 달라지기 때문이다(spec 5, 결정 0400·0664).
+ * 내 예매(GET /api/reservations, spec 5 MyReservation, 6.8)의 항목. Reservation의 항목에 giftedBy와 splittable, checkedInAt을 더한 것이다.
+ * 결제 응답(Reservation)에는 모두 없다. 이미 저장된 멱등 응답과 모양이 달라지기 때문이다(spec 5, 결정 0400·0664·0704).
  */
 export interface MyReservation extends Reservation {
   /** 선물받은 예매(R10)면 보낸 사람의 닉네임, 아니면 null. null이어도 항목은 늘 있다. */
   giftedBy: string | null;
   /** 이 예매의 결제가 나눠 선물할 수 있는 결제면 true(spec 5). 선물할 수 있는지, 좌석 수와는 따로다. */
   splittable: boolean;
+  /** 입장 처리(R15)한 시각(UTC), 입장 전이면 null. 내 예매 목록은 이 값을 보이지 않는다(spec 7.12). */
+  checkedInAt: string | null;
 }
 
 /**
@@ -152,6 +154,29 @@ export interface ReservationDetail extends Reservation {
    * 화면은 선물 창에서 좌석을 고르게 할지(2석 이상이고 true) 정한다(spec 7.12).
    */
   splittable: boolean;
+  /**
+   * 이 예매의 지금 입장 코드(R14, spec 2.7). 화면이 QR 코드로 그리고 글자로는 보이지 않는다(spec 7.12).
+   * 나눠 선물·통째 선물로 바뀌면 다음 상세 응답부터 새 값이다. 입장한 뒤에도 담는다.
+   */
+  entryCode: string;
+  /**
+   * 입장 처리(R15)한 시각(UTC), 입장 전이면 null. 있으면 화면은 QR 코드 대신 입장 완료를 보이고 '예매 취소'·'선물하기'를 막는다(spec 7.12).
+   */
+  checkedInAt: string | null;
+}
+
+/**
+ * 입장 처리의 성공 응답(POST /api/staff/performances/{id}/check-ins, spec 5 CheckIn, 6.18). 매수는 seats의 수다.
+ * 닉네임·선물 여부 같은 회원 정보는 담지 않는다.
+ */
+export interface CheckIn {
+  reservationNumber: string;
+  /** 그 회차 */
+  performance: PerformanceSummary;
+  /** 입장한 좌석(그 예매의 모든 좌석, row·number 오름차순) */
+  seats: SeatRef[];
+  /** 기록한 입장 시각(UTC) */
+  checkedInAt: string;
 }
 
 /**

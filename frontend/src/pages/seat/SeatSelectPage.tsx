@@ -7,6 +7,7 @@ import { getPerformance } from '../../api/performances';
 import { leaveQueueOnLeave } from '../../api/queue';
 import type { PerformanceDetail, Seat } from '../../api/types';
 import { getAccessToken } from '../../auth/tokenStorage';
+import { useStaff } from '../../auth/useAccessToken';
 import { Button } from '../../components/Button';
 import { LoadStatus } from '../../components/LoadStatus';
 import { Poster } from '../../components/Poster';
@@ -51,6 +52,7 @@ type DetailResult = 'loaded' | ApiErrorCode | null;
  *   '좌석 선택 완료'가 입장이 끝났다고 거절되면 '다시 줄 서기'로 고른 좌석을 비우고 다시 줄을 선다.
  * - 앱 안의 다른 화면으로 떠나면(로그아웃 포함) 줄 나가기·입장 반납을 보낸다. 결제 화면으로 가는 것, 새로고침, 창 닫기는 보내지 않는다.
  *   떠나는지는 라우터 이동(useBlocker)과 로그아웃 확인(registerLeaveGuard)으로 판단한다. effect 정리로 판단하면 StrictMode에서 들어오자마자 나간다(spec 7.2).
+ * - 직원 계정(저장한 staff가 true)이면 줄을 서지 않고 배치도·요약 자리에 '직원 계정으로는 예매할 수 없습니다.'만 보여 준다(spec 7.2, R6).
  * - 401 AUTH_REQUIRED는 따로 처리하지 않고 공통 처리에 맡긴다(결정 0043).
  */
 function SeatSelectPage({ performanceId }: { performanceId: string }) {
@@ -124,7 +126,9 @@ function SeatSelectPage({ performanceId }: { performanceId: string }) {
 
   const { screen } = state;
   // 공연 상세를 받은 뒤에만 줄을 선다. 공연이 없거나 시작했거나 그 밖의 오류면 서지 않고(spec 7.2), 좌석이 없으면 고를 것이 없어 서지 않는다(결정 0631).
-  const queueEnabled = screen.status === 'ready' && screen.performance.seats.length > 0;
+  // 직원 계정은 예매하지 않으므로 줄을 서지 않는다(spec 7.2, 3.4, R6). 서버도 직원의 줄 서기를 403으로 거절한다.
+  const staff = useStaff();
+  const queueEnabled = !staff && screen.status === 'ready' && screen.performance.seats.length > 0;
   const queue = useQueue(performanceId, queueEnabled, {
     // 기다리다 입장하면 공연 상세를 다시 불러온 뒤 배치도를 보여 준다(spec 7.13). 404는 화면을 열 때의 404, 409는 started와 같고,
     // 그 밖의 오류면 가진 좌석으로 배치도를 열어 좌석 알림의 맞추기에 맡긴다(결정 0630의 3번).
@@ -262,7 +266,11 @@ function SeatSelectPage({ performanceId }: { performanceId: string }) {
           </div>
           {/* 남은 입장 시간은 보여 주지 않고 세지도 않는다(spec 7.2, 결정 0610의 4번). */}
           {admitted && performance.seats.length > 0 && <p className={styles.guide}>입장 후 5분 안에 좌석을 선택해 주세요.</p>}
-          {performance.seats.length === 0 ? (
+          {staff ? (
+            <p role="alert" className={styles.staffNotice}>
+              직원 계정으로는 예매할 수 없습니다.
+            </p>
+          ) : performance.seats.length === 0 ? (
             <p role="status">좌석 정보가 없습니다.</p>
           ) : !admitted ? (
             <QueueDisplay view={queue.view} onRejoin={rejoin} onExit={exitQueue} />

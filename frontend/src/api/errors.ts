@@ -55,11 +55,18 @@ export function isErrorCode(value: unknown): value is ErrorCode {
 export class ApiError extends Error {
   readonly status: number | null;
   readonly code: ApiErrorCode;
+  /**
+   * 오류 응답 본문(ProblemDetail)이 JSON 객체였으면 그 값, 아니면(응답 없음 포함) null.
+   * 덧붙임 항목(입장 처리의 performance·checkedInAt, spec 6.18)을 읽을 때 쓴다. 값의 모양은 읽는 쪽이 검사한다.
+   * 열거되지 않는 속성이라 오류를 비교할 때(status·code로 같은 오류인지)는 보지 않는다.
+   */
+  declare readonly problem: Readonly<Record<string, unknown>> | null;
 
-  constructor(code: ApiErrorCode, status: number | null, options?: ErrorOptions) {
+  constructor(code: ApiErrorCode, status: number | null, options?: ErrorOptions & { problem?: Record<string, unknown> | null }) {
     super(status === null ? code : `${status} ${code}`, options);
     this.name = 'ApiError';
     this.code = code;
     this.status = status;
+    Object.defineProperty(this, 'problem', { value: options?.problem ?? null, enumerable: false });
   }
 }
