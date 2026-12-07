@@ -432,3 +432,20 @@ describe('내 예매 화면: 선물 안내', () => {
     expect(await page().findByText('봄날님에게 예매를 선물했습니다.')).toBeInTheDocument();
   });
 });
+
+describe('내 예매 화면: 입장한 예매(R15)', () => {
+  it('R15: 입장한 예매(checkedInAt이 있음)도 다른 예매와 같은 카드로 보이고 입장 완료는 보이지 않는다', async () => {
+    saveAccessToken('token-1');
+    server.use(
+      reservationsHandler([
+        aMyReservation({ id: 2, checkedInAt: '2026-12-20T09:32:00Z', seats: [aSeatRef({ id: 101, row: 'A', number: 1 })], amount: 30000 }),
+      ]),
+    );
+    renderApp('/reservations');
+
+    const link = within((await page().findAllByRole('listitem'))[0]).getByRole('link');
+
+    expect(link).toHaveAccessibleName('작은 방의 햄릿 2026. 12. 20.(일) 19:00 · 대학로 커튼홀 좌석 A1 금액 30,000원');
+    expect(page().queryByText(/입장/)).not.toBeInTheDocument();
+  });
+});

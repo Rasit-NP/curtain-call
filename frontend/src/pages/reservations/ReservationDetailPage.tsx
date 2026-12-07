@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { errorMessage, isShownOnScreen } from '../../api/errorMessages';
 import { ApiError, type ApiErrorCode } from '../../api/errors';
@@ -35,6 +36,12 @@ const CANCELLATION_NOTICE: Record<Exclude<Cancellation, 'AVAILABLE'>, string> = 
 
 /** 선물받은 예매의 '선물하기'를 누를 수 없을 때 버튼 아래에 보여 주는 안내(spec 7.12 표, R10). 7.6의 REGIFT_NOT_ALLOWED 문구다. */
 const REGIFT_NOTICE = errorMessage('REGIFT_NOT_ALLOWED');
+
+/**
+ * 입장한 예매(checkedInAt이 있음)의 버튼 아래 안내(spec 7.12, R15). 7.6의 RESERVATION_CHECKED_IN 문구와 같다.
+ * 위 표(취소 가능 여부·선물받은 예매)보다 먼저 보고 이 안내 하나만 보인다(결정 0704의 12번).
+ */
+const CHECKED_IN_NOTICE = errorMessage('RESERVATION_CHECKED_IN');
 
 /**
  * 예매 상세 화면 라우트(/reservations/:reservationId, 로그인 필요, spec 7.12). 가드(RequireAuth) 아래에 둔다(R6).
@@ -216,6 +223,11 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
     if (code === 'PERFORMANCE_STARTED') {
       // 화면을 연 뒤 공연이 시작했다. 두 버튼을 막고 CLOSED와 같이 보여 준다(R7).
       setClosedBy('CLOSED');
+    } else if (code === 'RESERVATION_CHECKED_IN') {
+      // 상세를 연 뒤 입장 처리됐다. 다시 불러와 입장한 예매로 보인다(취소의 같은 응답과 같다, spec 7.12).
+      showNotice(code);
+      pendingFocus.current = 'alert';
+      reloadDetail();
     } else if (code === 'REGIFT_NOT_ALLOWED') {
       // 선물받은 예매다. '선물하기'를 막고 다시 선물 안내를 보여 준다. 상세를 다시 불러오지 않는다(결정 0402).
       // 화면이 선물할 수 있다고 본 예매(giftedBy가 null)가 나중에 선물받은 예매가 되는 일은 없어 실제로는 생기지 않는다.
@@ -261,8 +273,9 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
       } else if (error.code === 'CANCEL_DEADLINE_PASSED') {
         // 화면을 연 뒤 마감(시작 20분 전)이 지났다. 현장 취소만 남아 ON_SITE와 같이 보여 준다(R9).
         setClosedBy('ON_SITE');
-      } else if (error.code === 'RESERVATION_CHANGED') {
-        // 다른 창에서 먼저 나눠 선물했다. 지금 좌석·금액을 다시 불러오고 버튼 아래에 문구를 보여 준다(spec 7.12, 결정 0664의 12번).
+      } else if (error.code === 'RESERVATION_CHANGED' || error.code === 'RESERVATION_CHECKED_IN') {
+        // 다른 창에서 먼저 나눠 선물했거나 상세를 연 뒤 입장 처리됐다. 다시 불러와 지금 좌석·금액(입장한 예매면 입장 완료)을 보여 주고
+        // 버튼 아래에 문구를 보여 준다(spec 7.12, 결정 0664의 12번, 0704의 12번).
         showNotice(error.code);
         pendingFocus.current = 'alert';
         reloadDetail();
@@ -279,8 +292,11 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
   const cancellation = closedBy ?? reservation?.cancellation ?? null;
   // 선물받은 예매는 다시 선물할 수 없다(R10). 선물 응답으로 알게 된 경우도 같다.
   const regift = (reservation !== null && reservation.giftedBy !== null) || regiftBlocked;
-  const giftable = cancellation !== null && cancellation !== 'CLOSED' && !regift;
-  const alert = alertOf(cancellation, regift, notice);
+  // 입장한 예매는 취소·선물할 수 없다(R9·R10·R15). 취소 가능 여부와 관계없다.
+  const checkedIn = reservation !== null && reservation.checkedInAt !== null;
+  const cancelable = cancellation === 'AVAILABLE' && !checkedIn;
+  const giftable = cancellation !== null && cancellation !== 'CLOSED' && !regift && !checkedIn;
+  const alert = alertOf(cancellation, regift, notice, checkedIn);
 
   /**
    * 거절 뒤 다시 불러오는 동안 선물 창을 닫으면 돌려줄 곳이 아직 없다. 불러온 뒤 새로 그린 '선물하기'(쓸 수 없으면 안내)에 초점을 둔다(결정 0683).
@@ -302,7 +318,9 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
   }
 
   // 선물 창은 거절 뒤 다시 불러오는 동안에도 열어 둔다(reservation이 null). 다시 불러오기가 실패하면 닫고 상세의 실패처럼 보인다(결정 0664의 11번).
-  const giftOpen = dialog === 'gift' && state.status !== 'error';
+  // 다시 불러온 예매가 입장한 예매면(선물 거절 뒤 그사이 입장 처리됨) 창을 닫는다. 닫히며 초점은 막힌 '선물하기' 대신 입장한 예매 안내로 간다
+  // ('입장한 예매' 거절 뒤와 같은 화면, 결정 0725의 7번).
+  const giftOpen = dialog === 'gift' && state.status !== 'error' && !checkedIn;
 
   // 자리는 늘 같은 순서다. 다시 불러오는 동안(카드·버튼이 없음)에는 안내가 '불러오는 중입니다.'·오류 문구 위에 오고,
   // 받은 뒤에는 버튼 아래에 온다. 같은 요소라 다시 그리지 않아 초점과 읽기가 이어진다(결정 0680의 2번).
@@ -312,7 +330,7 @@ function ReservationDetailPage({ reservationId }: { reservationId: string }) {
       {reservation !== null && <Ticket reservation={reservation} />}
       {reservation !== null && (
         <div className={styles.actions}>
-          <Button disabled={cancellation !== 'AVAILABLE'} onClick={openCancel}>
+          <Button disabled={!cancelable} onClick={openCancel}>
             예매 취소
           </Button>
           <Button onClick={() => setDialog('seats')}>좌석 보기</Button>
@@ -402,11 +420,19 @@ function focusable(element: HTMLElement | null): element is HTMLElement {
 
 /**
  * 버튼 아래의 안내(role="alert", spec 7.12 표). 줄마다 하나씩, 버튼 순서대로 둔다(결정 0402·0420).
+ * - 입장한 예매: '입장한 예매는 취소하거나 선물할 수 없습니다.' 하나만(시작한 공연·선물받은 예매여도, 결정 0704의 12번).
+ *   입장한 예매라는 거절 뒤 다시 불러오면 그 응답의 문구도 같은 문장이라 한 줄만 남는다.
  * - CLOSED: '시작한 공연은 취소하거나 선물할 수 없습니다.' 하나만(선물받은 예매여도).
  * - ON_SITE면 현장 취소 안내, 선물받은 예매면 다시 선물 안내, 그 아래에 마지막 취소·선물 응답의 문구.
  * key가 바뀌면 같은 문구라도 새로 그려 화면 읽기 프로그램이 다시 읽는다.
  */
-function alertOf(cancellation: Cancellation | null, regift: boolean, notice: Notice | null): { key: string; lines: string[] } | null {
+function alertOf(
+  cancellation: Cancellation | null,
+  regift: boolean,
+  notice: Notice | null,
+  checkedIn: boolean,
+): { key: string; lines: string[] } | null {
+  if (checkedIn) return { key: 'CHECKED_IN', lines: [CHECKED_IN_NOTICE] };
   if (cancellation === 'CLOSED') return { key: 'CLOSED', lines: [CANCELLATION_NOTICE.CLOSED] };
   const keys: string[] = [];
   const lines: string[] = [];
@@ -426,8 +452,8 @@ function alertOf(cancellation: Cancellation | null, regift: boolean, notice: Not
 }
 
 /**
- * 티켓 카드(spec 7.12): 흐린 포스터 배경 위에 예매번호, 큰 제목, 큰 일시, 장소·매수·좌석·금액. 아래 가장자리는 톱니 모양이다.
- * 제목이 카드에 글자로 있어 포스터는 대체 글을 비운 꾸밈 그림이다(spec 7.5). QR 코드, 관람 등급, 종료 시각, 관 이름은 넣지 않는다.
+ * 티켓 카드(spec 7.12): 흐린 포스터 배경 위에 예매번호, 큰 제목, 큰 일시, 장소·매수·좌석·금액, 절취선 아래 입장 QR 코드. 아래 가장자리는 톱니 모양이다.
+ * 제목이 카드에 글자로 있어 포스터는 대체 글을 비운 꾸밈 그림이다(spec 7.5). 관람 등급, 종료 시각, 관 이름은 넣지 않는다.
  */
 function Ticket({ reservation }: { reservation: ReservationDetail }) {
   const titleId = useId();
@@ -461,8 +487,31 @@ function Ticket({ reservation }: { reservation: ReservationDetail }) {
               <dt>금액</dt> <dd>{formatPrice(reservation.amount)}</dd>
             </div>
           </dl>
+          <EntryPass reservation={reservation} />
         </article>
       </div>
+    </div>
+  );
+}
+
+/**
+ * 절취선 아래의 입장 QR 코드(R14, spec 7.12). entryCode를 화면에서 QR 코드로 그리고(서버에 그림을 요청하지 않는다, 결정 0704의 7번),
+ * 값은 글자로 보이지 않는다. 입장한 예매(checkedInAt이 있음)면 같은 자리에 '입장 완료 · {일시}'를 쓴다(R15).
+ * 나누기·선물로 입장 코드가 바뀌어도 따로 알리지 않고, 다시 불러온 상세의 새 값으로 그린다.
+ */
+function EntryPass({ reservation }: { reservation: ReservationDetail }) {
+  if (reservation.checkedInAt !== null) {
+    return (
+      <div className={styles.entry}>
+        <p className={styles.checkedIn}>입장 완료 · {formatDateTime(reservation.checkedInAt)}</p>
+      </div>
+    );
+  }
+  return (
+    <div className={styles.entry}>
+      {/* 여백(marginSize)은 QR 코드 규격의 빈칸 4칸이다. 크기는 CSS가 정한다(약 160px). */}
+      <QRCodeSVG className={styles.qr} value={reservation.entryCode} level="M" marginSize={4} role="img" aria-label="입장 QR 코드" />
+      <p className={styles.entryGuide}>입장할 때 직원에게 이 QR 코드를 보여 주세요.</p>
     </div>
   );
 }

@@ -52,9 +52,9 @@ const BACK_TO_NICKNAME: Partial<Record<ApiErrorCode, string>> = {
 
 /**
  * 선물 응답 중 창을 닫고 상세 화면에 보여 줄 code(spec 7.12). 받는 분을 바꿔도 이 예매는 선물할 수 없는 경우다.
- * 화면이 어떻게 바꿀지(CLOSED, 선물받은 예매, 404 문구)는 예매 상세가 정한다.
+ * 화면이 어떻게 바꿀지(CLOSED, 선물받은 예매, 404 문구, 입장한 예매로 다시 불러오기)는 예매 상세가 정한다.
  */
-const CLOSING_CODES = ['PERFORMANCE_STARTED', 'REGIFT_NOT_ALLOWED', 'NOT_FOUND'] as const;
+const CLOSING_CODES = ['PERFORMANCE_STARTED', 'REGIFT_NOT_ALLOWED', 'NOT_FOUND', 'RESERVATION_CHECKED_IN'] as const;
 
 export type GiftClosingCode = (typeof CLOSING_CODES)[number];
 

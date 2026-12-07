@@ -1,4 +1,5 @@
 import type {
+  CheckIn,
   Hold,
   MyReservation,
   PaymentPreparation,
@@ -80,17 +81,23 @@ export function aReservation(overrides: Partial<Reservation> = {}): Reservation 
   };
 }
 
-/** 내 예매의 항목(spec 5 MyReservation). 기본은 선물받지 않은(giftedBy가 null), 나눠 선물할 수 있는 결제(splittable)의 예매다. */
+/** 내 예매의 항목(spec 5 MyReservation). 기본은 선물받지 않은(giftedBy가 null), 나눠 선물할 수 있는 결제(splittable)의 입장 전(checkedInAt이 null) 예매다. */
 export function aMyReservation(overrides: Partial<MyReservation> = {}): MyReservation {
-  return { ...aReservation(), giftedBy: null, splittable: true, ...overrides };
+  return { ...aReservation(), giftedBy: null, splittable: true, checkedInAt: null, ...overrides };
 }
+
+/** 입장 코드(spec 2.7): 'CC1-' + 16진수 대문자 32자. 테스트 데이터의 기본값이다. */
+export const ENTRY_CODE = 'CC1-3F2A9C0E5B7D41E8A0C6D2B4F1E9A7C3';
 
 /** 좌석 위치(spec 5 SeatPlace, 상태 없음) */
 export function aSeatPlace(overrides: Partial<SeatPlace> = {}): SeatPlace {
   return { id: 101, row: 'A', number: 1, gridRow: 1, gridColumn: 1, ...overrides };
 }
 
-/** 내 예매 상세(spec 5 ReservationDetail). 기본은 취소·선물할 수 있는(AVAILABLE, giftedBy가 null), 나눠 선물할 수 있는 결제(splittable)의 예매다. */
+/**
+ * 내 예매 상세(spec 5 ReservationDetail). 기본은 취소·선물할 수 있는(AVAILABLE, giftedBy가 null), 나눠 선물할 수 있는 결제(splittable)의
+ * 입장 전(checkedInAt이 null) 예매이고 입장 코드는 ENTRY_CODE다.
+ */
 export function aReservationDetail(overrides: Partial<ReservationDetail> = {}): ReservationDetail {
   return {
     ...aReservation(),
@@ -99,6 +106,19 @@ export function aReservationDetail(overrides: Partial<ReservationDetail> = {}): 
     seatMap: [aSeatPlace()],
     giftedBy: null,
     splittable: true,
+    entryCode: ENTRY_CODE,
+    checkedInAt: null,
+    ...overrides,
+  };
+}
+
+/** 입장 처리의 성공 응답(spec 5 CheckIn, 6.18). 기본은 A1·A2 2매다. */
+export function aCheckIn(overrides: Partial<CheckIn> = {}): CheckIn {
+  return {
+    reservationNumber: '2026-1201-4839-2071',
+    performance: aPerformance(),
+    seats: [aSeatRef(), aSeatRef({ id: 102, number: 2 })],
+    checkedInAt: '2026-12-20T09:30:00Z',
     ...overrides,
   };
 }

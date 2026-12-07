@@ -1,5 +1,6 @@
 import { cleanup } from '@testing-library/react';
 import { vi } from 'vitest';
+import { takeLeakedCamera } from './camera';
 import { takeLeakedEventSources } from './eventSource';
 import { server, settleRequests, takeUnhandledRequests } from './server';
 
@@ -20,12 +21,16 @@ export async function finishTest(): Promise<void> {
   vi.useRealTimers();
   cleanup();
   const leaked = takeLeakedEventSources();
+  const leakedCamera = takeLeakedCamera();
   await settleRequests();
   server.resetHandlers();
   localStorage.clear();
   assertNoUnhandledRequests();
   if (leaked.length > 0) {
     throw new Error(`화면을 정리한 뒤에도 닫히지 않은 EventSource가 있었습니다:\n${leaked.join('\n')}`);
+  }
+  if (leakedCamera.length > 0) {
+    throw new Error(`화면을 정리한 뒤에도 카메라나 QR 코드 읽기가 남아 있었습니다(결정 0721):\n${leakedCamera.join('\n')}`);
   }
 }
 
