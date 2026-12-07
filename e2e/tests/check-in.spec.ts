@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type BrowserContext, type Page, type Request } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { STAFF, USER, type NewAccount } from './support/accounts';
 import {
   cancelReservation,
@@ -11,8 +11,17 @@ import {
   resetData,
   signUp,
 } from './support/api';
-import { captureQr, clearCamera, installFakeCamera, showOnCamera, type CapturedQr } from './support/camera';
-import { checkInTrialPerformance, koreaDateParts, koreaTime, REJECTION, type TrialPerformance } from './support/checkIn';
+import { captureQr, clearCamera, installFakeCamera } from './support/camera';
+import {
+  CAMERA_READ_TIMEOUT_MS,
+  CHECK_IN_PATH,
+  checkInTrialPerformance,
+  koreaDateParts,
+  koreaTime,
+  readOnCamera,
+  REJECTION,
+  type TrialPerformance,
+} from './support/checkIn';
 import {
   approveFakeCheckout,
   choosePerformance,
@@ -35,14 +44,14 @@ const RECIPIENT: NewAccount = { username: 'entry-recipient', password: 'entry-pa
 /** 예매번호 형식(spec 2.1 '예매번호'): YYYY-MMDD-NNNN-NNNN */
 const RESERVATION_NUMBER = /^\d{4}-\d{4}-\d{4}-\d{4}$/;
 
-/** 입장 처리 요청(spec 6.18)의 경로 */
-const CHECK_IN_PATH = /\/api\/staff\/performances\/\d+\/check-ins$/;
-
 test.beforeEach(async ({ request }) => {
   await resetData(request);
 });
 
-/** 가짜 카메라를 단 직원용 브라우저 창(관객과 다른 기기). 테스트 설정의 baseURL을 그대로 쓴다. */
+/**
+ * 가짜 카메라를 단 직원용 브라우저 창(관객과 다른 기기). 테스트 설정의 baseURL을 그대로 쓴다.
+ * `browser` 픽스처로 연 창이라 실패하면 Playwright가 이 창의 스크린샷·트레이스도 남긴다(결정 0732의 2번, e2e/CLAUDE.md '작성 규칙'의 예외).
+ */
 async function openStaffContext(browser: Browser): Promise<BrowserContext> {
   const context = await browser.newContext({ baseURL: test.info().project.use.baseURL });
   await installFakeCamera(context);
@@ -77,18 +86,6 @@ async function turnOnCamera(page: Page): Promise<void> {
   await staffScreen.getByRole('button', { name: '카메라 켜기', exact: true }).click();
   await expect(staffScreen.getByLabel('카메라 화면', { exact: true })).toBeVisible();
   await expect(staffScreen.getByRole('button', { name: '카메라 끄기', exact: true })).toBeVisible();
-}
-
-/**
- * 카메라 앞에 qr을 보이고, 직원 화면이 읽어 보낸 입장 처리 요청을 준다. 요청 본문은 카메라로 읽은 입장 코드 하나다(예매번호 칸이 아니다).
- * 아무것도 읽지 못하면 요청을 기다리다 시간 초과로 실패한다(결정 0731의 3번).
- */
-async function readOnCamera(page: Page, qr: CapturedQr, expectedEntryCode: string): Promise<Request> {
-  const requested = page.waitForRequest((request) => request.method() === 'POST' && CHECK_IN_PATH.test(request.url()));
-  await showOnCamera(page, qr);
-  const request = await requested;
-  expect(request.postDataJSON(), '카메라로 읽어 보낸 입장 처리 요청 본문').toEqual({ entryCode: expectedEntryCode });
-  return request;
 }
 
 /** 입장 처리 화면의 거절 결과: '입장할 수 없습니다'와 이유 한 줄(spec 7.14) */
@@ -155,10 +152,6 @@ test("R15: 관객이 오늘 회차를 예매해 예매 상세의 QR 코드를 �
   const staffContext = await openStaffContext(browser);
   try {
     const staffPage = await staffContext.newPage();
-    const checkInRequests: Request[] = [];
-    staffPage.on('request', (sent) => {
-      if (sent.method() === 'POST' && CHECK_IN_PATH.test(sent.url())) checkInRequests.push(sent);
-    });
     await logInAsStaff(staffPage);
     await chooseCheckInPerformance(staffPage, trial);
     await turnOnCamera(staffPage);
@@ -171,12 +164,15 @@ test("R15: 관객이 오늘 회차를 예매해 예매 상세의 QR 코드를 �
     await expect(done.getByText(`좌석 ${seatList(seats)} · ${seats.length}매`, { exact: true })).toBeVisible();
     const checkedIn = await getReservationDetail(request, USER, reservationId);
     expect(checkedIn.checkedInAt, '실제 서버에 입장 시각이 기록됨').not.toBeNull();
-    // 결과가 떠 있는 동안에는 같은 QR 코드가 카메라 앞에 있어도 다시 보내지 않는다(spec 7.14, 경계는 프론트엔드 단위 테스트).
-    expect(checkInRequests, "'다음 표 찍기' 전의 입장 처리 요청").toHaveLength(1);
+    // 결과가 떠 있는 동안 같은 QR 코드를 다시 보내지 않는 것(spec 7.14)은 E2E에서 재지 않는다. '보내지 않음'을 보려면 읽기 주기(250ms) 몇 번을
+    // 고정 시간으로 기다려야 하는데 E2E는 고정 대기를 쓰지 않는다. 가짜 시계로 주기를 돌리는 프론트엔드 단위 테스트(CheckInPage.test.tsx
+    // 'R15: 결과가 떠 있는 동안에는 같은 QR 코드가 카메라 앞에 남아도 읽지 않고…')가 맡는다.
 
     // '다음 표 찍기' → 카메라가 같은 QR 코드를 다시 읽는다 → '이미 입장한 표입니다 (HH:mm 입장)'(먼저 입장한 시각은 API 값)
     // 같은 QR 코드가 카메라 앞에 그대로라 누르자마자 다시 읽으므로, 결과가 비는 것을 기다리지 않고 요청을 기다린다.
-    const again = staffPage.waitForRequest((sent) => sent.method() === 'POST' && CHECK_IN_PATH.test(sent.url()));
+    const again = staffPage.waitForRequest((sent) => sent.method() === 'POST' && CHECK_IN_PATH.test(sent.url()), {
+      timeout: CAMERA_READ_TIMEOUT_MS,
+    });
     await staffScreen.getByRole('button', { name: '다음 표 찍기', exact: true }).click();
     expect((await again).postDataJSON(), '다시 읽어 보낸 요청 본문').toEqual({ entryCode: booked.entryCode });
     await expectRejected(staffPage, REJECTION.alreadyCheckedIn(checkedIn.checkedInAt!));

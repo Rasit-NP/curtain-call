@@ -29,8 +29,8 @@ import {
   timeLinks,
   workStrip,
 } from './support/ui';
-import { captureQr, clearCamera, installFakeCamera, showOnCamera } from './support/camera';
-import { checkInTrialPerformance, koreaTime, REJECTION } from './support/checkIn';
+import { captureQr, clearCamera, installFakeCamera } from './support/camera';
+import { checkInTrialPerformance, koreaTime, readOnCamera, REJECTION } from './support/checkIn';
 
 // 시나리오 5(대응표 'E2E 시나리오 대응'): 휴대폰 폭(360px)의 반응형(Issue #84, 결정 0281·0285)
 
@@ -754,7 +754,7 @@ test("R15: 360px 폭: 예매 상세의 입장 QR 코드 카드, 직원 화면의
   await expectCheckInScreen('입장 처리(카메라 켬)', []);
 
   // 긴 '다른 회차' 거절: 카메라로 관객의 QR 코드를 읽는다(표는 다른 회차).
-  await showOnCamera(page, qr);
+  await readOnCamera(page, qr, detail.entryCode);
   const rejected = staffScreen.getByRole('alert');
   const wrongPerformance = rejected.getByText(new RegExp(`^다른 회차의 표입니다 \\(.+ · ${escapeRegExp(ticketPerformance.venue)}\\)$`));
   await expect(wrongPerformance).toBeVisible();

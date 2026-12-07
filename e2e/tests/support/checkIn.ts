@@ -1,4 +1,5 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { errors, expect, test, type APIRequestContext, type Page, type Request } from '@playwright/test';
+import { showOnCamera, type CapturedQr } from './camera';
 
 /**
  * 입장 처리 시험 회차(spec 6.9, 결정 0705의 9번·0731의 4번). e2e 프로필에만 있는 시험 API가 오늘(한국 날짜) 23:59 회차를 만든다.
@@ -37,20 +38,33 @@ export interface TrialDeps {
   log: (message: string) => void;
 }
 
-/** 시험 회차를 얻는다. 기다려야 하면 그만큼 시간 제한을 늘리고 기다린 뒤 다시 부른다. 다시 받은 회차도 10분보다 짧게 남았으면 실패한다. */
+/**
+ * 시험 회차를 얻는다. 받은 회차의 시작까지 10분 이상 남았을 때만 그 회차를 돌려준다.
+ * 10분보다 짧게 남았으면 기다려야 하는 만큼(이미 그 날이 끝났으면 0) 시간 제한을 늘리고 기다린 뒤 다시 부른다.
+ * 응답이 늦어 자정을 넘겨 받은 지난 회차(이미 시작함)도 기다림 없이 다시 부른다. 다시 받은 회차도 10분보다 짧게 남았으면 실패한다.
+ */
 export async function obtainTrialPerformance(deps: TrialDeps): Promise<TrialPerformance> {
   const first = await deps.fetchTrial();
+  if (Date.parse(first.startsAt) - deps.now() >= CHECK_IN_MIN_LEAD_MS) return first;
   const waitMs = checkInWaitMs(Date.parse(first.startsAt), deps.now());
-  if (waitMs === 0) return first;
-  deps.log(`입장 처리 시험 회차(${first.startsAt})의 시작이 가까워 ${Math.ceil(waitMs / 1000)}초 기다렸다가 다음 날 회차를 만든다`);
-  deps.extendTimeout(waitMs);
-  await deps.sleep(waitMs);
+  if (waitMs > 0) {
+    deps.log(`입장 처리 시험 회차(${first.startsAt})의 시작이 가까워 ${Math.ceil(waitMs / 1000)}초 기다렸다가 다음 날 회차를 만든다`);
+    deps.extendTimeout(waitMs);
+    await deps.sleep(waitMs);
+  } else {
+    deps.log(`입장 처리 시험 회차(${first.startsAt})를 그 날이 끝난 뒤에 받아 다음 날 회차를 다시 만든다`);
+  }
   const next = await deps.fetchTrial();
   const lead = Date.parse(next.startsAt) - deps.now();
   if (lead < CHECK_IN_MIN_LEAD_MS) {
     throw new Error(`기다린 뒤에도 시험 회차(${next.startsAt})의 시작까지 10분보다 짧게 남았다(${lead}ms)`);
   }
   return next;
+}
+
+/** 지금 시간 제한(current, 밀리초)을 ms만큼 늘린 값. 0은 '시간 제한 없음'(--debug, PWDEBUG, --timeout=0)이라 그대로 둔다. */
+export function extendedTimeout(current: number, ms: number): number {
+  return current === 0 ? 0 : current + ms;
 }
 
 /** 시험 API(POST /api/test-support/check-in-performance)를 한 번 부른다. 200이어야 한다. */
@@ -69,7 +83,7 @@ export async function checkInTrialPerformance(request: APIRequestContext): Promi
     fetchTrial: () => callTrialApi(request),
     now: Date.now,
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-    extendTimeout: (ms) => test.setTimeout(test.info().timeout + ms),
+    extendTimeout: (ms) => test.setTimeout(extendedTimeout(test.info().timeout, ms)),
     log: (message) => console.log(message),
   });
 }
@@ -95,3 +109,36 @@ export const REJECTION = {
   checkInClosed: '이 회차는 입장 시간이 아닙니다. 회차를 다시 골라 주세요.',
   alreadyCheckedIn: (checkedInAt: string) => `이미 입장한 표입니다 (${koreaTime(checkedInAt)} 입장)`,
 } as const;
+
+/** 입장 처리 요청(spec 6.18)의 경로 */
+export const CHECK_IN_PATH = /\/api\/staff\/performances\/\d+\/check-ins$/;
+
+/**
+ * 카메라 앞에 QR 코드를 보인 뒤 직원 화면이 입장 처리 요청을 보낼 때까지 기다리는 한도. 가짜 카메라는 2.4초마다 모든 크기·위치를 한 번씩 그리고
+ * 직원 화면은 250ms마다 읽으므로, 이만큼 지나도 요청이 없으면 못 읽은 것이다(결정 0731의 6번).
+ */
+export const CAMERA_READ_TIMEOUT_MS = 10_000;
+
+/**
+ * 직원 페이지의 카메라 앞에 qr을 보이고, 직원 화면이 읽어 보낸 입장 처리 요청을 준다. 요청 본문은 카메라로 읽은 입장 코드 하나여야 한다(예매번호 칸이 아니다).
+ * CAMERA_READ_TIMEOUT_MS 안에 요청이 없으면 '카메라가 읽지 못했다'로 실패한다(결정 0731의 3번).
+ */
+export async function readOnCamera(page: Page, qr: CapturedQr, expectedEntryCode: string): Promise<Request> {
+  const requested = page.waitForRequest((sent) => sent.method() === 'POST' && CHECK_IN_PATH.test(sent.url()), {
+    timeout: CAMERA_READ_TIMEOUT_MS,
+  });
+  // 그림을 넣다가 실패하면 기다림은 버려지므로 처리하지 않은 거절로 남지 않게 한다.
+  requested.catch(() => undefined);
+  await showOnCamera(page, qr);
+  let request: Request;
+  try {
+    request = await requested;
+  } catch (error) {
+    if (error instanceof errors.TimeoutError) {
+      throw new Error(`카메라가 ${CAMERA_READ_TIMEOUT_MS / 1000}초 동안 QR 코드를 읽지 못했다(입장 처리 요청이 가지 않음)`, { cause: error });
+    }
+    throw error;
+  }
+  expect(request.postDataJSON(), '카메라로 읽어 보낸 입장 처리 요청 본문').toEqual({ entryCode: expectedEntryCode });
+  return request;
+}

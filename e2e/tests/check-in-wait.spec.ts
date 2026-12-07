@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { CHECK_IN_MIN_LEAD_MS, checkInWaitMs, obtainTrialPerformance, type TrialDeps, type TrialPerformance } from './support/checkIn';
+import {
+  CHECK_IN_MIN_LEAD_MS,
+  checkInWaitMs,
+  extendedTimeout,
+  obtainTrialPerformance,
+  type TrialDeps,
+  type TrialPerformance,
+} from './support/checkIn';
 
 // 입장 처리 시험 회차의 자정 근처 기다림(spec 6.9, 결정 0705의 9번·0731의 4번)을 흉내 낸 시계로 본다. 브라우저와 서버를 쓰지 않는 계산 시험이라
 // 데이터 초기화(beforeEach)가 없다. 실제 자정 기다림은 그 시각에 돌 때만 일어나므로, 기다리는 도우미에 시계·잠자기·API·시간 제한을 바꿔 끼워 본다.
@@ -43,7 +50,7 @@ test('입장 처리 시험 회차: 시작까지 10분 이상 남았으면 기다
   expect(checkInWaitMs(startsAt, korea('23:49:00') + 1), '시작까지 10분에서 1ms 모자람').toBe(korea('00:00:05', 8) - (korea('23:49:00') + 1));
   expect(checkInWaitMs(startsAt, korea('23:55:00')), '23:55에서 0:00:05까지 5분 5초').toBe(5 * 60 * 1000 + 5 * 1000);
   expect(checkInWaitMs(startsAt, korea('23:59:30')), '시작한 뒤').toBe(35 * 1000);
-  expect(checkInWaitMs(startsAt, korea('00:00:05', 8)), '그 날이 끝난 뒤 5초').toBe(0);
+  expect(checkInWaitMs(startsAt, korea('00:00:05', 8)), '그 날이 끝난 뒤 5초(기다리지 않고 다시 부른다)').toBe(0);
   expect(CHECK_IN_MIN_LEAD_MS).toBe(10 * 60 * 1000);
 });
 
@@ -69,4 +76,25 @@ test('입장 처리 시험 회차: 기다린 뒤에도 시작까지 10분보다 
   // 서버가 날짜가 바뀌지 않은 회차를 다시 준 경우(시계가 어긋남)
   deps.fetchTrial = async () => trialOn(7);
   await expect(obtainTrialPerformance(deps)).rejects.toThrow('기다린 뒤에도 시험 회차');
+});
+
+test('입장 처리 시험 회차: 응답이 늦어 자정을 넘겨 받은 지난 회차(이미 시작함)는 쓰지 않고, 기다리지 않고 다시 불러 그 날의 회차를 쓴다', async () => {
+  const { deps, calls, slept, extended } = fakeDeps(korea('00:00:06', 8));
+  // 23:59:59에 보낸 요청이 늦게 와 전날 23:59 회차를 받은 경우
+  let first = true;
+  deps.fetchTrial = async () => {
+    calls.push(deps.now());
+    const day = first ? 7 : 8;
+    first = false;
+    return trialOn(day);
+  };
+  expect(await obtainTrialPerformance(deps)).toEqual(trialOn(8));
+  expect(calls).toHaveLength(2);
+  expect(slept).toEqual([]);
+  expect(extended).toEqual([]);
+});
+
+test('입장 처리 시험 회차: 시간 제한은 기다림만큼 늘리되, 0(시간 제한 없음)이면 그대로 둔다', () => {
+  expect(extendedTimeout(30_000, 605_000)).toBe(635_000);
+  expect(extendedTimeout(0, 605_000), '--debug·PWDEBUG·--timeout=0').toBe(0);
 });
