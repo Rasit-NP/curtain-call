@@ -8,7 +8,7 @@ import { sleep } from 'k6';
 import http from 'k6/http';
 import { Counter } from 'k6/metrics';
 
-import { CHECK_IN_MIN_LEAD_MS, checkInWaitMs } from './check-in-wait.js';
+import { obtainCheckInTrial } from './check-in-wait.js';
 
 export const BASE_URL = __ENV.BASE_URL;
 if (!BASE_URL) {
@@ -246,20 +246,16 @@ export function checkInRequest(staffToken, performanceId, entryCode) {
 
 /**
  * 입장 처리 시험 회차(spec 6.9, e2e 프로필에만 있는 시험 API)를 얻는다. 시작까지 10분보다 짧게 남았으면(자정 근처) 그 날이 끝난 뒤까지 기다렸다가 다시 부른다
- * (가장 오래 10분 5초, 결정 0711의 4번). 200이 아니거나 다시 받은 회차도 10분보다 짧게 남았으면 멈춘다. PerformanceSummary를 돌려준다.
+ * (가장 오래 10분 5초, 결정 0711의 4번). 그 날이 끝난 뒤에 받은 지난 회차면 기다리지 않고 다시 부른다. 200이 아니거나 다시 받은 회차도 10분보다 짧게 남았으면 멈춘다.
+ * 판단은 lib/check-in-wait.js의 obtainCheckInTrial이다. PerformanceSummary를 돌려준다.
  */
 export function checkInPerformance() {
-  let performance = callCheckInPerformance();
-  const waitMs = checkInWaitMs(Date.parse(performance.startsAt), Date.now());
-  if (waitMs > 0) {
-    console.log(`입장 처리 시험 회차(${performance.startsAt})의 시작이 가까워 ${Math.ceil(waitMs / 1000)}초 기다렸다가 다음 날 회차를 만든다`);
-    sleep(waitMs / 1000);
-    performance = callCheckInPerformance();
-    if (Date.parse(performance.startsAt) - Date.now() < CHECK_IN_MIN_LEAD_MS) {
-      throw new Error(`기다린 뒤에도 시험 회차(${performance.startsAt})의 시작까지 10분보다 짧게 남았다`);
-    }
-  }
-  return performance;
+  return obtainCheckInTrial({
+    fetchTrial: callCheckInPerformance,
+    now: Date.now,
+    sleep: (ms) => sleep(ms / 1000),
+    log: (message) => console.log(message),
+  });
 }
 
 function callCheckInPerformance() {

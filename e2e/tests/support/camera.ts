@@ -69,8 +69,11 @@ export async function installFakeCamera(context: BrowserContext): Promise<void> 
         const parsed = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
         const modules = Number((parsed.getAttribute('viewBox') ?? '').trim().split(/\s+/)[2]);
         const largest = Math.floor(size / modules);
-        if (!Number.isInteger(modules) || modules <= 0 || largest < 4) {
+        if (!Number.isInteger(modules) || modules <= 0) {
           throw new Error(`QR 코드 그림의 viewBox를 읽지 못했다: ${parsed.getAttribute('viewBox')}`);
+        }
+        if (largest < 4) {
+          throw new Error(`QR 코드가 ${modules}칸이라 ${size}px 안에 칸당 4화소 이상으로 그릴 수 없다`);
         }
         const perModules = Array.from({ length: largest - smallestModule + 1 }, (_, index) => largest - index);
         const sized = perModules.map((perModule) => {
