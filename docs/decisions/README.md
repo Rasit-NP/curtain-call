@@ -332,3 +332,7 @@
 | [0712](0712-check-in-tests-and-pit-targets.md) | 입장 처리 백엔드의 테스트 방법과 뮤테이션 대상: 기능별 통합 테스트 클래스 여섯, 동시성은 예매 행을 직접 잠가 순서를 만듦, 입장 코드는 DB에서 읽는 도우미, 새 뮤테이션 대상 다섯 | 에이전트 결정 |
 | [0713](0713-demo-staff-versioned-for-rollback.md) | 운영 시연 데이터의 직원 계정은 반복 마이그레이션이 아니라 버전 15.1(db/demo/V15.1__demo_staff.sql): 새 반복 마이그레이션은 되돌린 직전 판을 띄우지 못한다, 직전 판의 Flyway를 돌려 보는 테스트 | 에이전트 결정 |
 | [0714](0714-mutation-workflow-timeout.md) | 수동 실행 워크플로 `Mutation`의 시간 제한을 늘린다: verify.sh mutation 단계 40 → 60분, 잡 45 → 65분 | 채택 |
+| [0720](0720-qr-libraries.md) | QR 코드 그리기는 `qrcode.react`, 읽기는 `@zxing/browser`(+ `@zxing/library`), 읽기는 카메라를 켤 때 동적 import | 에이전트 결정 |
+| [0721](0721-camera-qr-test-design.md) | 카메라·QR 코드 읽기와 티켓 QR 코드의 시험 방법(설계 메모): 카메라와 읽기를 나눔, 흉내 카메라·흉내 읽기, 티켓의 QR 코드는 다른 라이브러리로 풀어 확인 | 에이전트 결정 |
+| [0722](0722-staff-screen-gaps-adopted.md) | 직원 화면에서 명세에 없던 넷: '카메라 끄기'를 둠, 카메라를 쓸 수 없다는 안내 아래 '카메라 켜기'를 남김, 결과가 떠 있어도 예매번호로 '확인', 회차 문제 결과 아래에는 '회차 바꾸기'만 | 채택 |
+| [0723](0723-staff-screen-implementation-details.md) | 직원 화면과 입장 QR 코드의 구현 세부: 회차는 링크, 그 밖의 오류는 문구만, 초점, 예매번호 칸의 모양, 화면 구조, 포스터 검사 도우미 | 에이전트 결정 |

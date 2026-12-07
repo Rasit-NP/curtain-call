@@ -24,17 +24,22 @@
 
 - `src/api/`: API 클라이언트. `fetch` 호출과 `EventSource`(좌석 알림, `seatEvents.ts`)는 여기서만 쓴다. 밖에서 쓰면 린트가 막는다.
 - `src/auth/`: 로그인 상태와 토큰·닉네임 저장, 로그인·회원가입 화면의 돌아갈 화면(`loginRedirect.ts`)
-- `src/pages/`: 라우트 단위 화면(로그인, 회원가입, 공연 목록, 작품 화면(회차 선택), 좌석 선택, 결제·예매 확인, 내 예매, 예매 상세). 회원가입 칸 검사 규칙은 `src/pages/signup/signupRules.ts`이고,
+- `src/pages/`: 라우트 단위 화면(로그인, 회원가입, 공연 목록, 작품 화면(회차 선택), 좌석 선택, 결제·예매 확인, 내 예매, 예매 상세, 직원 화면(회차 고르기, 입장 처리)). 회원가입 칸 검사 규칙은 `src/pages/signup/signupRules.ts`이고,
   닉네임 규칙(`isValidNickname`, `NICKNAME_HINT`)은 예매 상세의 선물 창(`src/pages/reservations/GiftDialog.tsx`)도 함께 쓴다(결정 0420)
   결제 화면(`src/pages/payment/`)은 결제 준비 → 결제창 → 돌아와서 승인이다(`docs/spec.md` 7.3, 결정 0590). 토스 결제창 SDK(npm `@tosspayments/tosspayments-sdk`)는 `tossCheckout.ts`에서만 쓰고
   준비 응답의 `gateway`가 `TOSS`일 때 동적 import한다. `FAKE`면 가짜 결제창(`FakeCheckoutDialog.tsx`)이고, 둘 다 같은 돌아올 주소(`/holds/{holdId}?payment=success|fail`, `checkoutReturn.ts`)로 돌아온다.
+  직원 화면(`src/pages/staff/`, `docs/spec.md` 7.14, R15)은 `/staff`(회차 고르기, `StaffPerformancesPage`)와 `/staff/performances/:performanceId`(입장 처리, `CheckInPage`)다.
+  둘 다 틀 `StaffScreen`(`StaffOnly.tsx`)이 저장한 staff를 보고, 직원이 아니면 본문을 그리지 않는다(요청 없음). 카메라는 `camera.ts`(뒤 카메라 열기·트랙 멈추기),
+  QR 코드 읽기는 `qrReader.ts`(npm `@zxing/browser`를 카메라를 켤 때 동적 import, 250ms마다 장면을 캔버스로 옮겨 풀고 한 번 넘기면 멈춤), 입장 코드·예매번호 칸의 모양은 `ticketInput.ts`다(결정 0720·0721·0723).
+  예매 상세의 입장 QR 코드는 npm `qrcode.react`의 `QRCodeSVG`로 그린다(이름 '입장 QR 코드', `role="img"`, 값은 글자로 두지 않는다, R14).
 - `src/components/`: 여러 화면에서 쓰는 컴포넌트. 라우터 밖 틀(`AppShell`, 시연 안내 배너)도 여기 있다.
   공통 컴포넌트는 `Button`(primary·secondary, md·lg), `TextField`(라벨·도움말·오류), `Poster`(포스터, 없거나 못 불러오면 기본 이미지)다(결정 0284). `Button`·`TextField`는 초점을 옮길 때 쓰는 `ref`를 받는다.
   `SeatMap`(무대·좌석 격자·범례, 좌석 요소는 화면이 그림)은 좌석 선택과 예매 상세의 '좌석 보기'가, `Dialog`(앱 안의 창)는 예매 상세의 확인 창·좌석 보기 창·선물 창과 결제 화면의 가짜 결제창이 쓴다(결정 0380·0382·0420·0590).
 - `src/styles/`: 디자인 토큰(`tokens.css`), 전역 기본 스타일(`global.css`), 대비 계산(`contrast.ts`)과 토큰 검사(`tokens.test.ts`)
 - `public/posters/`: 작품 포스터 SVG와 기본 이미지(`default.svg`). 빌드 결과 `/posters/...`에 그대로 나간다(결정 0286). 작품과 포스터 경로는 백엔드가 정하고,
   백엔드 `PosterFilesTest`와 `src/components/posterFiles.test.ts`가 파일이 있는지 본다(결정 0333).
-- `src/test/`: 테스트 설정, MSW 핸들러, 테스트 데이터 생성 함수, 흉내 EventSource(`eventSource.ts`), 좌석 선택 화면 테스트 도우미(`seatPage.ts`, 대기열 흉내 `queueServer`)
+- `src/test/`: 테스트 설정, MSW 핸들러, 테스트 데이터 생성 함수, 흉내 EventSource(`eventSource.ts`), 좌석 선택 화면 테스트 도우미(`seatPage.ts`, 대기열 흉내 `queueServer`),
+  흉내 카메라·흉내 QR 코드 읽기(`camera.ts`), 그린 QR 코드 svg를 zxing으로 푸는 `qrCode.ts`(결정 0721)
 - `Dockerfile`, `Caddyfile`, `scripts/check-image.sh`: 운영 웹 이미지와 그 확인 스크립트(아래 '운영 이미지')
 
 ## API 연동
@@ -58,10 +63,11 @@
 
 ## 인증 토큰
 
-- 로그인·가입 응답의 액세스 토큰과 닉네임은 `localStorage`에 함께 저장하고(`saveAccessToken`), `src/auth/` 밖에서는 직접 읽거나 쓰지 않는다.
-  토큰을 지우면(로그아웃, `AUTH_REQUIRED`) 닉네임도 지운다. 헤더는 `useAccessToken`·`useNickname`으로 읽는다.
+- 로그인·가입 응답의 액세스 토큰과 닉네임, 직원인지(로그인 응답의 `staff`가 `true`일 때만 저장)는 `localStorage`에 함께 저장하고(`saveAccessToken`), `src/auth/` 밖에서는 직접 읽거나 쓰지 않는다.
+  토큰을 지우면(로그아웃, `AUTH_REQUIRED`) 닉네임과 직원 표시도 지운다. 헤더는 `useAccessToken`·`useNickname`·`useStaff`로 읽는다.
+  직원이면 로그인 뒤 돌아갈 화면과 관계없이 `/staff`로 가고, 헤더는 '내 예매' 대신 '입장 처리'다. 좌석 선택 화면은 직원이면 줄을 서지 않고 '직원 계정으로는 예매할 수 없습니다.'만 보인다(`docs/spec.md` 7.1·7.2·7.8).
 - 인증이 필요한 API 요청에는 `Authorization: Bearer <토큰>`을 붙인다.
-- 좌석 선택, 결제, 내 예매, 예매 상세 화면은 로그인하지 않으면 로그인 화면으로 보낸다.
+- 좌석 선택, 결제, 내 예매, 예매 상세, 직원 화면은 로그인하지 않으면 로그인 화면으로 보낸다.
 
 ## 스타일
 
@@ -91,6 +97,7 @@
 - 공연 포스터는 공통 `Poster`에 공연 응답(공연 목록·작품 화면은 작품 응답)의 `posterUrl`을 넘겨 보여 준다. 여섯 화면(공연 목록, 작품 화면, 좌석 선택, 결제, 내 예매, 예매 상세) 모두 옆(예매 상세는 흐린 포스터 위 티켓 카드)에 제목이 글자로 있어 `alt=""`(꾸밈 그림)다(결정 0300).
   작품 화면의 포스터는 포스터 줄의 링크(이름 = 작품 제목) 안에 있어 역시 꾸밈 그림이다(결정 0351). 테스트는 지금 작품의 포스터를 그 링크 안에서 찾는다.
   꾸밈 그림은 역할이 `presentation`이라, 테스트는 `src/test/poster.ts`의 `posterIn`·`expectDecorativePoster`로 찾는다.
+  예매 상세에는 이름 있는 그림(입장 QR 코드 svg)이 있어, `expectDecorativePoster`는 img 역할인 `<img>`가 없는지만 본다(결정 0723).
 - 데이터를 불러오는 화면은 로딩, 빈 목록, 오류 상태를 모두 보여 준다.
 - 예매 상세(`docs/spec.md` 7.12): 티켓 카드는 이름이 공연 제목인 `article`이다. '예매 취소'·'선물하기'를 누를 수 있는지는 응답의 `cancellation`·`giftedBy`(와 취소·선물 응답 409)로만 정하고
   기기 시계로 판단하지 않는다(R9, R10). 버튼 아래 안내(`role="alert"`)는 상자 하나에 줄마다 쌓는다(현장 취소 → 다시 선물 → 마지막 응답 문구, `CLOSED`는 한 줄, 결정 0420).
@@ -135,6 +142,9 @@
 - 좌석 알림은 흉내 EventSource(`src/test/eventSource.ts`, `setup.ts`가 전역으로 둔다)로 본다. 연결은 저절로 열리지 않고 테스트가 `open()`·`emit()`·`fail()`로 서버 쪽 일을 일으킨다.
   테스트가 끝날 때 닫히지 않은 연결이 있으면 실패한다. 시간 경계(끊김 안내 5초, 다시 연결 간격)는 `vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })`와
   `act(() => vi.advanceTimersByTimeAsync(ms))`로 보고, 그동안은 user-event 대신 `fireEvent`를 쓴다(React Testing Library의 `setTimeout(0)` 대기가 멈춘다, 결정 0461).
+- 직원 화면의 카메라와 QR 코드 읽기는 흉내(`src/test/camera.ts`)로 본다. `setup.ts`가 테스트마다 흉내 카메라(`navigator.mediaDevices.getUserMedia`)를 허용으로 두고,
+  입장 처리 화면 테스트는 `vi.mock('./qrReader', …fakeQrReaderModule)`로 읽기를 바꾼다. `camera.setMode('deny'|'none'|'unsupported')`, `camera.hold()`, `camera.show(text)`(읽는 중인 읽기에만 넘김)로 상황을 만든다.
+  테스트가 끝날 때 켜진 트랙이나 멈추지 않은 읽기가 남으면 `lifecycle.ts`가 실패로 만든다. 티켓의 QR 코드는 `decodeQrSvg`로 풀어 entryCode와 비교한다(결정 0721).
 - 좌석 선택 화면으로 가는 테스트는 대기열 핸들러가 있어야 한다(없으면 '핸들러 없는 요청'으로 실패한다). 좌석 선택·작품·결제 화면 테스트 파일은 `beforeEach`에서 바로 입장(`queueServer()`·`queueHandlers()`)으로 두고,
   대기열을 보는 테스트(`SeatSelectPage.queue.test.tsx`)가 응답을 다시 정한다. 3초 순서 확인은 위의 가짜 타이머로 본다.
 - 화면을 옮긴 뒤에는 라우터 위치(`router.state.location`)만 기다리지 말고, 옮겨 간 화면의 요소(제목·안내 문구)가 그려질 때까지 `findBy…`로 기다린 뒤 확인하거나 조작한다.
