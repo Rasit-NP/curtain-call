@@ -200,6 +200,10 @@ export interface ReservationDetail {
   giftedBy: string | null;
   /** 이 예매의 결제가 나눠 선물할 수 있는 결제면 true(spec 5, R10) */
   splittable: boolean;
+  /** 입장 QR 코드에 담는 입장 코드(R14). 나누거나 통째로 선물하면 바뀐다. */
+  entryCode: string;
+  /** 입장 처리한 시각이거나 null(R15) */
+  checkedInAt: string | null;
 }
 
 /** account의 예매 상세 API(spec 6.14). 화면이 보여 준 예매번호·금액·배치도를 실제 서버의 값과 맞춰 볼 때 쓴다. */
@@ -210,6 +214,49 @@ export async function getReservationDetail(
 ): Promise<ReservationDetail> {
   const token = await logIn(request, account);
   return getJson<ReservationDetail>(request, `/api/reservations/${reservationId}`, token);
+}
+
+/**
+ * account가 예매의 좌석(seatIds)을 받는 사람에게 선물한다(spec 6.15). 204여야 한다. 좌석이 예매의 일부면 나눠 선물이다(R10).
+ * 화면으로 선물하는 것이 시나리오가 아닌 테스트의 준비에 쓴다(예: 시나리오 16의 예전 QR 코드).
+ */
+export async function giftSeats(
+  request: APIRequestContext,
+  account: Account,
+  reservationId: number,
+  recipientNickname: string,
+  seatIds: number[],
+): Promise<void> {
+  const token = await logIn(request, account);
+  const response = await request.post(`/api/reservations/${reservationId}/gift`, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { recipientNickname, seatIds },
+  });
+  expect(response.status(), `${account.username}의 POST /api/reservations/${reservationId}/gift`).toBe(204);
+}
+
+/** account가 예매를 취소한다(spec 6.13). 204여야 한다. 화면으로 취소하는 것이 시나리오가 아닌 테스트의 준비에 쓴다. */
+export async function cancelReservation(request: APIRequestContext, account: Account, reservationId: number): Promise<void> {
+  const token = await logIn(request, account);
+  const response = await request.post(`/api/reservations/${reservationId}/cancel`, { headers: { Authorization: `Bearer ${token}` } });
+  expect(response.status(), `${account.username}의 POST /api/reservations/${reservationId}/cancel`).toBe(204);
+}
+
+/**
+ * 작품 목록 API에서 회차 performanceId를 찾아 화면에서 고를 위치(작품 제목, 날짜 위치, 시간 위치)와 빈 좌석을 준다.
+ * 시험 회차(spec 6.9)처럼 id를 아는 회차를 화면으로 고를 때 쓴다(`choosePerformance`).
+ */
+export async function locatePerformance(request: APIRequestContext, performanceId: number): Promise<ChosenPerformance> {
+  const works = await listWorks(request);
+  for (const work of works) {
+    for (const [dateIndex, day] of performanceDays(work).entries()) {
+      const timeIndex = day.findIndex((performance) => performance.id === performanceId);
+      if (timeIndex === -1) continue;
+      const availableSeats = await availableSeatsOf(request, performanceId);
+      return { id: performanceId, title: work.title, dateIndex, timeIndex, price: day[timeIndex].price, availableSeats };
+    }
+  }
+  throw new Error(`작품 목록 API에 회차 ${performanceId}가 없다(작품 ${works.length}개)`);
 }
 
 /** 내 예매 목록(spec 6.8 MyReservation) 중 테스트가 보는 항목 */
