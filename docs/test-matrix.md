@@ -590,6 +590,7 @@ E2E 행(#92)은 실제 서버가 준 409를 화면이 그 칸 아래에 보여 �
 | 실패 | R10: 받는 분 닉네임이 규칙에 맞는 닉네임의 직원 계정이면 없는 회원과 같이 404 RECIPIENT_NOT_FOUND이고(대소문자·NFC가 달라도) 예매는 그대로다. 시연용 직원의 닉네임('입장 직원')은 400 INVALID_INPUT이다(결정 0701의 1번, 0702의 8번, #173) | 백엔드 통합 | 작성(`backend/src/test/java/com/curtaincall/checkin/CheckedInReservationApiTest.java`) |
 | 실패 | R10: 같은 예매에 선물과 입장 처리가 동시에 오면 하나만 된다. 선물이 먼저면 선물 전 입장 코드의 입장 처리는 409 TICKET_REPLACED, 입장 처리가 먼저면 선물은 409 RESERVATION_CHECKED_IN이다(통째·나눠 선물 각각, 결정 0703의 4번, #173) | 백엔드 통합(동시성) | 작성(`backend/src/test/java/com/curtaincall/checkin/CheckInConcurrencyTest.java`) |
 | 실패 | R10: 선물 창의 선물이 409 RESERVATION_CHECKED_IN이면 창을 닫고 상세를 다시 불러와 입장한 예매로 보인다(spec 7.12, #173) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
+| 실패 | R10: 선물 거절(좌석이 바뀜, 나눌 수 없음) 뒤 다시 불러온 예매가 입장한 예매면 선물 창을 닫고 입장한 예매 안내 하나와 막힌 두 버튼을 보인다(결정 0725의 7번, 리뷰 지적, #176) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
 | 정상 | R10: 입장한 예매(checkedInAt 있음)의 상세는 시작 전이어도 '예매 취소'·'선물하기'를 누를 수 없고 안내가 '입장한 예매는 취소하거나 선물할 수 없습니다.' 하나다(시작한 공연이어도 이 안내, spec 7.12, #173) | 프론트 | 작성(`frontend/src/pages/reservations/ReservationDetailPage.test.tsx`) |
 
 - 좌석 골라 선물하기(#164): 위 나눠 선물 행을 미작성으로 더했다(spec 2.1~2.4, 6.15, 7.12, [결정 0665](decisions/0665-gift-seats-test-matrix-and-docs.md)).
@@ -804,7 +805,9 @@ E2E 행(#92)은 실제 서버가 준 409를 화면이 그 칸 아래에 보여 �
 | 실패 | R15: CHECK_IN_CLOSED와 회차의 404는 문구와 '회차 바꾸기'를 보이고, 400·500·응답 없음은 그 문구를 보인다 | 프론트 | 작성(`frontend/src/pages/staff/CheckInPage.test.tsx`) |
 | 정상 | R15: 카메라가 읽은 값이 입장 코드 모양이면 entryCode로 보내고, 아니면 요청 없이 '확인할 수 없는 표입니다.'를 보인다. 결과가 떠 있는 동안 읽지 않고 '다음 표 찍기'를 누르면 다시 읽는다 | 프론트 | 작성(`frontend/src/pages/staff/CheckInPage.test.tsx`, `frontend/src/pages/staff/qrReader.test.ts`, `frontend/src/pages/staff/ticketInput.test.ts`) |
 | 실패 | R15: 카메라를 거절했거나 열 수 없으면 '카메라를 쓸 수 없습니다. …'를 보이고 예매번호 칸은 그대로 쓸 수 있다 | 프론트 | 작성(`frontend/src/pages/staff/CheckInPage.test.tsx`) |
+| 실패 | R15: 켜 둔 카메라가 저절로 끊기면(트랙 ended) 읽기를 멈추고 카메라를 쓸 수 없다는 안내와 '카메라 켜기'를 보이며, 직원이 끈 뒤에는 안내가 없다. 안내는 처음부터 있던 빈 알림 영역에 넣는다(결정 0724의 3번, 0725의 4번, #176) | 프론트 | 작성(`frontend/src/pages/staff/CheckInPage.test.tsx`) |
 | 정상 | R15: 예매번호 칸은 숫자만 쳐도 4·8·12자리 뒤에 하이픈을 넣고(친 하이픈도 받음), 16자리가 되면 '확인'(Enter 포함)을 누를 수 있으며 reservationNumber로 보낸다. 요청 중에는 '확인'을 누를 수 없다 | 프론트 | 작성(`frontend/src/pages/staff/CheckInPage.test.tsx`, `frontend/src/pages/staff/ticketInput.test.ts`) |
+| 정상 | R15: 예매번호로 보낸 결과가 입장 완료면 칸을 비워 다음 번호를 바로 보내고(같은 번호를 다시 보내지 않음), 거절·그 밖의 오류면 번호를 남긴 채 전체 선택한다. 요청 중에 고쳐 치기 시작한 글자는 건드리지 않고, 카메라 결과는 칸을 건드리지 않는다(결정 0724의 1번, 리뷰 지적, #176) | 프론트 | 작성(`frontend/src/pages/staff/CheckInPage.test.tsx`) |
 | 정상 | R15: 회차 고르기는 API 순서대로 '{제목} · {HH:mm} · {장소}' 버튼을 두고 없으면 '오늘 입장할 회차가 없습니다.'를 보이며, 고른 회차가 목록에 없으면 NOT_FOUND 문구와 '회차 바꾸기'만 보인다 | 프론트 | 작성(`frontend/src/pages/staff/StaffPerformancesPage.test.tsx`, `frontend/src/pages/staff/CheckInPage.test.tsx`) |
 | 정상 | R15: 관객이 입장 처리 시험 회차(6.9, 자정 근처면 기다림)를 예매하고 예매 상세의 QR 코드를 보인 뒤, 직원이 로그인해 그 회차를 고르고 입장 처리하면 '입장 완료', 같은 표를 다시 하면 '이미 입장한 표입니다', 관객 상세는 입장 완료와 막힌 버튼을 보인다(시나리오 16) | E2E | 미작성 |
 
@@ -823,6 +826,8 @@ E2E 행(#92)은 실제 서버가 준 409를 화면이 그 칸 아래에 보여 �
   - 입장 코드 모양 검사를 뺌: 직원 화면 테스트 7개가 실패. 요청 중에도 '다음 표 찍기'를 누를 수 있게 함: 1개가 실패.
   - 입장한 예매에도 QR 코드를 그림: `ReservationDetailPage.test.tsx` 5개, 입장한 예매도 취소할 수 있게 함: 4개, 선물할 수 있게 함: 4개가 실패.
   - 직원도 좌석 선택 화면에서 줄을 섬: `SeatSelectPage.staff.test.tsx` 2개가 실패.
+  - 리뷰 뒤 고친 것(#176): 입장 완료 뒤 칸을 비우지 않음 1개, 거절 뒤 전체 선택하지 않음 2개, 카메라 끊김(ended)을 듣지 않음 1개, 안내를 글과 함께 새 알림 영역으로 붙임 1개,
+    입장한 예매에도 선물 창을 둠 2개(`ReservationDetailPage.test.tsx`), 캔버스 컨텍스트를 자주 읽는 용도로 만들지 않음·매번 크기를 넣음 각 1개(`qrReader.test.ts`)가 실패.
 
 ## 규칙 밖 명세 동작
 

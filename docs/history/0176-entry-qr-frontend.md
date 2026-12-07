@@ -3,7 +3,7 @@
 - 기간: 2026-12-07 ~
 - Issue: [#176](https://github.com/Rasit-NP/curtain-call/issues/176)
 - 관련 결정: 명세 [0700](../decisions/0700-entry-qr-check-in-adopted.md)·[0701](../decisions/0701-check-in-follow-up-adopted.md)(채택), [0704](../decisions/0704-check-in-api-and-screen-details.md),
-  이 Issue의 [0720](../decisions/0720-qr-libraries.md), [0721](../decisions/0721-camera-qr-test-design.md), [0722](../decisions/0722-staff-screen-gaps-adopted.md)(채택), [0723](../decisions/0723-staff-screen-implementation-details.md)
+  이 Issue의 [0720](../decisions/0720-qr-libraries.md), [0721](../decisions/0721-camera-qr-test-design.md), [0722](../decisions/0722-staff-screen-gaps-adopted.md)(채택), [0723](../decisions/0723-staff-screen-implementation-details.md)(대체됨), [0724](../decisions/0724-check-in-review-answers-adopted.md)(채택), [0725](../decisions/0725-staff-screen-implementation-details-v2.md)
 
 ## 배경
 
@@ -41,3 +41,22 @@
 11. **전체 검증**: 첫 `./scripts/verify.sh`가 `backend-unit` 실패로 끝났지만 실패한 테스트 결과는 없었다. 로그에 Gradle 실행 두 개가 섞여 있었다.
     턴을 끝낼 때 Stop 훅의 `verify.sh quick`이 같은 워크트리에서 동시에 돌아 같은 빌드 폴더와 로그를 두고 부딪힌 것으로 보았다(이 브랜치는 백엔드를 바꾸지 않았다).
     `verify.sh quick`을 혼자 돌려 통과를 확인한 뒤, 턴을 끝내지 않고 전체 검증을 다시 돌려 모두 통과했다(하네스, 백엔드, 프론트엔드, E2E, 부하 검사).
+12. **리뷰 1차**(메인 세션, `/code-review medium`, head `d99a7e6`): 병합 전에 고칠 결함 1개, 작은 지적 4개, 사람에게 물을 것 셋.
+    - 결함: 예매번호로 확인한 뒤 칸에 보낸 번호가 남아 다음 번호를 칠 수 없고, Enter가 같은 번호를 다시 보내 방금 뜬 '입장 완료'가 '이미 입장'으로 바뀌었다.
+      0723의 3번(초점을 칸에 둠)을 정할 때 칸의 값까지 따라가 보지 않았다. 테스트도 초점만 보고 다음 번호를 치는 흐름을 보지 않았다.
+    - 물은 셋(결정 [0724](../decisions/0724-check-in-review-answers-adopted.md), 사람이 모두 추천을 고름):
+      - 결과 뒤 칸: 성공은 비우고 그 밖은 남기고 전체 선택
+      - 그 밖의 오류: 회색 문구만(지금 그대로)
+      - 카메라가 끊기면: 안내와 '카메라 켜기'
+    - 작은 지적:
+      - 선물 거절 뒤 다시 불러온 예매가 입장한 예매면 선물 창이 남음
+      - QR 읽기 캔버스를 매번 다시 잡고 자주 읽는 용도로 만들지 않음
+      - 카메라 안내의 live 영역을 글과 함께 새로 붙임
+      - 다른 회차 덧붙임을 검사하지 않은 값까지 회차 타입으로 돌려줌
+13. **리뷰 고침**: 지적마다 실패하는 테스트를 먼저 쓰고(새 테스트 10개가 실패) 고쳤다.
+    - 0723은 고치지 않고 [0725](../decisions/0725-staff-screen-implementation-details-v2.md)로 대신했다(바뀐 초점과 리뷰 뒤 세부).
+    - 다른 회차 덧붙임의 반환 타입을 좁혀 `staff.test.ts`의 기대값 하나가 회차 전체에서 일시·장소만으로 바뀌었다. 함수 계약이 바뀐 것이다.
+    - 예전 테스트 하나는 같은 번호를 Enter로 다시 보내는 준비 단계에 기대고 있어, 다음 번호를 쳐 보내게 준비만 바꿨다(기대는 그대로).
+    - 선물 창 닫기를 effect의 setState로 했다가 린트(effect 안 setState 금지)에 걸려, 창을 열어 둘지의 계산에 '입장한 예매가 아님'을 더하는 것으로 바꿨다.
+    - 스스로 점검하다 찾은 것: 요청 중에 칸을 고쳐 치기 시작했는데 입장 완료가 오면 친 글자가 지워졌다. 칸이 보낸 번호 그대로일 때만 비우거나 선택하게 고치고 테스트 2개를 더했다.
+    - 고친 것마다 처리를 빼면 새 테스트가 실패하는 것을 확인했다(대응표 R15 절).

@@ -1,6 +1,6 @@
 # 0723. 직원 화면과 입장 QR 코드의 구현 세부: 회차는 링크, 그 밖의 오류는 문구만, 초점, 예매번호 칸의 모양, 화면 구조, 포스터 검사 도우미
 
-- 상태: 에이전트 결정
+- 상태: 대체됨(→0725)
 - 날짜: 2026-12-07
 - 결정한 사람: 에이전트(Issue #176 세션)
 - 관련: Issue [#176](https://github.com/Rasit-NP/curtain-call/issues/176), 결정 [0700](0700-entry-qr-check-in-adopted.md), [0704](0704-check-in-api-and-screen-details.md), [0721](0721-camera-qr-test-design.md), [0722](0722-staff-screen-gaps-adopted.md), spec 7.12·7.14
