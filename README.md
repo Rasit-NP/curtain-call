@@ -440,7 +440,7 @@ feature 브랜치 ──PR(CI verify)──▶ develop ──push(CD verify → 
 
 릴리스 4 전 스테이징 휴대폰 확인에서, 직원 화면의 '다음 표 찍기'를 누르면 휴대폰 키패드가 떠 카메라 화면을 가리는 불편이 나왔습니다(사람이 Android · Chrome에서 발견).
 작은 프론트엔드 수정이지만 같은 흐름으로 처리했습니다: Issue [#181](https://github.com/Rasit-NP/curtain-call/issues/181) → 워크트리 세션 → 고치기 전 코드에서 실패하는 단위 테스트 5개와 E2E 시나리오 16의 초점 확인 →
-구현 → `verify.sh` 전체 → 메인 세션 리뷰 → PR [#182](https://github.com/Rasit-NP/curtain-call/pull/182) → CI → 사람 병합 → 스테이징 자동 배포. 휴대폰으로 다시 확인할 두 가지(카메라를 켠 채 '다음 표 찍기'를 누르면 키패드가 뜨지 않음, 끈 채 누르면 예매번호 칸에 키패드가 뜸)는 사람이 할 일로 남겼습니다([진행 기록 0181](docs/history/0181-check-in-next-ticket-focus.md)).
+구현 → `verify.sh` 전체 → 메인 세션 리뷰 → PR [#182](https://github.com/Rasit-NP/curtain-call/pull/182) → CI → 사람 병합 → 스테이징 자동 배포 → 사람이 휴대폰으로 다시 확인해 정상(카메라를 켠 채 '다음 표 찍기'를 누르면 키패드가 뜨지 않고, 끈 채 누르면 예매번호 칸에 키패드가 뜸)([진행 기록 0181](docs/history/0181-check-in-next-ticket-focus.md)).
 
 ### 측정 결과
 
