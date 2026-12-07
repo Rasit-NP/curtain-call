@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { OTHER_USER, QUEUE_FANS, USER, type NewAccount } from './support/accounts';
+import { OTHER_USER, QUEUE_FANS, STAFF, USER, type NewAccount } from './support/accounts';
 import {
   findCrowdedPerformance,
   getReservationDetail,
@@ -18,6 +18,7 @@ import {
   appDialog,
   approveFakeCheckout,
   dateButtons,
+  escapeRegExp,
   logIn,
   logOut,
   screenRegion,
@@ -28,6 +29,8 @@ import {
   timeLinks,
   workStrip,
 } from './support/ui';
+import { captureQr, clearCamera, installFakeCamera, showOnCamera } from './support/camera';
+import { checkInTrialPerformance, koreaTime, REJECTION } from './support/checkIn';
 
 // 시나리오 5(대응표 'E2E 시나리오 대응'): 휴대폰 폭(360px)의 반응형(Issue #84, 결정 0281·0285)
 
@@ -674,4 +677,112 @@ test("R12: 360px 폭: 대기 표시('내 앞에 1명'·'다음 차례입니다')
       expect(await clippedByAncestor(line), `${label}: 잘린 줄 '${text}'`).toBeNull();
     }
   }
+});
+
+/** 360px 직원 화면에서 회차 고르기의 긴 줄을 재려고 회차 목록 응답에 더하는 회차의 제목·장소(결정 0732). 실제 데이터에는 이만큼 긴 이름이 없다. */
+const LONG_TITLE = '아주 긴 제목의 작품이 회차 고르기 화면에서 줄을 바꾸는지 보는 시험 공연';
+const LONG_VENUE = '대학로 아주 긴 이름의 소극장 지하 이층 커튼홀';
+
+test("R15: 360px 폭: 예매 상세의 입장 QR 코드 카드, 직원 화면의 회차 고르기(긴 제목·장소)와 입장 처리(카메라를 켠 상태, 긴 '다른 회차' 거절, 회차 문제 거절의 '회차 바꾸기')에 가로 스크롤이 없다(Issue #179)", async ({
+  page,
+  request,
+}) => {
+  // 표는 이름이 가장 긴 공연장의 내일 이후 회차로 만든다('다른 회차의 표입니다 (일시 · 장소)'가 가장 길게). 시험 회차를 만들기 전에 찾는다.
+  const performances = await listPerformances(request);
+  const ticketPerformance = performances
+    .filter((performance) => performance.availableSeats.length >= 2)
+    .reduce((longest, performance) => (performance.venue.length > longest.venue.length ? performance : longest));
+  const seats = ticketPerformance.availableSeats.slice(0, 2);
+  const reservationId = await reserveSeats(request, USER, ticketPerformance.id, seats.map((seat) => seat.id));
+  const trial = await checkInTrialPerformance(request);
+  expect(ticketPerformance.id, '표의 회차는 시험 회차가 아님').not.toBe(trial.id);
+  const detail = await getReservationDetail(request, USER, reservationId);
+  await installFakeCamera(page.context());
+
+  // 관객: 예매 상세의 입장 QR 코드 카드(티켓 카드의 절취선 아래, spec 7.12)
+  await logIn(page, USER);
+  await page.goto(`/reservations/${reservationId}`);
+  const ticket = screenRegion(page, '예매 상세').getByRole('article', { name: detail.performance.title, exact: true });
+  const qrCode = ticket.getByRole('img', { name: '입장 QR 코드', exact: true });
+  const qrGuide = ticket.getByText('입장할 때 직원에게 이 QR 코드를 보여 주세요.', { exact: true });
+  await expect(qrCode).toBeVisible();
+  await expect(qrGuide).toBeVisible();
+  await expectNoHorizontalScroll(page, '예매 상세(입장 QR 코드)');
+  expect(await overflowing(ticket), '예매 상세: 화면 폭을 넘거나 글자가 넘친 티켓 카드').toEqual([]);
+  for (const [label, part] of [['QR 코드', qrCode], ['QR 코드 안내', qrGuide]] as const) {
+    expect(await outsideScreen(part), `예매 상세: 화면 폭을 넘은 ${label}`).toBeNull();
+    expect(await clippedByAncestor(part), `예매 상세: 잘린 ${label}`).toBeNull();
+  }
+  expect(await overflowing(qrGuide), '예매 상세: 글자가 넘친 QR 코드 안내').toEqual([]);
+  const qr = await captureQr(qrCode);
+  await logOut(page);
+
+  // 직원: 회차 고르기. 실제 회차 목록 응답에 긴 제목·장소의 회차 하나를 더해 긴 줄을 잰다(누르지 않는다).
+  await page.route('**/api/staff/performances', async (route) => {
+    const response = await route.fetch();
+    const listed = (await response.json()) as { id: number }[];
+    await route.fulfill({ response, json: [...listed, { ...trial, id: trial.id + 1_000_000, title: LONG_TITLE, venue: LONG_VENUE }] });
+  });
+  await logIn(page, STAFF);
+  await expect(page).toHaveURL(/\/staff$/);
+  const staffScreen = screenRegion(page, '입장 처리');
+  const choices = staffScreen.getByRole('link');
+  await expect(choices.filter({ hasText: LONG_TITLE })).toBeVisible();
+  await expect(choices.filter({ hasText: trial.title })).not.toHaveCount(0);
+  await expectNoHorizontalScroll(page, '회차 고르기');
+  expect(await overflowing(choices), '회차 고르기: 화면 폭을 넘거나 글자가 넘친 회차 링크').toEqual([]);
+  await page.unroute('**/api/staff/performances');
+
+  // 입장 처리: 카메라를 켠 상태
+  await choices.filter({ hasText: `${trial.title} · ${koreaTime(trial.startsAt)} · ${trial.venue}` }).click();
+  await expect(page).toHaveURL(new RegExp(`/staff/performances/${trial.id}$`));
+  await staffScreen.getByRole('button', { name: '카메라 켜기', exact: true }).click();
+  const video = staffScreen.getByLabel('카메라 화면', { exact: true });
+  const cameraOff = staffScreen.getByRole('button', { name: '카메라 끄기', exact: true });
+  await expect(video).toBeVisible();
+  await expect(cameraOff).toBeVisible();
+  // 영상이 실제로 흐르는 상태(첫 장면이 그려짐)를 잰다.
+  await expect.poll(() => video.evaluate((element) => (element as HTMLVideoElement).videoWidth), { message: '카메라 영상의 폭' }).toBeGreaterThan(0);
+  const cameraParts = [video, cameraOff, staffScreen.getByRole('textbox', { name: '예매번호' })];
+  const expectCheckInScreen = async (label: string, parts: Locator[]) => {
+    await expectNoHorizontalScroll(page, label);
+    for (const part of [...cameraParts, ...parts]) {
+      expect(await outsideScreen(part), `${label}: 화면 폭을 넘은 요소`).toBeNull();
+      expect(await overflowing(part), `${label}: 글자가 넘친 요소`).toEqual([]);
+    }
+  };
+  await expectCheckInScreen('입장 처리(카메라 켬)', []);
+
+  // 긴 '다른 회차' 거절: 카메라로 관객의 QR 코드를 읽는다(표는 다른 회차).
+  await showOnCamera(page, qr);
+  const rejected = staffScreen.getByRole('alert');
+  const wrongPerformance = rejected.getByText(new RegExp(`^다른 회차의 표입니다 \\(.+ · ${escapeRegExp(ticketPerformance.venue)}\\)$`));
+  await expect(wrongPerformance).toBeVisible();
+  const nextButton = staffScreen.getByRole('button', { name: '다음 표 찍기', exact: true });
+  await expect(video).toBeVisible();
+  await expectCheckInScreen("입장 처리('다른 회차' 거절)", [rejected, nextButton]);
+  expect(await clippedByAncestor(wrongPerformance), "입장 처리: 잘린 '다른 회차' 문구").toBeNull();
+
+  // 회차 문제 거절: 실제 데이터로는 화면이 연 오늘 회차가 '입장 시간이 아님'이 될 수 없어, 이 요청만 그 응답(spec 6.18)으로 바꾼다.
+  await clearCamera(page);
+  await nextButton.click();
+  await expect(rejected).toHaveCount(0);
+  await page.route('**/api/staff/performances/*/check-ins', (route) =>
+    route.fulfill({
+      status: 409,
+      contentType: 'application/problem+json',
+      json: { status: 409, code: 'CHECK_IN_CLOSED', detail: '이 회차는 입장 시간이 아닙니다.' },
+    }),
+  );
+  const numberField = staffScreen.getByRole('textbox', { name: '예매번호' });
+  await numberField.fill(detail.reservationNumber.replaceAll('-', ''));
+  await expect(numberField).toHaveValue(detail.reservationNumber);
+  await staffScreen.getByRole('button', { name: '확인', exact: true }).click();
+  await expect(rejected.getByText(REJECTION.checkInClosed, { exact: true })).toBeVisible();
+  const changeLinks = staffScreen.getByRole('link', { name: '회차 바꾸기', exact: true });
+  await expect(changeLinks).toHaveCount(2);
+  await expect(nextButton).toHaveCount(0);
+  await expect(video).toBeVisible();
+  await expectCheckInScreen("입장 처리(회차 문제 거절의 '회차 바꾸기')", [rejected, changeLinks.last()]);
+  await page.unroute('**/api/staff/performances/*/check-ins');
 });

@@ -26,3 +26,8 @@ export const QUEUE_FANS: NewAccount[] = [
   { username: 'queue-fan1', password: 'queue-pass1', nickname: '줄선관객하나' },
   { username: 'queue-fan2', password: 'queue-pass2', nickname: '줄선관객둘' },
 ];
+
+/**
+ * 직원 시드 계정(backend db/seed/V1008__seed_staff.sql, 모든 공연장의 입장 처리, 시나리오 5·16). 로그인하면 직원 화면(/staff)으로 간다(spec 7.1·7.14).
+ */
+export const STAFF: Account = { username: 'staff.demo', password: 'staff1234' };

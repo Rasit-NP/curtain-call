@@ -145,7 +145,7 @@ export async function expectSeatCount(time: Locator, remainingSeats: number, tot
   await expect(time).toHaveAccessibleName(new RegExp(` ${escapeRegExp(label)}( |$)`));
 }
 
-function escapeRegExp(text: string): string {
+export function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
