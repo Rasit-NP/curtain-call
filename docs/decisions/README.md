@@ -148,7 +148,7 @@
 | [0235](0235-seed-with-performance-generation.md) | local·e2e 시드는 시드 파일과 공연 주기 생성을 합친 것이다. E2E 초기화도 시드 파일 뒤에 생성기를 부르고, 고정 일시 시드 파일은 그대로 둔다 | 에이전트 결정 |
 | [0236](0236-pit-targets-r7.md) | 뮤테이션 측정 대상(개정): R1~R7을 판정하거나 규칙의 오류 코드를 내는 17개 클래스. R7의 Performance와 PerformanceQueryService를 더하고 기준 93%는 그대로 | 대체됨(→0274) |
 | [0240](0240-deploy-pipeline-adopted.md) | 배포 파이프라인 정책: verify를 통과한 main 커밋만 Lightsail VM 한 대에 Docker Compose(Caddy)로 배포하고 배포 뒤 상태 확인. 서버·도메인·GitHub 비밀값은 사람이 준비 | 채택 |
-| [0241](0241-deploy-downtime-allowed.md) | 배포 중 끊김: 우선 컨테이너를 바꾸는 동안의 짧은 끊김을 허용하고, 이후 무중단 배포로 전환한다 | 채택 |
+| [0241](0241-deploy-downtime-allowed.md) | 배포 중 끊김: 우선 컨테이너를 바꾸는 동안의 짧은 끊김을 허용하고, 이후 무중단 배포로 전환한다 | 대체됨(→0760) |
 | [0242](0242-image-transfer-over-ssh.md) | 이미지 전달: 보관소 없이 Actions에서 만든 이미지를 SSH로 서버에 보낸다(docker save/load). 워크플로 토큰은 contents: read 그대로 | 에이전트 결정 |
 | [0243](0243-deploy-server-access.md) | 서버 접속 보안: 키 로그인만, 배포 전용 사용자 deploy와 restrict 키, 비밀값은 main 전용 production 환경, 호스트 키 고정, DB 비밀번호·JWT 키는 서버 안에서 만듦 | 에이전트 결정 |
 | [0244](0244-deploy-pipeline-impl.md) | 배포 구현: CI의 deploy 잡이 deploy/deploy.sh를 부르고, 태그는 폴더 트리 해시, 서버는 :live 태그와 compose up --wait, 실패하면 직전 배포로 되돌림 | 대체됨(→0261) |
@@ -348,3 +348,6 @@
 | [0741](0741-readme-screenshots-roadmap-3.md) | README 스크린샷(로드맵 3): 데스크톱 6장(작품·대기 표시·좌석 선택·티켓 QR 코드·나눠 선물 창·직원 입장 완료)과 휴대폰 2장(티켓 QR 코드·직원 거절), e2e 프로필의 시험 회차와 빈 포트에서 Playwright로(0511 대체) | 에이전트 결정 |
 | [0750](0750-daily-2355-show-adopted.md) | 매일 23:55 회차: 모든 공연장에 주말 포함 매일 23:55 회차(평일 19:30·23:55, 주말 15:00·23:55), 오늘 회차는 그대로 만들지 않음(반영한 다음 날부터), 로드맵 3 밖, 규칙은 그대로 | 채택 |
 | [0751](0751-daily-2355-show-impl.md) | 매일 23:55 회차의 구현과 점검: 같은 공연장의 두 회차는 같은 작품·가격, 일정은 시작 시각순, 직원 화면은 코드를 바꾸지 않고 백엔드 통합·프론트·E2E 360px(회차 목록 응답에 같은 날 회차 8개)로 점검 | 에이전트 결정 |
+| [0760](0760-no-zero-downtime-roadmap-3-adopted.md) | 무중단 배포: 로드맵 3에서 하지 않는다. 배포 중 짧은 끊김을 허용하는 것은 그대로, 백엔드 한 대(0241 대체) | 채택 |
+| [0761](0761-readme-results-refresh.md) | README 검증 결과 최신화: 'README를 고칠 때'의 커밋·실행·날짜로 CI 결과(develop CD, 릴리스 5)·커버리지를 다시 적고, 로드맵 절에 #184·#186·#188·#190, 뮤테이션은 대상 클래스가 그대로라 다시 재지 않음 | 에이전트 결정 |
+| [0770](0770-wait-for-final-screen-in-frontend-tests.md) | 프론트엔드 테스트는 effect가 만드는 상태(초점·전체 선택)를 그 상태가 될 때까지 기다리고, 기다리는 조건은 최종 화면에서만 참이게 씀. 간헐 실패는 React Scheduler를 늦춰 확정 재현하고 전체를 훑음 | 에이전트 결정 |

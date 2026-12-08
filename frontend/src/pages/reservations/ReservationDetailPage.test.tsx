@@ -600,7 +600,7 @@ describe('예매 상세 화면: 취소 응답별 처리', () => {
     expect(screen.queryByText(MESSAGE.PERFORMANCE_STARTED)).not.toBeInTheDocument();
     expect(seatViewButton()).toBeEnabled();
     // 누를 수 없게 된 '예매 취소' 대신 안내 문구로 초점을 옮긴다.
-    expect(page().getByRole('alert')).toHaveFocus();
+    await waitFor(() => expect(page().getByRole('alert')).toHaveFocus());
     expect(requests).toHaveLength(1);
   });
 
@@ -617,7 +617,7 @@ describe('예매 상세 화면: 취소 응답별 처리', () => {
     expect(seatViewButton()).toBeEnabled();
     expect(giftButton()).toBeEnabled();
     // 누를 수 없게 된 '예매 취소' 대신 안내 문구로 초점을 옮긴다.
-    expect(page().getByRole('alert')).toHaveFocus();
+    await waitFor(() => expect(page().getByRole('alert')).toHaveFocus());
     expect(requests).toHaveLength(1);
   });
 
@@ -632,7 +632,7 @@ describe('예매 상세 화면: 취소 응답별 처리', () => {
     expect(await page().findByRole('alert')).toHaveTextContent(MESSAGE.REFUND_FAILED);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(cancelButton()).toBeEnabled();
-    expect(cancelButton()).toHaveFocus();
+    await waitFor(() => expect(cancelButton()).toHaveFocus());
 
     dialog = await openConfirm(user);
 
@@ -704,7 +704,7 @@ describe('예매 상세 화면: 취소 응답별 처리', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(page().queryByRole('link', { name: '내 예매' })).not.toBeInTheDocument();
       expect(cancelButton()).toBeEnabled();
-      expect(cancelButton()).toHaveFocus();
+      await waitFor(() => expect(cancelButton()).toHaveFocus());
 
       dialog = await openConfirm(user);
 
@@ -1210,7 +1210,7 @@ describe('예매 상세 화면: 선물 응답별 처리', () => {
       expect(nicknameInput()).toHaveValue('밥밥');
       expect(nicknameInput()).toHaveAttribute('aria-invalid', 'true');
       expect(nicknameInput()).toHaveAccessibleDescription(`${NICKNAME_HINT} ${message}`);
-      expect(nicknameInput()).toHaveFocus();
+      await waitFor(() => expect(nicknameInput()).toHaveFocus());
       expect(screen.queryByText(MESSAGE.HOLD_LIMIT_EXCEEDED)).not.toBeInTheDocument();
       expect(page().queryByRole('alert')).not.toBeInTheDocument();
       expect(requests).toHaveLength(1);
@@ -1364,7 +1364,7 @@ describe('예매 상세 화면: 선물 응답별 처리', () => {
       // 문구는 버튼 위에 있다.
       expect(alert.compareDocumentPosition(dialog.getByRole('button', { name: '이전' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(dialog.getByRole('button', { name: '선물하기' })).toBeEnabled();
-      expect(dialog.getByRole('button', { name: '이전' })).toHaveFocus();
+      await waitFor(() => expect(dialog.getByRole('button', { name: '이전' })).toHaveFocus());
       expect(page().queryByRole('alert')).not.toBeInTheDocument();
 
       await user.click(dialog.getByRole('button', { name: '선물하기' }));
@@ -1481,7 +1481,11 @@ async function openPageWith(first: ReservationDetail, ...later: Array<() => Resp
   return { ...rendered, loads };
 }
 
-/** 티켓 카드(article)의 글자 */
+/**
+ * 티켓 카드(article)의 글자.
+ * 다시 불러온 티켓은 이것에 'A1, A2'가 들었는지로 기다리지 않는다. 지난 4석 티켓('A1, A2, A3, A4')에도 참이라, 다시 불러오기 전에 기다림이 끝난다.
+ * 좌석 칸 글자 전체가 'A1, A2'인 요소를 `page().findByText('A1, A2')`로 기다린다(#192).
+ */
 function ticketText() {
   return page().getByRole('article').textContent ?? '';
 }
@@ -1682,7 +1686,7 @@ describe('예매 상세 화면: 나눠 선물(일부 좌석)', () => {
 
     const notice = await page().findByText('바다님에게 A3, A4를 선물했습니다.');
     expect(notice).toHaveAttribute('role', 'status');
-    await waitFor(() => expect(ticketText()).toContain('A1, A2'));
+    await page().findByText('A1, A2');
     expect(ticketText()).toContain('60,000원');
     expect(ticketText()).toContain('2매');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -1729,7 +1733,7 @@ describe('예매 상세 화면: 나눠 선물(일부 좌석)', () => {
 
     open();
 
-    await waitFor(() => expect(ticketText()).toContain('A1, A2'));
+    await page().findByText('A1, A2');
     expect(page().queryByText('불러오는 중입니다.')).not.toBeInTheDocument();
     expect(page().getByText('바다님에게 A3, A4를 선물했습니다.')).toHaveFocus();
   });
@@ -1764,7 +1768,7 @@ describe('예매 상세 화면: 나눠 선물(일부 좌석)', () => {
     });
     let dialog = await openGiftConfirm(user, '바다', ['A3', 'A4']);
     await user.click(dialog.getByRole('button', { name: '선물하기' }));
-    await waitFor(() => expect(ticketText()).toContain('A1, A2'));
+    await page().findByText('A1, A2');
     expect(page().getByText('바다님에게 A3, A4를 선물했습니다.')).toBeInTheDocument();
 
     // 창을 열기만 해서는 지우지 않는다.
@@ -1787,7 +1791,7 @@ describe('예매 상세 화면: 나눠 선물(일부 좌석)', () => {
     cancels(() => problem(402, 'REFUND_FAILED'));
     const dialog = await openGiftConfirm(user, '바다', ['A3', 'A4']);
     await user.click(dialog.getByRole('button', { name: '선물하기' }));
-    await waitFor(() => expect(ticketText()).toContain('A1, A2'));
+    await page().findByText('A1, A2');
 
     const confirm = await openConfirm(user);
     expect(page().getByText('바다님에게 A3, A4를 선물했습니다.')).toBeInTheDocument();
@@ -1802,7 +1806,7 @@ describe('예매 상세 화면: 나눠 선물(일부 좌석)', () => {
     gifts(noContent);
     const dialog = await openGiftConfirm(user, '바다', ['A3', 'A4']);
     await user.click(dialog.getByRole('button', { name: '선물하기' }));
-    await waitFor(() => expect(ticketText()).toContain('A1, A2'));
+    await page().findByText('A1, A2');
 
     await openGift(user);
 
@@ -1856,7 +1860,7 @@ describe('예매 상세 화면: 선물 응답 "예매 내용이 바뀌었습니�
     expect(nicknameInput()).toHaveValue('바다');
     expect(seatButton('A2').compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(message.compareDocumentPosition(nicknameInput()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(seatButton('A1')).toHaveFocus();
+    await waitFor(() => expect(seatButton('A1')).toHaveFocus());
     expect(loads.count).toBe(2);
     expect(requests).toHaveLength(1);
     // 뒤의 티켓 카드도 지금 예매다.
@@ -1891,7 +1895,7 @@ describe('예매 상세 화면: 선물 응답 "예매 내용이 바뀌었습니�
     expect(await first.findByText(RESERVATION_CHANGED)).toBeInTheDocument();
     expect(nextButton()).toBeEnabled();
     expect(first.queryByRole('status')).not.toBeInTheDocument();
-    expect(seatButton('A1')).toHaveFocus();
+    await waitFor(() => expect(seatButton('A1')).toHaveFocus());
   });
 
   it('R10: 다시 불러온 예매가 1석이면 좌석 자리 없이 "예매 내용이 바뀌었습니다" 문구를 닉네임 칸 위에 보여 주고 초점은 닉네임 칸이다', async () => {
@@ -2014,7 +2018,7 @@ describe('예매 상세 화면: 선물 응답 "예매 내용이 바뀌었습니�
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     open();
 
-    await waitFor(() => expect(ticketText()).toContain('A1, A2'));
+    await page().findByText('A1, A2');
     await waitFor(() => expect(giftButton()).toHaveFocus());
   });
 
@@ -2057,7 +2061,7 @@ describe('예매 상세 화면: 선물 응답 "예매 내용이 바뀌었습니�
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     open();
 
-    await waitFor(() => expect(ticketText()).toContain('A1, A2'));
+    await page().findByText('A1, A2');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await openGift(user);
     expect(nicknameInput()).toHaveValue('');
@@ -2073,10 +2077,10 @@ describe('예매 상세 화면: 취소 응답 "예매 내용이 바뀌었습니�
 
     await user.click(dialog.getByRole('button', { name: '예매 취소' }));
 
-    await waitFor(() => expect(ticketText()).toContain('A1, A2'));
+    await page().findByText('A1, A2');
     expect(ticketText()).toContain('60,000원');
     expectAlertLines([RESERVATION_CHANGED]);
-    expect(page().getByRole('alert')).toHaveFocus();
+    await waitFor(() => expect(page().getByRole('alert')).toHaveFocus());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(cancelButton()).toBeEnabled();
     expect(loads.count).toBe(2);
@@ -2087,7 +2091,7 @@ describe('예매 상세 화면: 취소 응답 "예매 내용이 바뀌었습니�
     const { user } = await openPageWith(fourSeats(), () => HttpResponse.json(remainingA1A2()));
     const requests = cancels(() => problem(409, 'RESERVATION_CHANGED'), () => problem(402, 'REFUND_FAILED'));
     await user.click((await openConfirm(user)).getByRole('button', { name: '예매 취소' }));
-    await waitFor(() => expect(ticketText()).toContain('A1, A2'));
+    await page().findByText('A1, A2');
 
     const confirm = await openConfirm(user);
     expect(confirm.getByText('좌석 A1, A2')).toBeInTheDocument();
@@ -2113,11 +2117,11 @@ describe('예매 상세 화면: 취소 응답 "예매 내용이 바뀌었습니�
     expect(alert).toHaveTextContent(RESERVATION_CHANGED);
     expect(alert.compareDocumentPosition(loading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(page().queryByRole('article')).not.toBeInTheDocument();
-    expect(alert).toHaveFocus();
+    await waitFor(() => expect(alert).toHaveFocus());
 
     open();
 
-    await waitFor(() => expect(ticketText()).toContain('A1, A2'));
+    await page().findByText('A1, A2');
     expect(page().getByRole('alert')).toHaveFocus();
   });
 
@@ -2127,7 +2131,7 @@ describe('예매 상세 화면: 취소 응답 "예매 내용이 바뀌었습니�
 
     await user.click((await openConfirm(user)).getByRole('button', { name: '예매 취소' }));
 
-    await waitFor(() => expect(ticketText()).toContain('A1, A2'));
+    await page().findByText('A1, A2');
     expectAlertLines([MESSAGE.ON_SITE, RESERVATION_CHANGED]);
     expect(cancelButton()).toBeDisabled();
   });
@@ -2217,7 +2221,7 @@ describe('예매 상세 화면: 입장 QR 코드(R14)', () => {
     const confirm = await openGiftConfirm(user, '봄날', ['A3', 'A4']);
     await user.click(confirm.getByRole('button', { name: '선물하기' }));
 
-    await waitFor(() => expect(ticketText()).toContain('A1, A2'));
+    await page().findByText('A1, A2');
     expect(decodeQrSvg(entryQr())).toBe(NEW_ENTRY_CODE);
     expect(page().queryByText(/QR 코드가 바뀌/)).not.toBeInTheDocument();
   });
@@ -2277,7 +2281,7 @@ describe('예매 상세 화면: 취소·선물 응답 "입장한 예매"(R15)', 
     expect(cancelButton()).toBeDisabled();
     expect(giftButton()).toBeDisabled();
     expectAlertLines([CHECKED_IN]);
-    expect(page().getByRole('alert')).toHaveFocus();
+    await waitFor(() => expect(page().getByRole('alert')).toHaveFocus());
     expect(loads.count).toBe(2);
   });
 
