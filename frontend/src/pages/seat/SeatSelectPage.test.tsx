@@ -13,6 +13,7 @@ import {
   worksHandler,
   problem,
 } from '../../test/handlers';
+import { openEventSources } from '../../test/eventSource';
 import { expectDecorativePoster, posterIn } from '../../test/poster';
 import { renderApp } from '../../test/renderApp';
 import {
@@ -635,6 +636,9 @@ describe('좌석 선택 화면: 선점 요청 중에 떠나기', () => {
 
     await user.click(header().getByRole('button', { name: '로그아웃' }));
     await screen.findByRole('heading', { level: 1, name: '공연 목록' });
+    // 좌석 선택 화면이 사라질 때의 정리(알림 연결 닫기와 함께 '떠났음' 표시)는 공연 목록을 그린 다음 작업에서 돈다.
+    // 응답은 화면을 다 떠난 뒤에 보내도록 정리가 끝날 때까지 기다린다(결정 0520, #192).
+    await waitFor(() => expect(openEventSources()).toHaveLength(0));
     open();
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 

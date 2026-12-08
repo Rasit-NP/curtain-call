@@ -542,7 +542,7 @@ describe('결제 화면: 가짜 결제창', () => {
     expect(dialog.getByRole('button', { name: '결제 취소' })).toBeEnabled();
     expect(fakeCheckout()).toHaveAttribute('aria-modal', 'true');
     // 창을 열면 초점은 '결제 취소'(결제하지 않는 쪽)에 둔다(결정 0380의 창 규칙).
-    expect(dialog.getByRole('button', { name: '결제 취소' })).toHaveFocus();
+    await waitFor(() => expect(dialog.getByRole('button', { name: '결제 취소' })).toHaveFocus());
     expect(page().queryByText(PROCESSING)).not.toBeInTheDocument();
     expect(toss.loadTossPayments).not.toHaveBeenCalled();
   });
@@ -599,7 +599,11 @@ describe('결제 화면: 가짜 결제창', () => {
   it.each([
     ['"결제 취소"', async (user: ReturnType<typeof renderApp>['user'], dialog: ReturnType<typeof within>) =>
       user.click(dialog.getByRole('button', { name: '결제 취소' }))],
-    ['Esc', async (user: ReturnType<typeof renderApp>['user']) => user.keyboard('{Escape}')],
+    ['Esc', async (user: ReturnType<typeof renderApp>['user'], dialog: ReturnType<typeof within>) => {
+      // 창은 그린 뒤의 effect가 '결제 취소'로 초점을 옮긴다. 초점이 창 안에 들어온 뒤에 Esc를 누른다(#192).
+      await waitFor(() => expect(dialog.getByRole('button', { name: '결제 취소' })).toHaveFocus());
+      await user.keyboard('{Escape}');
+    }],
   ])('%s는 실패 주소(code=PAY_PROCESS_CANCELED, orderId 없음)로 돌아가 "결제를 취소했습니다."를 보여 주고 다시 결제할 수 있다', async (_, cancel) => {
     const { router, user } = await openPage();
     const locations = trackLocations(router);
@@ -608,7 +612,8 @@ describe('결제 화면: 가짜 결제창', () => {
 
     await cancel(user, dialog);
 
-    expect(await page().findByRole('status')).toHaveTextContent(CANCELED);
+    // '결제를 처리하는 중입니다.'도 status라, 처음 보이는 status가 아니라 그 문구가 바뀔 때까지 기다린다(#192).
+    await waitFor(() => expect(page().getByRole('status')).toHaveTextContent(CANCELED));
     expect(page().queryByRole('alert')).not.toBeInTheDocument();
     const returned = new URL(locations[0], window.location.origin);
     expect(returned.searchParams.get('payment')).toBe('fail');
@@ -708,7 +713,8 @@ describe('결제 화면: 토스 결제창', () => {
 
       await user.click(payButton());
 
-      expect(await page().findByRole('status')).toHaveTextContent(CANCELED);
+      // '결제를 처리하는 중입니다.'도 status라, 처음 보이는 status가 아니라 그 문구가 바뀔 때까지 기다린다(#192).
+      await waitFor(() => expect(page().getByRole('status')).toHaveTextContent(CANCELED));
       expect(page().queryByRole('alert')).not.toBeInTheDocument();
       expect(payButton()).toBeEnabled();
     },

@@ -580,7 +580,8 @@ describe('입장 처리 화면: 예매번호로 입장 처리', () => {
 
     expect(await page().findByRole('status')).toHaveTextContent('입장 완료');
     expect(requests.map((request) => request.body)).toEqual([{ reservationNumber: '2026-1201-4839-2071' }]);
-    expect(numberInput()).toHaveFocus();
+    // 결과 뒤 초점은 결과를 그린 뒤의 effect가 옮기므로, 결과가 보인 순간이 아니라 초점이 옮겨질 때까지 기다린다(#192).
+    await waitFor(() => expect(numberInput()).toHaveFocus());
   });
 
   it('R15: Enter도 "확인"과 같고, 16자리가 아니면 Enter로도 보내지 않는다', async () => {
@@ -660,8 +661,9 @@ describe('입장 처리 화면: 예매번호로 입장 처리', () => {
 
     const input = numberInput() as HTMLInputElement;
     expect(input).toHaveValue('2026-1201-4839-2071');
+    // 칸은 번호를 치는 동안 이미 초점을 가져, 초점만 기다리면 결과 뒤 effect(초점·전체 선택) 전에도 참이다. 전체 선택될 때까지 기다린다(#192).
+    await waitFor(() => expect([input.selectionStart, input.selectionEnd]).toEqual([0, input.value.length]));
     expect(input).toHaveFocus();
-    expect([input.selectionStart, input.selectionEnd]).toEqual([0, input.value.length]);
 
     await user.keyboard('2026120148392072{Enter}');
 
@@ -795,6 +797,9 @@ describe('입장 처리 화면: "다음 표 찍기" 뒤 초점', () => {
     checkIns(() => problem(404, 'TICKET_NOT_FOUND'));
     await user.type(numberInput(), '2026120148392071{Enter}');
     await page().findByRole('alert');
+    // 결과 뒤 effect가 칸에 초점을 두고 전체 선택할 때까지 기다린다. 그 전에 초점을 옮겨 두면 effect가 칸으로 되돌린다(#192).
+    const input = numberInput() as HTMLInputElement;
+    await waitFor(() => expect([input.selectionStart, input.selectionEnd]).toEqual([0, input.value.length]));
     // 결과 뒤 초점이 이미 칸이라, '다음 표 찍기'로 옮겨 둔 뒤 누른다.
     nextTicketButton().focus();
     const seen = recordResultAtFocus(numberInput());
