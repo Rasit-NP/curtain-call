@@ -1,7 +1,7 @@
 # #192 프론트엔드 테스트의 간헐 실패: 화면이 다 바뀌기 전에 확인하는 선물 창 초점·취소 안내 테스트와 같은 형태 34곳
 
 - 기간: 2026-12-08
-- Issue: [#192](https://github.com/Rasit-NP/curtain-call/issues/192)
+- Issue: [#192](https://github.com/Rasit-NP/curtain-call/issues/192), PR: [#194](https://github.com/Rasit-NP/curtain-call/pull/194)
 - 관련 결정: 새 [0770](../decisions/0770-wait-for-final-screen-in-frontend-tests.md)(에이전트 결정). 기존 [0065](../decisions/0065-frontend-load-hook-and-screen-tests.md)·[0520](../decisions/0520-wait-for-seat-events-close-in-tests.md)(같은 종류의 첫 두 사례),
   [0683](../decisions/0683-gift-dialog-review-focus-fixes.md)(선물 창이 불러온 뒤 옮기는 초점), [0650](../decisions/0650-design-check-before-new-tools-adopted.md)
 
