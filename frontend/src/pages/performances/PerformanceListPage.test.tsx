@@ -84,7 +84,8 @@ describe('공연 목록 화면(작품별)', () => {
     await user.click(cards[1]);
 
     expect(await screen.findByRole('heading', { level: 1, name: '회차 선택' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: '다락방의 갈매기' })).toBeInTheDocument();
+    // 회차 선택 제목은 작품 목록을 받기 전(불러오는 중)에도 있다. 작품 제목은 받은 뒤에 그리므로 따로 기다린다(#192).
+    expect(await screen.findByRole('heading', { level: 2, name: '다락방의 갈매기' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/works/2');
   });
 

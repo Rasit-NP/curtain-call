@@ -298,7 +298,9 @@ describe('내 예매 화면: 취소 안내', () => {
   it('R9: 취소하고 남은 예매가 없으면 취소 안내와 "예매 내역이 없습니다."를 함께 보여 준다', async () => {
     await cancelFromDetail([]);
 
-    await waitFor(() => expect(page().getAllByRole('status')).toHaveLength(2));
+    // '불러오는 중입니다.'도 status라 개수만 기다리면 불러오는 중에도 참이다. 목록을 받은 뒤의 문구를 기다린 뒤 센다(#192).
+    await page().findByText('예매 내역이 없습니다.');
+    expect(page().getAllByRole('status')).toHaveLength(2);
     const [notice, empty] = page().getAllByRole('status');
     expect(notice).toHaveTextContent('예매를 취소했습니다. 60,000원이 환불됩니다.');
     expect(empty).toHaveTextContent('예매 내역이 없습니다.');
@@ -398,7 +400,9 @@ describe('내 예매 화면: 선물 안내', () => {
   it('R10: 선물하고 남은 예매가 없으면 선물 안내와 "예매 내역이 없습니다."를 함께 보여 준다', async () => {
     await giftFromDetail([]);
 
-    await waitFor(() => expect(page().getAllByRole('status')).toHaveLength(2));
+    // '불러오는 중입니다.'도 status라 개수만 기다리면 불러오는 중에도 참이다. 목록을 받은 뒤의 문구를 기다린 뒤 센다(#192).
+    await page().findByText('예매 내역이 없습니다.');
+    expect(page().getAllByRole('status')).toHaveLength(2);
     const [notice, empty] = page().getAllByRole('status');
     expect(notice).toHaveTextContent('봄날님에게 예매를 선물했습니다.');
     expect(empty).toHaveTextContent('예매 내역이 없습니다.');
