@@ -638,6 +638,8 @@ describe('좌석 선택 화면: 선점 요청 중에 떠나기', () => {
     await screen.findByRole('heading', { level: 1, name: '공연 목록' });
     // 좌석 선택 화면이 사라질 때의 정리(알림 연결 닫기와 함께 '떠났음' 표시)는 공연 목록을 그린 다음 작업에서 돈다.
     // 응답은 화면을 다 떠난 뒤에 보내도록 정리가 끝날 때까지 기다린다(결정 0520, #192).
+    // 공연 목록을 그린 뒤 정리가 끝나기 전 틈에 201이 오면 결제 화면으로 옮기려다 로그인 화면으로 가는 알려진 화면 경쟁이 있다.
+    // 이 테스트는 그 틈을 시험하지 않는다(진행 기록 0192 '찾았지만 고치지 않은 화면 경쟁').
     await waitFor(() => expect(openEventSources()).toHaveLength(0));
     open();
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
