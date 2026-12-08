@@ -732,9 +732,12 @@ test("R15: 360px 폭: 예매 상세의 입장 QR 코드 카드, 직원 화면의
     })),
   );
   expect(sameDayShows.length, '공연장마다 두 회차').toBeGreaterThanOrEqual(8);
+  // 실제 회차 목록의 길이. 시험 회차를 받으려고 자정을 넘겨 기다렸으면(23:49 이후 시작) 그날의 실제 회차(공연장마다 19:30·23:55)도 들어 있어 시험 회차 하나로 가정하지 않는다.
+  let listedCount = -1;
   await page.route('**/api/staff/performances', async (route) => {
     const response = await route.fetch();
     const listed = (await response.json()) as { id: number }[];
+    listedCount = listed.length;
     await route.fulfill({
       response,
       json: [...listed, { ...trial, id: trial.id + 1_000_000, title: LONG_TITLE, venue: LONG_VENUE }, ...sameDayShows],
@@ -746,10 +749,15 @@ test("R15: 360px 폭: 예매 상세의 입장 QR 코드 카드, 직원 화면의
   const choices = staffScreen.getByRole('link');
   await expect(choices.filter({ hasText: LONG_TITLE })).toBeVisible();
   await expect(choices.filter({ hasText: trial.title })).not.toHaveCount(0);
-  await expect(choices).toHaveCount(sameDayShows.length + 2);
-  for (const [venue] of venues) {
-    await expect(choices.filter({ hasText: ` · 19:30 · ${venue}` }), `${venue}의 19:30 회차`).toHaveCount(1);
-    await expect(choices.filter({ hasText: ` · 23:55 · ${venue}` }), `${venue}의 23:55 회차`).toHaveCount(1);
+  expect(listedCount, '실제 회차 목록(시험 회차 포함)').toBeGreaterThanOrEqual(1);
+  await expect(choices).toHaveCount(listedCount + 1 + sameDayShows.length);
+  // 더한 회차마다 '{제목} · {시각} · {장소}' 링크가 그 회차로 간다. 같은 이름의 실제 회차가 있을 수 있어(위) 이름이 같은 링크들의 주소 가운데 더한 회차의 주소를 찾는다.
+  for (const show of sameDayShows) {
+    const name = `${show.title} · ${koreaTime(show.startsAt)} · ${show.venue}`;
+    const sameName = staffScreen.getByRole('link', { name, exact: true });
+    const hrefs: (string | null)[] = [];
+    for (let index = 0; index < (await sameName.count()); index += 1) hrefs.push(await sameName.nth(index).getAttribute('href'));
+    expect(hrefs, `더한 회차 ${name}`).toContain(`/staff/performances/${show.id}`);
   }
   await expectNoHorizontalScroll(page, '회차 고르기');
   expect(await overflowing(choices), '회차 고르기: 화면 폭을 넘거나 글자가 넘친 회차 링크').toEqual([]);
