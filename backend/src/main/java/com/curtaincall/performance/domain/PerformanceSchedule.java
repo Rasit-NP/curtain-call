@@ -12,8 +12,8 @@ import java.util.List;
  * 공연 주기 생성(Issue #73, 결정 0234)의 일정. 현재 시각과 공연장 목록을 받아 앞으로 만들 공연을 정하는 순수 함수다.
  *
  * <ul>
- *   <li>날짜는 한국 시간으로 센다. 내일부터 {@link #DAYS_AHEAD}일 동안 공연장마다 하루 한 회차다. 오늘 공연은 만들지 않는다:
- *       만들자마자 곧 시작하는 공연(R7)이 목록 맨 앞에 오지 않게 한다. 그래서 만드는 공연은 모두 지금보다 적어도 몇 시간 뒤에 시작한다.</li>
+ *   <li>날짜는 한국 시간으로 센다. 내일부터 {@link #DAYS_AHEAD}일 동안 공연장마다 하루 두 회차다(평일 19:30·23:55, 토·일 15:00·23:55, Issue #186).
+ *       오늘 공연은 만들지 않는다(오늘 23:55 회차도): 만들자마자 곧 시작하는 공연(R7)이 목록 맨 앞에 오지 않게 한다. 그래서 만드는 공연은 모두 지금보다 적어도 몇 시간 뒤에 시작한다.</li>
  *   <li>같은 날이면 언제 정해도 같은 공연(공연장·시작 시각)이 나온다. 생성기는 이미 있는 공연장·시작 시각을 건너뛰므로 다시 돌려도 중복이 생기지 않는다.</li>
  *   <li>제목·가격·시각은 시연용 시드 값이다(spec 2.5). 공연장 이름이나 id를 가정하지 않고, 받은 순서(id 오름차순)대로 작품을 돌려 쓴다.
  *       공연장이 작품 수만큼 있으면 공연장마다 다른 작품이다(Issue #96, 결정 0333). 포스터 경로는 작품마다 정해져 있다(Issue #83).</li>
@@ -32,6 +32,8 @@ public final class PerformanceSchedule {
 
     private static final LocalTime WEEKDAY_SHOW = LocalTime.of(19, 30);
     private static final LocalTime WEEKEND_SHOW = LocalTime.of(15, 0);
+    /** 매일 마지막 회차(Issue #186). 그날 저녁에도 그날 공연을 예매하고 입장 처리(R15, 공연 당일 자정 전까지)해 볼 수 있게 둔다. */
+    private static final LocalTime LATE_SHOW = LocalTime.of(23, 55);
 
     /** 작품의 입장 인원(R12) 처음 값. 인기 공연 한 작품만 작다(결정 0613). 새 마이그레이션이 이미 있는 작품을 같은 값으로 바꾼다(V13, 시드 V1007). */
     private static final int ADMISSION_CAPACITY = 50;
@@ -53,18 +55,20 @@ public final class PerformanceSchedule {
     /**
      * @param now 현재 시각(주입한 시계)
      * @param venueIds 공연을 만들 공연장. 이 순서대로 작품을 돌려 쓴다.
-     * @return 날짜 순, 같은 날이면 공연장 순서
+     * @return 시작 시각 순, 같은 시각이면 공연장 순서. 같은 공연장의 회차는 모두 같은 작품·가격이다
      */
     public static List<PlannedPerformance> plan(Instant now, List<Long> venueIds) {
         LocalDate today = LocalDate.ofInstant(now, ZONE);
         List<PlannedPerformance> plan = new ArrayList<>();
         for (int day = 1; day <= DAYS_AHEAD; day++) {
             LocalDate date = today.plusDays(day);
-            Instant startsAt = date.atTime(showTimeOf(date)).atZone(ZONE).toInstant();
-            for (int index = 0; index < venueIds.size(); index++) {
-                Production production = PRODUCTIONS.get(index % PRODUCTIONS.size());
-                plan.add(new PlannedPerformance(venueIds.get(index), production.title(), startsAt, production.price(),
-                        production.posterUrl(), production.admissionCapacity()));
+            for (LocalTime showTime : showTimesOf(date)) {
+                Instant startsAt = date.atTime(showTime).atZone(ZONE).toInstant();
+                for (int index = 0; index < venueIds.size(); index++) {
+                    Production production = PRODUCTIONS.get(index % PRODUCTIONS.size());
+                    plan.add(new PlannedPerformance(venueIds.get(index), production.title(), startsAt, production.price(),
+                            production.posterUrl(), production.admissionCapacity()));
+                }
             }
         }
         return plan;
@@ -90,9 +94,11 @@ public final class PerformanceSchedule {
                 production.admissionCapacity());
     }
 
-    private static LocalTime showTimeOf(LocalDate date) {
+    /** 그날의 회차 시각(이른 순서). */
+    private static List<LocalTime> showTimesOf(LocalDate date) {
         DayOfWeek day = date.getDayOfWeek();
-        return day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY ? WEEKEND_SHOW : WEEKDAY_SHOW;
+        LocalTime first = day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY ? WEEKEND_SHOW : WEEKDAY_SHOW;
+        return List.of(first, LATE_SHOW);
     }
 
     /** 만들 공연 하나. 좌석은 생성기가 공연장 배치를 복사한다. posterUrl·admissionCapacity는 작품의 포스터 경로(같은 출처)·입장 인원이다. */
