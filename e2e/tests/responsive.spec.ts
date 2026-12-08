@@ -4,6 +4,7 @@ import {
   findCrowdedPerformance,
   getReservationDetail,
   holdSeats,
+  koreaDayKey,
   joinQueue,
   leaveQueue,
   listPerformances,
@@ -683,7 +684,7 @@ test("R12: 360px 폭: 대기 표시('내 앞에 1명'·'다음 차례입니다')
 const LONG_TITLE = '아주 긴 제목의 작품이 회차 고르기 화면에서 줄을 바꾸는지 보는 시험 공연';
 const LONG_VENUE = '대학로 아주 긴 이름의 소극장 지하 이층 커튼홀';
 
-test("R15: 360px 폭: 예매 상세의 입장 QR 코드 카드, 직원 화면의 회차 고르기(긴 제목·장소)와 입장 처리(카메라를 켠 상태, 긴 '다른 회차' 거절, 회차 문제 거절의 '회차 바꾸기')에 가로 스크롤이 없다(Issue #179)", async ({
+test("R15: 360px 폭: 예매 상세의 입장 QR 코드 카드, 직원 화면의 회차 고르기(긴 제목·장소, 공연장마다 같은 날 19:30·23:55 두 회차)와 입장 처리(카메라를 켠 상태, 긴 '다른 회차' 거절, 회차 문제 거절의 '회차 바꾸기')에 가로 스크롤이 없다(Issue #179, #186)", async ({
   page,
   request,
 }) => {
@@ -717,11 +718,27 @@ test("R15: 360px 폭: 예매 상세의 입장 QR 코드 카드, 직원 화면의
   const qr = await captureQr(qrCode);
   await logOut(page);
 
-  // 직원: 회차 고르기. 실제 회차 목록 응답에 긴 제목·장소의 회차 하나를 더해 긴 줄을 잰다(누르지 않는다).
+  // 직원: 회차 고르기. 실제 회차 목록 응답에 긴 제목·장소의 회차 하나와, 공연장마다 그날 19:30·23:55 두 회차(#186, 운영의 평일 하루)를 더해 긴 줄과 긴 목록을 잰다(누르지 않는다).
+  // E2E는 오늘 회차를 시험 회차 하나만 만들므로(공연 주기 생성은 내일부터) 같은 날 여러 회차는 응답에 더해서만 볼 수 있다.
+  const trialDay = koreaDayKey(trial.startsAt);
+  const venues = [...new Map(performances.map((performance) => [performance.venue, performance.title])).entries()];
+  const sameDayShows = venues.flatMap(([venue, title], index) =>
+    [`${trialDay}T10:30:00Z`, `${trialDay}T14:55:00Z`].map((startsAt, time) => ({
+      ...trial,
+      id: trial.id + 2_000_000 + index * 2 + time,
+      title,
+      venue,
+      startsAt,
+    })),
+  );
+  expect(sameDayShows.length, '공연장마다 두 회차').toBeGreaterThanOrEqual(8);
   await page.route('**/api/staff/performances', async (route) => {
     const response = await route.fetch();
     const listed = (await response.json()) as { id: number }[];
-    await route.fulfill({ response, json: [...listed, { ...trial, id: trial.id + 1_000_000, title: LONG_TITLE, venue: LONG_VENUE }] });
+    await route.fulfill({
+      response,
+      json: [...listed, { ...trial, id: trial.id + 1_000_000, title: LONG_TITLE, venue: LONG_VENUE }, ...sameDayShows],
+    });
   });
   await logIn(page, STAFF);
   await expect(page).toHaveURL(/\/staff$/);
@@ -729,6 +746,11 @@ test("R15: 360px 폭: 예매 상세의 입장 QR 코드 카드, 직원 화면의
   const choices = staffScreen.getByRole('link');
   await expect(choices.filter({ hasText: LONG_TITLE })).toBeVisible();
   await expect(choices.filter({ hasText: trial.title })).not.toHaveCount(0);
+  await expect(choices).toHaveCount(sameDayShows.length + 2);
+  for (const [venue] of venues) {
+    await expect(choices.filter({ hasText: ` · 19:30 · ${venue}` }), `${venue}의 19:30 회차`).toHaveCount(1);
+    await expect(choices.filter({ hasText: ` · 23:55 · ${venue}` }), `${venue}의 23:55 회차`).toHaveCount(1);
+  }
   await expectNoHorizontalScroll(page, '회차 고르기');
   expect(await overflowing(choices), '회차 고르기: 화면 폭을 넘거나 글자가 넘친 회차 링크').toEqual([]);
   await page.unroute('**/api/staff/performances');
