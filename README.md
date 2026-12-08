@@ -136,7 +136,7 @@ AI 에이전트(Claude Code)가 테스트 결과를 보고 스스로 분석·수
 
 ## 알려진 제한 사항
 
-- **배포할 때 잠깐 끊긴다**: 무중단 배포를 하지 않습니다. 배포할 때 백엔드가 바뀌면 15초 남짓 API가 끊기고, 웹이 바뀌면 화면이 잠깐 열리지 않습니다.
+- **배포할 때 잠깐 끊긴다**: 무중단 배포를 하지 않습니다([결정 0760](docs/decisions/0760-no-zero-downtime-roadmap-3-adopted.md)). 배포할 때 백엔드가 바뀌면 15초 남짓 API가 끊기고, 웹이 바뀌면 화면이 잠깐 열리지 않습니다.
   배포는 main 병합 때만 일어납니다([`docs/deploy.md`](docs/deploy.md)).
 - **직원 화면의 QR 코드 읽기 결함**: QR 코드 읽기 라이브러리(`@zxing/browser`)가 일부 입장 코드를 풀지 못합니다. 화면과 같은 그리기·읽기로 무작위 코드를 풀어 보면
   카메라에 크게 잡힐 때 약 3.5~4%, 작게 잡힐 때 0.2~1.5%가 풀리지 않고, 약 4,000개 중 1개는 어느 크기로도 풀리지 않습니다. 실제 휴대폰 카메라에서 같은 비율로 나는지는 모릅니다.
@@ -181,7 +181,7 @@ cd backend
 ./gradlew bootRun
 ```
 
-`http://localhost:8080`에 `local` 프로필로 뜹니다. 처음 뜰 때 Flyway가 테이블을 만들고 시드(계정, 공연장 4곳, 작품 4개)를 넣은 뒤, 공연 주기 생성이 내일부터 7일 동안의 공연(28개)을 만듭니다.
+`http://localhost:8080`에 `local` 프로필로 뜹니다. 처음 뜰 때 Flyway가 테이블을 만들고 시드(계정, 공연장 4곳, 작품 4개)를 넣은 뒤, 공연 주기 생성이 내일부터 7일 동안 공연장마다 하루 두 회차(56개)를 만듭니다.
 그 뒤로는 서버가 매일 앞으로의 공연을 채웁니다.
 
 ### 3. 프론트엔드
@@ -404,13 +404,13 @@ TOSS_SECRET_KEY=   # 토스 테스트 키(test_sk_로 시작해야 함)
 |---|---|
 | 로드맵 1 [#13](https://github.com/Rasit-NP/curtain-call/issues/13) | MVP(R1~R6): 검증 하네스, 명세와 대응표, 인증, 선점, 결제, 멱등 키, E2E |
 | 로드맵 2 [#64](https://github.com/Rasit-NP/curtain-call/issues/64) | CI, 뮤테이션 테스트, 배포(Lightsail), 시작한 공연(R7), 회원가입(R8), 화면 개편, k6 부하 테스트, 예매 취소(R9), 선물(R10), 좌석 실시간 반영(R11) |
-| 로드맵 3 [#140](https://github.com/Rasit-NP/curtain-call/issues/140) | develop 브랜치와 스테이징 서버, 토스 결제(테스트 모드), 대기열(R12·R13), 좌석 골라 선물하기, 입장 QR 코드와 직원 입장 처리(R14·R15), README |
+| 로드맵 3 [#140](https://github.com/Rasit-NP/curtain-call/issues/140) | develop 브랜치와 스테이징 서버, 토스 결제(테스트 모드), 대기열(R12·R13), 좌석 골라 선물하기, 입장 QR 코드와 직원 입장 처리(R14·R15), README. 무중단 배포 단계는 하지 않기로 했습니다([결정 0760](docs/decisions/0760-no-zero-downtime-roadmap-3-adopted.md)) |
 
 로드맵 3의 기능별 Issue·PR: 토스 결제 [#145](https://github.com/Rasit-NP/curtain-call/issues/145)·[#147](https://github.com/Rasit-NP/curtain-call/issues/147)·[#148](https://github.com/Rasit-NP/curtain-call/issues/148)·[#150](https://github.com/Rasit-NP/curtain-call/issues/150)
 (릴리스 [#152](https://github.com/Rasit-NP/curtain-call/pull/152)), 대기열 [#153](https://github.com/Rasit-NP/curtain-call/issues/153)·[#155](https://github.com/Rasit-NP/curtain-call/issues/155)·[#156](https://github.com/Rasit-NP/curtain-call/issues/156)·[#159](https://github.com/Rasit-NP/curtain-call/issues/159)
 (릴리스 [#163](https://github.com/Rasit-NP/curtain-call/pull/163)), 좌석 골라 선물하기 [#164](https://github.com/Rasit-NP/curtain-call/issues/164)·[#166](https://github.com/Rasit-NP/curtain-call/issues/166)·[#167](https://github.com/Rasit-NP/curtain-call/issues/167)·[#170](https://github.com/Rasit-NP/curtain-call/issues/170)
 (릴리스 [#172](https://github.com/Rasit-NP/curtain-call/pull/172)), 입장 QR 코드 [#173](https://github.com/Rasit-NP/curtain-call/issues/173)·[#175](https://github.com/Rasit-NP/curtain-call/issues/175)·[#176](https://github.com/Rasit-NP/curtain-call/issues/176)·[#179](https://github.com/Rasit-NP/curtain-call/issues/179)·[#181](https://github.com/Rasit-NP/curtain-call/issues/181)
-(릴리스 [#183](https://github.com/Rasit-NP/curtain-call/pull/183)). 릴리스 PR 본문마다 운영에서 바뀐 것, 검증 결과, 알려진 문제가 있습니다.
+(릴리스 [#183](https://github.com/Rasit-NP/curtain-call/pull/183)), README [#184](https://github.com/Rasit-NP/curtain-call/issues/184)·[#188](https://github.com/Rasit-NP/curtain-call/issues/188)과 로드맵 밖의 매일 23:55 회차 [#186](https://github.com/Rasit-NP/curtain-call/issues/186)(릴리스 [#190](https://github.com/Rasit-NP/curtain-call/pull/190)). 릴리스 PR 본문마다 운영에서 바뀐 것, 검증 결과, 알려진 문제가 있습니다.
 
 ### 브랜치와 배포 흐름(로드맵 3부터)
 
@@ -458,8 +458,9 @@ feature 브랜치 ──PR(CI verify)──▶ develop ──push(CD verify → 
 
 ### CI 검증 결과
 
-- 지금 develop(`726f4e6`)의 CD: `verify` 성공, `deploy-staging` 성공([실행 47919085039](https://github.com/Rasit-NP/curtain-call/actions/runs/47919085039)).
-- 릴리스 4(PR [#183](https://github.com/Rasit-NP/curtain-call/pull/183))의 PR CI `verify` 통과(8분 26초), main 병합 뒤 CD `verify`·`deploy` 성공([실행 47924420763](https://github.com/Rasit-NP/curtain-call/actions/runs/47924420763)).
+- README를 고칠 때(2026-12-08)의 develop(`ab1a7f5`) CD: `verify` 성공, `deploy-staging` 성공([실행 47994892261](https://github.com/Rasit-NP/curtain-call/actions/runs/47994892261)).
+- 릴리스 5(PR [#190](https://github.com/Rasit-NP/curtain-call/pull/190))의 PR CI `verify` 통과(10분 21초, [실행 48053791853](https://github.com/Rasit-NP/curtain-call/actions/runs/48053791853)),
+  main 병합(`e99dca2`) 뒤 CD `verify`·`deploy` 성공([실행 48056833010](https://github.com/Rasit-NP/curtain-call/actions/runs/48056833010)).
 - 모든 PR의 CI 결과는 각 PR의 checks와 [Actions 화면](https://github.com/Rasit-NP/curtain-call/actions)에서 볼 수 있습니다.
 
 ## 문서 안내
