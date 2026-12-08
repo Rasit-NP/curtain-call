@@ -42,6 +42,36 @@ describe('직원 화면: 회차 고르기', () => {
     expect(await page().findByRole('button', { name: '카메라 켜기' })).toBeInTheDocument();
   });
 
+  it.each([
+    ['19:30', 0, 1, '2026. 12. 20.(일) 19:30 · 대학로 커튼홀'],
+    ['23:55', 1, 2, '2026. 12. 20.(일) 23:55 · 대학로 커튼홀'],
+  ])(
+    'R15: 같은 공연장·같은 날 두 회차(제목·장소가 같고 시각만 다름, #186)는 서로 다른 링크이고, %s 링크는 그 회차의 입장 처리로 가서 위쪽에 그 시각을 보인다',
+    async (_, index, id, heading) => {
+      saveStaff();
+      server.use(
+        staffPerformancesHandler([
+          aPerformance({ id: 1, title: '작은 방의 햄릿', venue: '대학로 커튼홀', startsAt: '2026-12-20T10:30:00Z' }),
+          aPerformance({ id: 2, title: '작은 방의 햄릿', venue: '대학로 커튼홀', startsAt: '2026-12-20T14:55:00Z' }),
+        ]),
+      );
+      const { router, user } = renderApp('/staff');
+
+      const links = await page().findAllByRole('link', { name: / · / });
+      expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+        ['작은 방의 햄릿 · 19:30 · 대학로 커튼홀', '/staff/performances/1'],
+        ['작은 방의 햄릿 · 23:55 · 대학로 커튼홀', '/staff/performances/2'],
+      ]);
+
+      await user.click(links[index]);
+
+      await waitFor(() => expect(router.state.location.pathname).toBe(`/staff/performances/${id}`));
+      expect(await page().findByText(heading)).toBeInTheDocument();
+      const other = heading.includes('19:30') ? '23:55' : '19:30';
+      expect(page().queryByText(new RegExp(other))).not.toBeInTheDocument();
+    },
+  );
+
   it('R15: 회차가 없으면 "오늘 입장할 회차가 없습니다."(status)를 보여 준다', async () => {
     saveStaff();
     server.use(staffPerformancesHandler([]));

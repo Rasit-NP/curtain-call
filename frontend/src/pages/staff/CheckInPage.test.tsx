@@ -409,6 +409,14 @@ describe('입장 처리 화면: QR 코드로 입장 처리', () => {
         }),
       '다른 회차의 표입니다 (2026. 12. 21.(월) 19:30 · 대학로 커튼홀)',
     ],
+    [
+      '409 WRONG_PERFORMANCE(같은 공연장·같은 날 23:55 회차, #186)',
+      () =>
+        problemWith(409, 'WRONG_PERFORMANCE', {
+          performance: aPerformance({ id: 2, startsAt: '2026-12-20T14:55:00Z', venue: '대학로 커튼홀' }),
+        }),
+      '다른 회차의 표입니다 (2026. 12. 20.(일) 23:55 · 대학로 커튼홀)',
+    ],
     ['409 WRONG_PERFORMANCE(덧붙임 항목 없음)', () => problem(409, 'WRONG_PERFORMANCE'), '다른 회차의 표입니다.'],
     [
       '409 ALREADY_CHECKED_IN',

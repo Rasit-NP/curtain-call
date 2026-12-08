@@ -1,15 +1,20 @@
 package com.curtaincall.performance.domain;
 
 import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.mapping;
+import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toSet;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -18,8 +23,9 @@ import org.junit.jupiter.api.Test;
 import com.curtaincall.performance.domain.PerformanceSchedule.PlannedPerformance;
 
 /**
- * 공연 주기 생성의 일정(Issue #73). 시각을 받아 만들 공연을 정하는 순수 함수다. 제목·가격·시각 같은 값은 시드 값이라 보지 않고(spec 2.5),
- * 성질만 본다: 날짜는 한국 시간으로 내일부터 {@link PerformanceSchedule#DAYS_AHEAD}일, 공연장마다 하루 한 회차, 모두 지금보다 뒤.
+ * 공연 주기 생성의 일정(Issue #73, #186). 시각을 받아 만들 공연을 정하는 순수 함수다. 제목·가격 같은 값은 시드 값이라 보지 않고(spec 2.5),
+ * 성질과 사람이 정한 회차 시각만 본다: 날짜는 한국 시간으로 내일부터 {@link PerformanceSchedule#DAYS_AHEAD}일, 공연장마다 하루 두 회차
+ * (평일 19:30·23:55, 주말 15:00·23:55, Issue #186), 모두 지금보다 뒤.
  */
 class PerformanceScheduleTest {
 
@@ -28,23 +34,69 @@ class PerformanceScheduleTest {
     private static final List<Long> VENUES = List.of(11L, 7L);
     /** 날짜는 한국 시간으로 센다. 구현의 상수를 쓰지 않는다. */
     private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
+    /** 공연장마다 하루 회차 수(Issue #186). */
+    private static final int SHOWS_PER_DAY = 2;
 
     @Test
-    @DisplayName("공연장마다 한국 시간 내일부터 DAYS_AHEAD일 동안 하루 한 회차를 만든다(오늘 공연은 만들지 않는다)")
-    void oneShowPerVenuePerDayFromTomorrow() {
+    @DisplayName("공연장마다 한국 시간 내일부터 DAYS_AHEAD일 동안 하루 두 회차를 만든다(오늘 공연은 만들지 않는다)")
+    void twoShowsPerVenuePerDayFromTomorrow() {
         List<PlannedPerformance> plan = PerformanceSchedule.plan(NOW, VENUES);
 
-        Set<LocalDate> expectedDates = Stream.iterate(LocalDate.of(2026, 12, 2), date -> date.plusDays(1))
+        List<LocalDate> expectedDates = Stream.iterate(LocalDate.of(2026, 12, 2), date -> date.plusDays(1))
                 .limit(PerformanceSchedule.DAYS_AHEAD)
-                .collect(toSet());
-        assertThat(plan).hasSize(PerformanceSchedule.DAYS_AHEAD * VENUES.size());
+                .flatMap(date -> Stream.of(date, date))
+                .toList();
+        assertThat(plan).hasSize(PerformanceSchedule.DAYS_AHEAD * SHOWS_PER_DAY * VENUES.size());
         Map<Long, List<PlannedPerformance>> byVenue = plan.stream().collect(groupingBy(PlannedPerformance::venueId));
         assertThat(byVenue).containsOnlyKeys(VENUES);
         for (List<PlannedPerformance> shows : byVenue.values()) {
+            assertThat(shows.stream().map(PlannedPerformance::startsAt).toList()).doesNotHaveDuplicates();
             assertThat(shows.stream().map(show -> koreanDate(show.startsAt())).toList())
-                    .doesNotHaveDuplicates()
                     .containsExactlyInAnyOrderElementsOf(expectedDates);
         }
+    }
+
+    @Test
+    @DisplayName("회차 시각(한국 시간)은 평일 19:30·23:55, 토·일 15:00·23:55다(Issue #186, 사람이 정함)")
+    void showTimesAreWeekdayAndWeekendPairs() {
+        // 2026-12-02(수)부터 7일: 수·목·금·토·일·월·화. 토(12-05)·일(12-06)이 주말이다.
+        List<PlannedPerformance> plan = PerformanceSchedule.plan(NOW, VENUES);
+
+        for (long venue : VENUES) {
+            Map<LocalDate, List<LocalTime>> timesByDate = plan.stream().filter(show -> show.venueId() == venue)
+                    .collect(groupingBy(show -> koreanDate(show.startsAt()), TreeMap::new,
+                            mapping(show -> LocalTime.ofInstant(show.startsAt(), KOREA), toList())));
+            assertThat(timesByDate).as("공연장 %d", venue).hasSize(PerformanceSchedule.DAYS_AHEAD);
+            timesByDate.forEach((date, times) -> {
+                boolean weekend = date.getDayOfWeek() == DayOfWeek.SATURDAY || date.getDayOfWeek() == DayOfWeek.SUNDAY;
+                assertThat(times).as("공연장 %d, %s(%s)", venue, date, date.getDayOfWeek())
+                        .containsExactly(weekend ? LocalTime.of(15, 0) : LocalTime.of(19, 30), LocalTime.of(23, 55));
+            });
+        }
+    }
+
+    @Test
+    @DisplayName("일정은 시작 시각순이고, 같은 시각이면 받은 공연장 순서다")
+    void planIsOrderedByStartThenVenue() {
+        List<PlannedPerformance> plan = PerformanceSchedule.plan(NOW, VENUES);
+
+        for (int i = 1; i < plan.size(); i++) {
+            PlannedPerformance before = plan.get(i - 1);
+            PlannedPerformance after = plan.get(i);
+            assertThat(before.startsAt()).isBeforeOrEqualTo(after.startsAt());
+            if (before.startsAt().equals(after.startsAt())) {
+                assertThat(VENUES.indexOf(before.venueId())).isLessThan(VENUES.indexOf(after.venueId()));
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("한국 시간 23:50(오늘 23:55 회차 5분 전)에 정해도 오늘 23:55 회차는 만들지 않는다")
+    void todaysLateShowIsNotPlanned() {
+        Instant beforeLateShow = Instant.parse("2026-12-01T14:50:00Z");
+
+        assertThat(PerformanceSchedule.plan(beforeLateShow, VENUES))
+                .noneSatisfy(show -> assertThat(koreanDate(show.startsAt())).isEqualTo(LocalDate.of(2026, 12, 1)));
     }
 
     @Test
@@ -60,7 +112,7 @@ class PerformanceScheduleTest {
     }
 
     @Test
-    @DisplayName("날짜는 UTC가 아니라 한국 시간으로 센다: 한국 시간 23:59:59에는 다음 날부터, 자정이 지나면 그다음 날부터 만든다")
+    @DisplayName("날짜는 UTC가 아니라 한국 시간으로 센다: 한국 시간 23:59:59에는 다음 날부터, 자정이 지나면 그다음 날부터 만든다(23:55 회차 포함)")
     void datesAreCountedInKoreanTime() {
         // 2026-12-01T14:59:59Z는 한국 시간 12월 1일 23:59:59, 15:00:00Z는 12월 2일 00:00이다. UTC로는 둘 다 12월 1일이다.
         Instant beforeMidnight = Instant.parse("2026-12-01T14:59:59Z");
@@ -70,6 +122,13 @@ class PerformanceScheduleTest {
         assertThat(firstDate(PerformanceSchedule.plan(atMidnight, VENUES))).isEqualTo(LocalDate.of(2026, 12, 3));
         assertThat(lastDate(PerformanceSchedule.plan(atMidnight, VENUES)))
                 .isEqualTo(LocalDate.of(2026, 12, 2).plusDays(PerformanceSchedule.DAYS_AHEAD));
+        // 23:55 회차의 UTC 시각은 같은 한국 날짜의 14:55Z다. 한국 날짜로 세지 않으면 하루 어긋나거나 빠진다.
+        assertThat(PerformanceSchedule.plan(beforeMidnight, VENUES)).extracting(PlannedPerformance::startsAt)
+                .contains(Instant.parse("2026-12-02T14:55:00Z"), Instant.parse("2026-12-08T14:55:00Z"))
+                .doesNotContain(Instant.parse("2026-12-01T14:55:00Z"), Instant.parse("2026-12-09T14:55:00Z"));
+        assertThat(PerformanceSchedule.plan(atMidnight, VENUES)).extracting(PlannedPerformance::startsAt)
+                .contains(Instant.parse("2026-12-03T14:55:00Z"), Instant.parse("2026-12-09T14:55:00Z"))
+                .doesNotContain(Instant.parse("2026-12-02T14:55:00Z"));
     }
 
     @Test
