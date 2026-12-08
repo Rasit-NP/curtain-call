@@ -1,5 +1,7 @@
 package com.curtaincall.performance.application;
 
+import static com.curtaincall.support.HoldRequests.hold;
+import static com.curtaincall.support.HoldRequests.holdId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -11,6 +13,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +35,8 @@ import com.jayway.jsonpath.JsonPath;
 class PerformanceGeneratorTest extends IntegrationTest {
 
     private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
+    /** 공연장마다 하루 회차 수(Issue #186: 평일 19:30·23:55, 주말 15:00·23:55). */
+    private static final int SHOWS_PER_DAY = 2;
 
     @Autowired
     private PerformanceGenerator generator;
@@ -65,11 +70,11 @@ class PerformanceGeneratorTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("고정한 시계로 돌리면 공연장마다 한국 시간 내일부터 DAYS_AHEAD일의 공연이 하루 하나씩 생기고, 만든 수를 돌려준다")
+    @DisplayName("고정한 시계로 돌리면 공연장마다 한국 시간 내일부터 DAYS_AHEAD일의 공연이 하루 두 회차씩 생기고, 만든 수를 돌려준다")
     void createsPerformancesForComingDays() {
         int created = generator.generateUpcoming();
 
-        int expected = PerformanceSchedule.DAYS_AHEAD * 2;
+        int expected = PerformanceSchedule.DAYS_AHEAD * SHOWS_PER_DAY * 2;
         assertThat(created).isEqualTo(expected);
         assertThat(count("SELECT count(*) FROM performances")).isEqualTo(expected);
         LocalDate today = LocalDate.ofInstant(clock.instant(), KOREA);
@@ -78,7 +83,8 @@ class PerformanceGeneratorTest extends IntegrationTest {
                     "SELECT starts_at FROM performances WHERE venue_id = ? ORDER BY starts_at", Timestamp.class, venue)
                     .stream().map(startsAt -> LocalDate.ofInstant(startsAt.toInstant(), KOREA)).toList();
             assertThat(dates).as("공연장 %d의 공연 날짜", venue)
-                    .containsExactlyElementsOf(today.plusDays(1).datesUntil(today.plusDays(PerformanceSchedule.DAYS_AHEAD + 1)).toList());
+                    .containsExactlyElementsOf(today.plusDays(1).datesUntil(today.plusDays(PerformanceSchedule.DAYS_AHEAD + 1))
+                            .flatMap(date -> Stream.of(date, date)).toList());
         }
         assertThat(count("SELECT count(*) FROM performances WHERE starts_at <= ?", Timestamp.from(clock.instant())))
                 .as("이미 시작한 공연").isZero();
@@ -121,7 +127,7 @@ class PerformanceGeneratorTest extends IntegrationTest {
 
         assertThat(count("SELECT count(*) FROM works WHERE title = '작은 방의 햄릿'")).isEqualTo(1);
         assertThat(count("SELECT count(*) FROM performances WHERE venue_id = ? AND work_id = ?", hall, existing))
-                .isEqualTo(PerformanceSchedule.DAYS_AHEAD);
+                .isEqualTo(PerformanceSchedule.DAYS_AHEAD * SHOWS_PER_DAY);
         assertThat(jdbcTemplate.queryForObject("SELECT poster_url FROM works WHERE id = ?", String.class, existing)).isEqualTo("/posters/moved.svg");
     }
 
@@ -182,7 +188,7 @@ class PerformanceGeneratorTest extends IntegrationTest {
                      SELECT p.id, s.seat_row, s.seat_number, s.grid_row, s.grid_column
                        FROM performances p JOIN seats s ON s.performance_id = p.id)
                 ) AS mismatches""")).as("배치와 다른 좌석").isZero();
-        assertThat(count("SELECT count(*) FROM seats")).isEqualTo(PerformanceSchedule.DAYS_AHEAD * (8 + 3));
+        assertThat(count("SELECT count(*) FROM seats")).isEqualTo(PerformanceSchedule.DAYS_AHEAD * SHOWS_PER_DAY * (8 + 3));
         assertThat(count("SELECT count(*) FROM seats WHERE status <> 'AVAILABLE' OR hold_id IS NOT NULL")).isZero();
     }
 
@@ -202,15 +208,15 @@ class PerformanceGeneratorTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("다음 날 돌리면 새로 들어온 마지막 날의 공연만 공연장마다 하나씩 더한다")
+    @DisplayName("다음 날 돌리면 새로 들어온 마지막 날의 공연만 공연장마다 두 회차씩 더한다")
     void nextDayAddsOnlyTheNewDay() {
         generator.generateUpcoming();
         clock.advance(Duration.ofDays(1));
 
         int created = generator.generateUpcoming();
 
-        assertThat(created).isEqualTo(2);
-        assertThat(count("SELECT count(*) FROM performances")).isEqualTo((PerformanceSchedule.DAYS_AHEAD + 1) * 2);
+        assertThat(created).isEqualTo(SHOWS_PER_DAY * 2);
+        assertThat(count("SELECT count(*) FROM performances")).isEqualTo((PerformanceSchedule.DAYS_AHEAD + 1) * SHOWS_PER_DAY * 2);
     }
 
     @Test
@@ -222,7 +228,7 @@ class PerformanceGeneratorTest extends IntegrationTest {
 
         int created = generator.generateUpcoming();
 
-        assertThat(created).isEqualTo(PerformanceSchedule.DAYS_AHEAD * 2 - 1);
+        assertThat(created).isEqualTo(PerformanceSchedule.DAYS_AHEAD * SHOWS_PER_DAY * 2 - 1);
         assertThat(count("SELECT count(*) FROM performances WHERE venue_id = ? AND starts_at = ?",
                 slot.venueId(), Timestamp.from(slot.startsAt()))).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject(
@@ -241,8 +247,8 @@ class PerformanceGeneratorTest extends IntegrationTest {
 
         int created = generator.generateUpcoming();
 
-        assertThat(created).isEqualTo(PerformanceSchedule.DAYS_AHEAD);
-        assertThat(count("SELECT count(*) FROM performances WHERE venue_id = ?", annex)).isEqualTo(PerformanceSchedule.DAYS_AHEAD);
+        assertThat(created).isEqualTo(PerformanceSchedule.DAYS_AHEAD * SHOWS_PER_DAY);
+        assertThat(count("SELECT count(*) FROM performances WHERE venue_id = ?", annex)).isEqualTo(PerformanceSchedule.DAYS_AHEAD * SHOWS_PER_DAY);
     }
 
     @Test
@@ -254,12 +260,59 @@ class PerformanceGeneratorTest extends IntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         List<Number> ids = JsonPath.read(list, "$[*].id");
-        assertThat(ids).hasSize(PerformanceSchedule.DAYS_AHEAD * 2);
+        assertThat(ids).hasSize(PerformanceSchedule.DAYS_AHEAD * SHOWS_PER_DAY * 2);
         String detail = mockMvc.perform(get("/api/performances/{performanceId}", ids.getFirst().longValue()))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         List<String> statuses = JsonPath.read(detail, "$.seats[*].status");
         assertThat(statuses).isNotEmpty().containsOnly("AVAILABLE");
+    }
+
+    @Test
+    @DisplayName("하루 한 회차(평일 19:30, 주말 15:00)만 있는 DB(#186 반영 전의 운영·스테이징)에서 돌리면 내일부터 DAYS_AHEAD일의 23:55 회차만 새로 생기고, "
+            + "이미 있는 회차와 그 좌석·선점·예매는 그대로이며 다시 돌려도 늘지 않는다")
+    void addsOnlyLateShowsToSingleShowDatabase() throws Exception {
+        generator.generateUpcoming();
+        // #186 전의 생성기가 만든 상태: 23:55 회차가 없다. 같은 작품·가격의 회차를 그대로 두려고 이번 생성기가 만든 23:55 회차만 지운다.
+        jdbcTemplate.update("DELETE FROM seats WHERE performance_id IN (SELECT id FROM performances WHERE " + KOREAN_HH_MI + " = '23:55')");
+        jdbcTemplate.update("DELETE FROM performances WHERE " + KOREAN_HH_MI + " = '23:55'");
+        assertThat(count("SELECT count(*) FROM performances")).as("하루 한 회차 DB").isEqualTo(PerformanceSchedule.DAYS_AHEAD * 2);
+        // 내일 19:30 회차에 예매 하나(좌석 SOLD), 남은 좌석에 선점 하나.
+        long user = testUsers.create("keeper", "keeper-password", "지킴이");
+        long firstShow = jdbcTemplate.queryForObject("SELECT id FROM performances WHERE venue_id = ? ORDER BY starts_at LIMIT 1", Long.class, hall);
+        List<Long> firstShowSeats = jdbcTemplate.queryForList("SELECT id FROM seats WHERE performance_id = ? ORDER BY id", Long.class, firstShow);
+        long holdId = holdId(mockMvc.perform(
+                hold(user, firstShow, firstShowSeats.get(0), firstShowSeats.get(1)))
+                .andExpect(status().isCreated()).andReturn());
+        prepareAndConfirm(user, holdId).andExpect(status().isCreated());
+        mockMvc.perform(hold(user, firstShow, firstShowSeats.get(2))).andExpect(status().isCreated());
+        List<Map<String, Object>> performancesBefore = jdbcTemplate.queryForList("SELECT * FROM performances ORDER BY id");
+        List<Map<String, Object>> seatsBefore = jdbcTemplate.queryForList("SELECT * FROM seats ORDER BY id");
+        List<Map<String, Object>> holdsBefore = jdbcTemplate.queryForList("SELECT * FROM holds ORDER BY id");
+        List<Map<String, Object>> reservationsBefore = jdbcTemplate.queryForList("SELECT * FROM reservations ORDER BY id");
+        assertThat(reservationsBefore).hasSize(1);
+        long lastId = jdbcTemplate.queryForObject("SELECT max(id) FROM performances", Long.class);
+
+        int created = generator.generateUpcoming();
+
+        assertThat(created).isEqualTo(PerformanceSchedule.DAYS_AHEAD * 2);
+        LocalDate today = LocalDate.ofInstant(clock.instant(), KOREA);
+        for (long venue : List.of(hall, attic)) {
+            assertThat(jdbcTemplate.queryForList("SELECT starts_at FROM performances WHERE venue_id = ? AND id > ? ORDER BY starts_at",
+                    Timestamp.class, venue, lastId).stream().map(Timestamp::toInstant).toList())
+                    .as("공연장 %d에 새로 생긴 회차", venue)
+                    .containsExactlyElementsOf(today.plusDays(1).datesUntil(today.plusDays(PerformanceSchedule.DAYS_AHEAD + 1))
+                            .map(date -> date.atTime(23, 55).atZone(KOREA).toInstant()).toList());
+        }
+        assertThat(jdbcTemplate.queryForList("SELECT * FROM performances WHERE id <= ? ORDER BY id", lastId)).isEqualTo(performancesBefore);
+        assertThat(jdbcTemplate.queryForList("SELECT s.* FROM seats s WHERE s.performance_id <= ? ORDER BY s.id", lastId)).isEqualTo(seatsBefore);
+        assertThat(jdbcTemplate.queryForList("SELECT * FROM holds ORDER BY id")).isEqualTo(holdsBefore);
+        assertThat(jdbcTemplate.queryForList("SELECT * FROM reservations ORDER BY id")).isEqualTo(reservationsBefore);
+        assertThat(count("SELECT count(*) FROM seats WHERE performance_id > ? AND (status <> 'AVAILABLE' OR hold_id IS NOT NULL)", lastId)).isZero();
+
+        List<Map<String, Object>> performancesAfter = jdbcTemplate.queryForList("SELECT * FROM performances ORDER BY id");
+        assertThat(generator.generateUpcoming()).isZero();
+        assertThat(jdbcTemplate.queryForList("SELECT * FROM performances ORDER BY id")).isEqualTo(performancesAfter);
     }
 
     @Test
@@ -270,6 +323,9 @@ class PerformanceGeneratorTest extends IntegrationTest {
         assertThat(generator.generateUpcoming()).isZero();
         assertThat(count("SELECT count(*) FROM performances")).isZero();
     }
+
+    /** 공연 시작 시각의 한국 시·분('23:55'). */
+    private static final String KOREAN_HH_MI = "to_char(starts_at AT TIME ZONE 'Asia/Seoul', 'HH24:MI')";
 
     private int count(String sql, Object... args) {
         Integer value = jdbcTemplate.queryForObject(sql, Integer.class, args);
