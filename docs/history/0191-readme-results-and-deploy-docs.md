@@ -1,0 +1,26 @@
+# #191 README 검증 결과 최신화와 무중단 배포 문서 정리
+
+- 기간: 2026-12-08 ~
+- Issue: [#191](https://github.com/Rasit-NP/curtain-call/issues/191)(로드맵 3 [#140](https://github.com/Rasit-NP/curtain-call/issues/140) 6단계의 '문서 정리' 항목)
+- 브랜치: `docs/191-readme-results-and-deploy-docs`(`origin/develop`의 `ab1a7f5`에서 시작)
+- 관련 결정: [0760](../decisions/0760-no-zero-downtime-roadmap-3-adopted.md)(무중단 배포를 하지 않음, 0241 대체, 채택), [0761](../decisions/0761-readme-results-refresh.md)(README 값을 적는 방법, 에이전트 결정)
+
+## 배경
+
+공모전 심사는 평가 시점의 기본 브랜치(develop) README를 본다. README의 CI 결과·커버리지·로드맵 목록이 릴리스 4(#183) 때 값 그대로였고, 그 뒤 #184·#186·#188과 릴리스 5(PR #190)가 나갔다.
+또 사람이 로드맵 3의 6단계(무중단 배포)를 하지 않기로 했는데(2026-12-08), 결정 0241과 `docs/deploy.md`·명세에 '이후 무중단 배포로 전환'·'8단계(무중단 배포)의 몫'이 앞으로 할 일로 남아 있었다.
+
+## 진행
+
+1. 세션의 워크트리가 main 병합 커밋(`e99dca2`)에서 만들어져 있었다. 커밋이 없어 `git reset --hard origin/develop`으로 `ab1a7f5`에 맞췄다.
+2. 커버리지를 읽으려고 문서를 고치기 전에 develop `ab1a7f5` 그대로 `./scripts/verify.sh` 전체를 백그라운드로 돌렸다.
+3. 무중단 배포 문서 정리
+   - 새 결정 0760(채택): 무중단 배포는 로드맵 3에서 하지 않고, 배포 중 짧은 끊김 허용은 그대로, 백엔드 한 대. 0241의 상태를 `대체됨(→0760)`으로 바꿨다.
+   - 0241을 지금 결정으로 가리키던 곳을 0760으로 바꿨다: 루트 `CLAUDE.md` '배포', `docs/deploy.md` '배포 중 끊김'(바뀐 서비스만 다시 띄우는 것은 구현 결정 0244로), 명세의 좌석 알림 연결이 닫히는 때와 배포 중 끊김 두 곳.
+   - `docs/deploy.md` '배포 기록'의 '줄이는 일은 8단계(무중단 배포)의 몫'과 명세 '한도를 나누는 일은 무중단 배포(로드맵 8단계)에서 본다'를 지금 사실(하지 않음, 백엔드 한 대)로 고쳤다.
+   - 고치지 않은 0241: `docs/deploy.md` '배포 기록'의 당시 기록(381·411·412행, 그때 0241대로 동작한 사실), 병합된 마이그레이션 V14·V15의 주석(병합된 마이그레이션은 고치지 않음),
+     테스트 주석 둘(`ProdMigrationOrderTest`, `EntryCodeMigrationTest`: 되돌리기 호환을 설명하며 0241을 인용. 문서 PR에 코드를 섞지 않음), `docs/history/`와 다른 결정 파일.
+4. 뮤테이션은 다시 재지 않았다. 확인한 사실:
+   - README 점수(98%)의 측정은 #175 브랜치 `4e0214b`의 수동 실행 워크플로 `Mutation`(실행 47695571132, 2026-12-06 시작)이다.
+   - `backend/build.gradle`의 `targetClasses` 35개(+ `SeatEventHub$*`)의 소스와 `build.gradle`이 `4e0214b`와 develop `ab1a7f5`에서 같다(`git diff --quiet 4e0214b ab1a7f5 -- <대상 소스> backend/build.gradle`).
+   - #186(`5f86659`)이 바꾼 백엔드 소스는 `performance/domain/PerformanceSchedule.java` 하나이고 측정 대상이 아니다.
