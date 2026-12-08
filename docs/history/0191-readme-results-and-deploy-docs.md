@@ -24,3 +24,12 @@
    - README 점수(98%)의 측정은 #175 브랜치 `4e0214b`의 수동 실행 워크플로 `Mutation`(실행 47695571132, 2026-12-06 시작)이다.
    - `backend/build.gradle`의 `targetClasses` 35개(+ `SeatEventHub$*`)의 소스와 `build.gradle`이 `4e0214b`와 develop `ab1a7f5`에서 같다(`git diff --quiet 4e0214b ab1a7f5 -- <대상 소스> backend/build.gradle`).
    - #186(`5f86659`)이 바꾼 백엔드 소스는 `performance/domain/PerformanceSchedule.java` 하나이고 측정 대상이 아니다.
+5. 커버리지는 develop `ab1a7f5` 그대로 돌린 전체 검증(2026-12-08 22시대, 이 Mac)의 리포트에서 읽었다.
+   - 백엔드 JaCoCo XML(단위 `test.exec` + 통합 `integrationTest.exec`)의 보고서 합계: 줄 2,298 / 2,377(96.7%), 분기 773 / 830(93.1%). #184 때(2,294 / 2,373, 771 / 828)보다 #186의 `PerformanceSchedule` 변경만큼 늘었다.
+   - 프론트엔드 v8(`frontend/coverage/index.html`): 줄 1,576 / 1,615(97.6%), 분기 1,155 / 1,238(93.3%). #186은 프론트엔드 테스트만 바꿔 #184 때와 같다.
+6. README 고친 것
+   - 'CI 검증 결과': README를 고칠 때의 develop `ab1a7f5` CD(실행 47994892261: `verify`·`deploy-staging` 성공, `deploy` 건너뜀)와 릴리스 5(PR #190의 CI `verify` 실행 48053791853: `pull_request`, 커밋 `ab1a7f5`, 11:51:25~12:01:46 UTC로 10분 21초 /
+     main 병합 `e99dca2`의 CD 실행 48056833010: `verify`·`deploy` 성공). 모두 `gh run view`로 워크플로·이벤트·커밋·잡 결과를 확인했다.
+   - '커버리지' 표와 그 위 문장(날짜·커밋), '로드맵' 절의 목록 끝(README #184·#188, 로드맵 밖 매일 23:55 회차 #186, 릴리스 #190), 로드맵 3 행에 '무중단 배포 단계는 하지 않음'과 결정 0760, '알려진 제한 사항'의 무중단 배포 줄에 결정 0760.
+   - 사실과 달랐던 것: '로컬에서 실행'의 '내일부터 7일 동안의 공연(28개)'. #186 뒤로는 공연장 4곳 × 하루 두 회차 × 7일 = 56개다(`PerformanceSchedule.plan`, `DAYS_AHEAD = 7`).
+   - 외부 스킬 표의 'Claude Code 판을 따름(지금 2.1.336)'을 'README를 고칠 때 2.1.336'으로. `claude --version`과 Orca `--version`이 2.1.336·1.4.287로 README와 같았다.

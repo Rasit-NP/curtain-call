@@ -281,11 +281,11 @@ TOSS_SECRET_KEY=   # 토스 테스트 키(test_sk_로 시작해야 함)
 
 ### 커버리지와 뮤테이션 테스트
 
-**커버리지**: 전체 검증(`./scripts/verify.sh`, `verify.sh backend`·`frontend`)이 리포트를 만듭니다. 아래 값은 2026-12-08 이 브랜치(`4f8ac65`, 코드는 develop `726f4e6`과 같음)의 전체 검증에서 읽었습니다(이 Mac).
+**커버리지**: 전체 검증(`./scripts/verify.sh`, `verify.sh backend`·`frontend`)이 리포트를 만듭니다. 아래 값은 README를 고칠 때(2026-12-08) develop `ab1a7f5` 코드의 전체 검증에서 읽었습니다(이 Mac).
 
 | 영역 | 도구 | 줄 | 분기 | 리포트 |
 |---|---|---|---|---|
-| 백엔드 | JaCoCo(단위 + 통합 테스트를 합침) | 96.7%(2,294 / 2,373) | 93.1%(771 / 828) | `backend/build/reports/jacoco/test/html/index.html`, XML `jacocoTestReport.xml` |
+| 백엔드 | JaCoCo(단위 + 통합 테스트를 합침) | 96.7%(2,298 / 2,377) | 93.1%(773 / 830) | `backend/build/reports/jacoco/test/html/index.html`, XML `jacocoTestReport.xml` |
 | 프론트엔드 | Vitest v8 | 97.6%(1,576 / 1,615) | 93.3%(1,155 / 1,238) | `frontend/coverage/index.html` |
 
 - **최소 수치(기준)는 두지 않습니다.** 줄을 지나갔는지보다 테스트가 결과를 확인하는지를 보려고, 규칙 코드는 아래 뮤테이션 테스트로 테스트의 결함 탐지력을 잽니다. 커버리지는 빠진 곳을 찾는 참고로만 씁니다.
@@ -385,7 +385,7 @@ TOSS_SECRET_KEY=   # 토스 테스트 키(test_sk_로 시작해야 함)
 
 | 스킬 | 출처 | 버전 | 쓴 곳 | 수정 |
 |---|---|---|---|---|
-| `/code-review` | Claude Code에 들어 있는 스킬 | Claude Code 판을 따름(지금 2.1.336) | PR 전 리뷰(강도 `low`·`medium`·`high`) | 없음 |
+| `/code-review` | Claude Code에 들어 있는 스킬 | Claude Code 판을 따름(README를 고칠 때 2.1.336) | PR 전 리뷰(강도 `low`·`medium`·`high`) | 없음 |
 | `orca-cli`, `orchestration` | Orca가 설치하는 스킬. 실행 중인 Orca 실행 파일에서 그 판에 맞는 안내를 읽음 | Orca 1.4.287 | 로드맵 3의 세션 간 메시지(리뷰 요청·답, 질문) | 없음 |
 
 ### 오픈소스와 직접 만든 범위
